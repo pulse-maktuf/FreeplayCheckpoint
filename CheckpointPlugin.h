@@ -233,7 +233,7 @@ private:
 	void loadCheckpointState(const GameState&, const DodgeHistoryState* dodge = nullptr);
 	void loadGameState(const GameState&, const DodgeHistoryState* dodge = nullptr);
 	void log(std::string s);
-	void boolvar(std::string name, std::string desc, bool* var);
+	void boolvar(std::string name, std::string desc, bool* var, bool defaultValue = false);
 	std::unique_ptr<GameState> getReplayGameState();
 	void setFrozen(bool car, bool ball);
 	void writeSettingsFile();

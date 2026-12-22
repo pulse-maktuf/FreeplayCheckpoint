@@ -33,11 +33,11 @@ void CheckpointPlugin::applyBindKeys(std::vector<std::string> params) {
 
 void CheckpointPlugin::resetDefaultBindKeys(std::vector<std::string> params) {
 	cvarManager->getCvar("cpt_freeze_key").setValue("XboxTypeS_RightThumbStick");
-	cvarManager->getCvar("cpt_do_checkpoint_key").setValue("XboxTypeS_Back");
+	cvarManager->getCvar("cpt_do_checkpoint_key").setValue("XboxTypeS_DPad_Down");
 	cvarManager->getCvar("cpt_prev_checkpoint_key").setValue("XboxTypeS_DPad_Left");
 	cvarManager->getCvar("cpt_next_checkpoint_key").setValue("XboxTypeS_DPad_Right");
-	cvarManager->getCvar("cpt_freeze_ball_key").setValue("XboxTypeS_DPad_Up");
-	cvarManager->getCvar("cpt_mirror_state_key").setValue("XboxTypeS_DPad_Down");
+	cvarManager->getCvar("cpt_freeze_ball_key").setValue("");
+	cvarManager->getCvar("cpt_mirror_state_key").setValue("XboxTypeS_DPad_Up");
 }
 
 static const std::vector<std::string> KEY_LIST = {
@@ -47,11 +47,11 @@ static const std::vector<std::string> KEY_LIST = {
 
 void CheckpointPlugin::registerBindingCVars() {
 	cvarManager->registerCvar("cpt_freeze_key", "XboxTypeS_RightThumbStick", "Key to bind cpt_freeze to on cpt_apply_bindings");
-	cvarManager->registerCvar("cpt_do_checkpoint_key", "XboxTypeS_Back", "Key to bind cpt_do_checkpoint to on cpt_apply_bindings");
+	cvarManager->registerCvar("cpt_do_checkpoint_key", "XboxTypeS_DPad_Down", "Key to bind cpt_do_checkpoint to on cpt_apply_bindings");
 	cvarManager->registerCvar("cpt_prev_checkpoint_key", "XboxTypeS_DPad_Left", "Key to bind cpt_prev_checkpoint to on cpt_apply_bindings");
 	cvarManager->registerCvar("cpt_next_checkpoint_key", "XboxTypeS_DPad_Right", "Key to bind cpt_next_checkpoint to on cpt_apply_bindings");
-	cvarManager->registerCvar("cpt_freeze_ball_key", "XboxTypeS_DPad_Up", "Key to bind cpt_freeze_ball to on cpt_apply_bindings");
-	cvarManager->registerCvar("cpt_mirror_state_key", "XboxTypeS_DPad_Down", "Key to bind cpt_mirror_state to on cpt_apply_bindings");
+	cvarManager->registerCvar("cpt_freeze_ball_key", "", "Key to bind cpt_freeze_ball to on cpt_apply_bindings");
+	cvarManager->registerCvar("cpt_mirror_state_key", "XboxTypeS_DPad_Up", "Key to bind cpt_mirror_state to on cpt_apply_bindings");
 	cvarManager->registerNotifier("cpt_remove_bindings", bind(&CheckpointPlugin::removeBindKeys, this, _1),
 		"Removes the configured button bindings for the Freeplay Checkpoint plugin", PERMISSION_ALL);
 	cvarManager->registerNotifier("cpt_apply_bindings", bind(&CheckpointPlugin::applyBindKeys, this, _1),
@@ -87,6 +87,9 @@ void CheckpointPlugin::captureBindKey(std::vector<std::string> params) {
 }
 
 void CheckpointPlugin::addBind(std::string key, std::string cmd) {
+	if (key.empty()) {
+		return; // No button assigned to this command.
+	}
 	std::string old = cvarManager->getBindStringForKey(key);
 	std::vector<std::string> cmds;
 
@@ -110,6 +113,9 @@ void CheckpointPlugin::addBind(std::string key, std::string cmd) {
 }
 
 void CheckpointPlugin::removeBind(std::string key, std::string cmd) {
+	if (key.empty()) {
+		return; // No button assigned to this command.
+	}
 	std::string old = cvarManager->getBindStringForKey(key);
 	std::vector<std::string> cmds;
 	log("removing " + cmd + " from " + key);

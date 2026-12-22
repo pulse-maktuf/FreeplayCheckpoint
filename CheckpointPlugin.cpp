@@ -42,8 +42,8 @@ void CheckpointPlugin::log(std::string s) {
 	}
 }
 
-void CheckpointPlugin::boolvar(std::string name, std::string desc, bool *var) {	
-	auto cv = cvarManager->registerCvar(name, "0", desc, true, true, 0, true, 1);
+void CheckpointPlugin::boolvar(std::string name, std::string desc, bool *var, bool defaultValue) {	
+	auto cv = cvarManager->registerCvar(name, defaultValue ? "1" : "0", desc, true, true, 0, true, 1);
 	cv.addOnValueChanged([this, var](std::string old, CVarWrapper now) {
 		*var = now.getBoolValue();
 	});
@@ -115,13 +115,13 @@ void CheckpointPlugin::onLoad()
 	boolvar("cpt_debug", "If set, render debugging info", &debug);
 
 	boolvar("cpt_next_prev_when_frozen", "LEGACY; DO NOT USE", &ignorePNNotFrozen);
-	boolvar("cpt_ignore_next", "If set, ignore next when not frozen", &ignorePrev);
-	boolvar("cpt_ignore_prev", "If set, ignore prev when not frozen", &ignoreNext);
-	boolvar("cpt_ignore_freeze_ball", "If set, ignore freeze ball when not frozen", &ignoreFreezeBall);
+	boolvar("cpt_ignore_next", "If set, ignore next when not frozen", &ignorePrev, true);
+	boolvar("cpt_ignore_prev", "If set, ignore prev when not frozen", &ignoreNext, true);
+	boolvar("cpt_ignore_freeze_ball", "If set, ignore freeze ball when not frozen", &ignoreFreezeBall, true);
 	boolvar("cpt_training_checkpoints", "Allow saving and loading checkpoints in Custom Training", &trainingCheckpoints);
 	boolvar("cpt_disable_training", "If set, disable in custom training", &disableTraining);
 	boolvar("cpt_disable_workshop", "If set, disable in workshop", &disableWorkshop);
-	boolvar("cpt_show_boost", "If set, show player boost usage while rewinding", &showBoost);
+	boolvar("cpt_show_boost", "If set, show player boost usage while rewinding", &showBoost, true);
 	boolvar("cpt_respawn_boost_on_checkpoint", "Respawn all field boost pads when loading a checkpoint in Freeplay", &respawnBoostOnCheckpoint);
     boolvar("cpt_restore_active_dodge",
         "Resume at nearest recorded physics frame and restore active dodge component (0=legacy)",

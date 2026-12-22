@@ -8,7 +8,19 @@
 2. Click "Plugins"
 3. Find "Freeplay Checkpoint" in the plugin list on the left.
 4. Optional: choose new button bindings.
-5. Click "Apply Bindings"
+5. Click "Apply All Bindings"
+
+**Default Bindings:**
+
+| Button | Command |
+| --- | --- |
+| Right thumb stick (press) | `cpt_freeze` |
+| D-pad down | `cpt_do_checkpoint` |
+| D-pad up | `cpt_mirror_state` |
+| D-pad left | `cpt_prev_checkpoint` |
+| D-pad right | `cpt_next_checkpoint` |
+
+`cpt_freeze_ball` has no button by default.
 
 Alternatively, or for KBM users: assign the `cpt_` commands (listed in the Command
 Reference section below) as desired in the "Bindings" tab.
@@ -22,10 +34,10 @@ Note: assumes default bindings from above.
 1. Start freeplay mode.  Set up a shot.
 2. Enter rewind mode by pressing the right thumb stick.
 3. Steer left/right to rewind/advance time.
-4. When you find a point in time to save, press the Back (or Select or Share) button.
+4. When you find a point in time to save, press down on the dpad.
 5. Resume driving.
-6. Press Back again to return to that checkpoint.
-7. Press Back (twice) on a currently frozen checkpoint to delete it.
+6. Press down on the dpad again to return to that checkpoint.
+7. Press down on the dpad (twice) on a currently frozen checkpoint to delete it.
 8. Press left/right on the dpad to navigate between multiple saved checkpoints.
 
 **Command Reference:**
@@ -63,7 +75,7 @@ Note: assumes default bindings from above.
     - When checked, the checkpoint binding (`cpt_do_checkpoint`; commonly D-pad down)
       will not delete a frozen checkpoint. Saving and loading checkpoints still work.
     - Unchecked (default) keeps the existing press-twice-to-delete behavior.
-  - Ignore prev/next/freeze ball when not frozen (recommended):
+  - Ignore prev/next/freeze ball when not frozen (default on; recommended):
     - Avoids interfering with bakkesmod default commands.
   - Disable binds in custom training: ignore commands in custom training
   - Disable binds in workshop: ignore commands on workshop maps
@@ -99,7 +111,7 @@ Note: assumes default bindings from above.
     - Deletes every saved checkpoint in the current file, even locked shots.  Check the
       "Enable" checkbox first to enable the button - there is no warning or confirmation
       once this is checked.
-  - **Show player boost while rewinding**:
+  - **Show player boost while rewinding** (default on):
     - If set, boost will be shown when rewinding if the player was boosting while recording.
       Does not affect checkpoints.
   - **Clean History**:
