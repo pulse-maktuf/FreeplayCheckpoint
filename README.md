@@ -19,6 +19,8 @@
 | D-pad up | `cpt_mirror_state` |
 | D-pad left | `cpt_prev_checkpoint` |
 | D-pad right | `cpt_next_checkpoint` |
+| C (keyboard) | `cpt_copy` |
+| V (keyboard) | `cpt_paste` |
 
 `cpt_freeze_ball` has no button by default.
 
@@ -62,7 +64,7 @@ Note: assumes default bindings from above.
   - In a replay: copy the currently selected car & ball to the clipboard
 - `cpt_paste`\*: load a checkpoint from the clipboard as a quick checkpoint
 
-\* - The `cpt_copy` and `cpt_paste` commands can be entered in the F6 console of bakkesmod.
+\* - The `cpt_copy` and `cpt_paste` commands can also be entered in the F6 console of bakkesmod.
 
 **Settings Reference:**
 

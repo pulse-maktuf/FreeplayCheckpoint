@@ -409,11 +409,13 @@ void CheckpointPlugin::pasteShot(std::vector<std::string> command) {
 	OpenClipboard(nullptr);
 	HANDLE hData = GetClipboardData(CF_TEXT);
 	if (hData == nullptr) {
+		CloseClipboard();
 		cvarManager->log("Error reading clipboard!");
 		return;
 	}
 	char* pszText = static_cast<char*>(GlobalLock(hData));
 	if (pszText == nullptr) {
+		CloseClipboard();
 		cvarManager->log("Error reading clipboard!");
 		return;
 	}

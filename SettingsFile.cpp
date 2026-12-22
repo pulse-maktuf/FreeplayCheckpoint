@@ -43,6 +43,8 @@ void CheckpointPlugin::writeSettingsFile() {
 0|          Mirror shot (cpt_mirror_state)          |cpt_capture_key cpt_mirror_state
 7|
 9| [ $cpt_mirror_state_key$ ]
+9|Copy shot (cpt_copy), keyboard: [ $cpt_copy_key$ ]
+9|Paste shot (cpt_paste), keyboard: [ $cpt_paste_key$ ]
 0|  Rewind & Fast Forward (cannot change)  |
 7|
 9| [ Steer Left & Right ]
