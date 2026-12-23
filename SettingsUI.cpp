@@ -9,6 +9,7 @@
 #include "pch.h"
 #include "CheckpointPlugin.h"
 #include <cctype>
+#include <cmath>
 #include <sstream>
 
 // Connects SettingsMenu to the plugin. BakkesMod draws the menu on the render
@@ -39,11 +40,35 @@ void CheckpointPlugin::runMenuAction(std::function<void()> action) {
 	});
 }
 
+static SettingsMenuShot describeShot(const GameState& state, bool locked) {
+	const Vector& ball = state.ball.location;
+	const Vector& v = state.ball.velocity;
+	SettingsMenuShot shot;
+	shot.ball = ball.Z < 150 ? "On the ground" : ball.Z < 700 ? "Low" : "High";
+	shot.ball += ball.Y > 1700 ? ", orange side" : ball.Y < -1700 ? ", blue side" : ", midfield";
+	shot.ballSpeed = static_cast<int>(std::sqrt(v.X * v.X + v.Y * v.Y + v.Z * v.Z) * 0.036f + 0.5f);
+	shot.boost = static_cast<int>(state.car.boostAmount * 100.0f + 0.5f);
+	shot.locked = locked;
+	return shot;
+}
+
 void CheckpointPlugin::refreshMenuState() {
 	SettingsMenuState next;
 	next.presets = getPresetFiles();
 	next.currentPreset = cvarManager->getCvar("cpt_filename").getStringValue();
 	next.shotCount = static_cast<int>(checkpoints.size());
+	next.shotsRevision = shotsRevision;
+	next.shotOnScreen = rewindMode && rewindState.atCheckpoint ? static_cast<int>(curCheckpoint) : -1;
+	next.canUndoDelete = deletedShots.revision == shotsRevision;
+	if (sharedMenuState.shots && sharedMenuState.shotsRevision == shotsRevision) { // Only written on this thread.
+		next.shots = sharedMenuState.shots;
+	} else {
+		auto shots = std::make_shared<std::vector<SettingsMenuShot>>();
+		for (size_t i = 0; i < checkpoints.size(); i++) {
+			shots->push_back(describeShot(checkpoints[i], i < locks.size() && locks[i]));
+		}
+		next.shots = shots;
+	}
 	for (const char* command : {"cpt_freeze", "cpt_do_checkpoint", "cpt_prev_checkpoint", "cpt_next_checkpoint",
 		"cpt_mirror_state", "cpt_copy", "cpt_paste", "cpt_freeze_ball"}) {
 		SettingsMenuBinding binding;
@@ -148,6 +173,187 @@ void CheckpointPlugin::menuDeleteAllShots(const std::string& filename) {
 		cvarManager->getCvar("cpt_allow_delete_all").setValue("1");
 		deleteAllCheckpoints({});
 		report("deleted all shots in this preset");
+	});
+}
+
+// Turns the menu's selection into one flag per shot. False if it is out of date.
+bool CheckpointPlugin::selectShots(const ShotSelection& selection, std::vector<bool>& selected) {
+	selected.assign(checkpoints.size(), false);
+	bool valid = selection.revision == shotsRevision && !selection.shots.empty();
+	for (size_t i : selection.shots) {
+		valid = valid && i < selected.size();
+		if (valid) {
+			selected[i] = true;
+		}
+	}
+	if (!valid) {
+		report("the shots changed in the meantime, so nothing was done. Please try again");
+	}
+	return valid;
+}
+
+// Rearranges the saved shots and drops the ones that aren't in the order.
+bool CheckpointPlugin::applyShotOrder(const ShotOrder::Order& order) {
+	if (rewindState.justDeletedCheckpoint) {
+		detachFromCheckpoint();
+	}
+	rewindState.deletion.cancel();
+	const size_t current = ShotOrder::Find(order, curCheckpoint);
+	const size_t gap = static_cast<size_t>(std::count_if(order.begin(), order.end(),
+		[this](size_t i) { return i < curCheckpoint; }));
+	checkpointDodge.resize(checkpoints.size());
+	locks.resize(checkpoints.size());
+	checkpoints = ShotOrder::Pick(checkpoints, order);
+	checkpointDodge = ShotOrder::Pick(checkpointDodge, order);
+	locks = ShotOrder::Pick(locks, order);
+	if (current != ShotOrder::NOT_FOUND) {
+		curCheckpoint = current;
+		deletedGap = CheckpointCursor::NO_GAP;
+	} else {
+		if (rewindState.atCheckpoint) {
+			detachFromCheckpoint();
+		}
+		curCheckpoint = checkpoints.empty() ? 0 : std::min(gap, checkpoints.size() - 1);
+		deletedGap = gap;
+	}
+	return saveCheckpointFile();
+}
+
+static std::string countShots(size_t count) {
+	return std::to_string(count) + (count == 1 ? " shot" : " shots");
+}
+
+void CheckpointPlugin::menuGoToShot(const ShotSelection& selection) {
+	runMenuAction([this, selection] {
+		std::vector<bool> selected;
+		if (!selectShots(selection, selected)) {
+			return;
+		}
+		if (!enabledLoads()) {
+			report("go into Freeplay to look at a shot");
+			return;
+		}
+		hasQuickCheckpoint = false;
+		curCheckpoint = selection.shots.front();
+		loadCurCheckpoint();
+	});
+}
+
+void CheckpointPlugin::menuDeleteShots(const ShotSelection& selection) {
+	runMenuAction([this, selection] {
+		std::vector<bool> selected;
+		if (!selectShots(selection, selected)) {
+			return;
+		}
+		size_t kept = 0;
+		for (size_t i : selection.shots) {
+			if (i < locks.size() && locks[i]) {
+				selected[i] = false;
+				kept++;
+			}
+		}
+		if (kept == selection.shots.size()) {
+			report("locked shots can't be deleted");
+			return;
+		}
+		ShotCollection before{checkpoints, checkpointDodge, locks};
+		const size_t current = curCheckpoint;
+		const bool saved = applyShotOrder(ShotOrder::Without(selected));
+		deletedShots.before = std::move(before);
+		deletedShots.preset = cvarManager->getCvar("cpt_filename").getStringValue();
+		deletedShots.current = current;
+		deletedShots.revision = shotsRevision;
+		if (saved) {
+			report("deleted " + countShots(selection.shots.size() - kept) +
+				(kept > 0 ? " and kept " + std::to_string(kept) + " locked" : ""));
+		}
+	});
+}
+
+void CheckpointPlugin::menuUndoDeleteShots() {
+	runMenuAction([this] {
+		if (deletedShots.revision != shotsRevision ||
+			deletedShots.preset != cvarManager->getCvar("cpt_filename").getStringValue()) {
+			report("the shots changed in the meantime, so the delete can't be undone");
+			return;
+		}
+		detachFromCheckpoint();
+		const size_t restored = deletedShots.before.shots.size() - checkpoints.size();
+		checkpoints = std::move(deletedShots.before.shots);
+		checkpointDodge = std::move(deletedShots.before.dodge);
+		locks = std::move(deletedShots.before.locks);
+		curCheckpoint = deletedShots.current;
+		deletedShots.revision = -1;
+		if (saveCheckpointFile()) {
+			report("restored " + countShots(restored));
+		}
+	});
+}
+
+void CheckpointPlugin::menuMoveShots(const ShotSelection& selection, bool up) {
+	runMenuAction([this, selection, up] {
+		std::vector<bool> selected;
+		if (selectShots(selection, selected)) {
+			applyShotOrder(ShotOrder::Moved(selected, up));
+		}
+	});
+}
+
+void CheckpointPlugin::menuLockShots(const ShotSelection& selection, bool locked) {
+	runMenuAction([this, selection, locked] {
+		std::vector<bool> selected;
+		if (!selectShots(selection, selected)) {
+			return;
+		}
+		locks.resize(checkpoints.size());
+		for (size_t i : selection.shots) {
+			locks[i] = locked;
+		}
+		rewindState.deletion.cancel();
+		saveCheckpointFile();
+	});
+}
+
+// Copies shots to the end of another preset, then removes them here unless
+// they should be kept.
+void CheckpointPlugin::menuSendShots(const ShotSelection& selection, const std::string& preset, bool keep) {
+	runMenuAction([this, selection, preset, keep] {
+		std::vector<bool> selected;
+		if (!selectShots(selection, selected)) {
+			return;
+		}
+		const auto presets = getPresetFiles();
+		if (preset == cvarManager->getCvar("cpt_filename").getStringValue() ||
+			std::find(presets.begin(), presets.end(), preset) == presets.end()) {
+			report("could not find that preset, so nothing was done");
+			return;
+		}
+		const auto path = getPresetPath(preset);
+		ShotCollection target;
+		if (!isValidPresetFile(path) || !readPresetFile(path, target)) {
+			report("could not read that preset, so nothing was done");
+			return;
+		}
+		if (target.shots.size() + selection.shots.size() > static_cast<size_t>(MAX_IMPORTED_CHECKPOINTS)) {
+			report("that preset is full, so nothing was done");
+			return;
+		}
+		target.locks.resize(target.shots.size());
+		for (size_t i = 0; i < selected.size(); i++) {
+			if (selected[i]) {
+				target.shots.push_back(checkpoints[i]);
+				target.dodge.push_back(i < checkpointDodge.size() ? checkpointDodge[i] : DodgeHistoryState{});
+				target.locks.push_back(i < locks.size() && locks[i]);
+			}
+		}
+		std::string warning;
+		if (!writePresetFile(path, target.shots, target.dodge, target.locks, warning)) {
+			report("could not save that preset, so nothing was done");
+			return;
+		}
+		if (keep || applyShotOrder(ShotOrder::Without(selected))) {
+			report((keep ? "copied " : "moved ") + countShots(selection.shots.size()) + " to " + preset);
+		}
 	});
 }
 

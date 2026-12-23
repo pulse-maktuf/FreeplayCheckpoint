@@ -29,7 +29,6 @@ namespace {
 	// Windows limits filenames to 255 characters including extensions so with .data, but a bit of extrapadding is good
 	// to allow for duplicate import files "..._1, ..._2, etc."
 	constexpr std::size_t MAX_PRESET_NAME_LENGTH = 240;
-	constexpr std::int32_t MAX_IMPORTED_CHECKPOINTS = 50000;
 	constexpr std::int32_t MAX_IMPORTED_LOCKS = 50000;
 	constexpr std::uintmax_t MAX_PRESET_FILE_SIZE = 64ull * 1024ull * 1024ull;
 

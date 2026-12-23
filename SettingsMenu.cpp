@@ -8,6 +8,7 @@
 
 #define _CRT_SECURE_NO_WARNINGS
 #include "SettingsMenu.h"
+#include "ShotOrder.h"
 #include "IMGUI/imgui.h"
 #include "IMGUI/imgui_internal.h"
 
@@ -241,9 +242,7 @@ void SettingsMenu::rangeSlider(SettingsMenuHost& host, const char* label, const 
 	helpMarker(help);
 }
 
-void SettingsMenu::presetSection(SettingsMenuHost& host) {
-	heading("Preset");
-	ImGui::TextWrapped("A preset is a collection of saved shots. Pick the one you want to practice.");
+void SettingsMenu::presetPicker(SettingsMenuHost& host) {
 	ImGui::SetNextItemWidth(ImGui::GetFontSize() * 24.0f);
 	if (ImGui::BeginCombo("##preset", presetLabel(state.currentPreset).c_str(), ImGuiComboFlags_HeightLarge)) {
 		for (size_t i = 0; i < state.presets.size(); i++) {
@@ -261,6 +260,12 @@ void SettingsMenu::presetSection(SettingsMenuHost& host) {
 	}
 	ImGui::SameLine();
 	ImGui::Text(state.shotCount == 1 ? "%d shot" : "%d shots", state.shotCount);
+}
+
+void SettingsMenu::presetSection(SettingsMenuHost& host) {
+	heading("Preset");
+	ImGui::TextWrapped("A preset is a collection of saved shots. Pick the one you want to practice.");
+	presetPicker(host);
 
 	if (ImGui::Button("New")) {
 		newName[0] = '\0';
@@ -399,6 +404,190 @@ void SettingsMenu::startTab(SettingsMenuHost& host) {
 		"Lets you save and load your own shots while playing a training pack.");
 }
 
+// Keeps the ticks in place after our own changes; any other change clears them.
+void SettingsMenu::updateSelection() {
+	const size_t count = state.shots ? state.shots->size() : 0;
+	if (selectedRevision == state.shotsRevision && selected.size() == count) {
+		return;
+	}
+	if (state.shotsRevision == expectedRevision && expectedSelection.size() == count) {
+		selected = expectedSelection;
+	} else {
+		selected.assign(count, false);
+	}
+	selectedRevision = state.shotsRevision;
+	expectedRevision = -1;
+	lastClicked = 0;
+	changeSent = -10.0;
+}
+
+void SettingsMenu::shotsTab(SettingsMenuHost& host) {
+	updateSelection();
+	heading("Preset");
+	presetPicker(host);
+
+	heading("Organize your shots");
+	if (selected.empty()) {
+		ImGui::TextWrapped("This preset has no shots yet. Freeze in Freeplay and press the save button to add one.");
+	}
+
+	ShotSelection selection;
+	selection.revision = state.shotsRevision;
+	bool anyLocked = false;
+	bool allLocked = true;
+	for (size_t i = 0; i < selected.size(); i++) {
+		if (selected[i]) {
+			selection.shots.push_back(i);
+			anyLocked |= (*state.shots)[i].locked;
+			allLocked &= (*state.shots)[i].locked;
+		}
+	}
+	const bool none = selection.shots.empty();
+	const bool busy = ImGui::GetTime() - changeSent < 1.0; // Wait for the list to change.
+	// The plugin saves once per change, so the next revision is ours.
+	auto expect = [this](std::vector<bool> after) {
+		expectedSelection = std::move(after);
+		expectedRevision = state.shotsRevision + 1;
+		changeSent = ImGui::GetTime();
+	};
+
+	beginDisabled(selected.empty());
+	if (ImGui::Button("Select all")) {
+		selected.assign(selected.size(), true);
+	}
+	endDisabled();
+	ImGui::SameLine();
+	beginDisabled(none);
+	if (ImGui::Button("Clear")) {
+		selected.assign(selected.size(), false);
+	}
+	endDisabled();
+	ImGui::SameLine();
+	ImGui::TextDisabled("%d selected. Hold Shift to tick a whole range.", static_cast<int>(selection.shots.size()));
+
+	beginDisabled(none || busy);
+	for (const bool up : {true, false}) {
+		if (ImGui::Button(up ? "Move up" : "Move down")) {
+			host.menuMoveShots(selection, up);
+			expect(ShotOrder::Pick(selected, ShotOrder::Moved(selected, up)));
+		}
+		ImGui::SameLine();
+	}
+	if (ImGui::Button(!none && allLocked ? "Unlock" : "Lock")) {
+		host.menuLockShots(selection, !allLocked);
+		expect(selected);
+	}
+	tooltip("Locked shots can't be deleted by holding the save button or from this list.");
+	ImGui::SameLine();
+	if (ImGui::Button("Copy to...")) {
+		ImGui::OpenPopup("copy");
+	}
+	ImGui::SameLine();
+	if (ImGui::Button("Move to...")) {
+		ImGui::OpenPopup("move");
+	}
+	ImGui::SameLine();
+	endDisabled();
+	beginDisabled(none || busy || allLocked);
+	if (ImGui::Button("Delete")) {
+		if (selection.shots.size() > 1) {
+			ImGui::OpenPopup("Delete shots?");
+		} else {
+			host.menuDeleteShots(selection);
+			changeSent = ImGui::GetTime();
+		}
+	}
+	endDisabled();
+	tooltip(!none && allLocked ? "Unlock the shot first." : nullptr);
+	ImGui::SameLine();
+	beginDisabled(!state.canUndoDelete || busy);
+	if (ImGui::Button("Undo delete")) {
+		host.menuUndoDeleteShots();
+		changeSent = ImGui::GetTime();
+	}
+	endDisabled();
+	tooltip("Brings back the shots you just deleted here.\nWorks until you change the list again or close the game.");
+
+	for (const bool keep : {true, false}) {
+		if (ImGui::BeginPopup(keep ? "copy" : "move")) {
+			ImGui::TextDisabled(keep ? "Copy to which preset?" : "Move to which preset?");
+			int others = 0;
+			for (size_t i = 0; i < state.presets.size(); i++) {
+				if (state.presets[i] == state.currentPreset) {
+					continue;
+				}
+				others++;
+				ImGui::PushID(static_cast<int>(i));
+				if (ImGui::Selectable(presetLabel(state.presets[i]).c_str())) {
+					host.menuSendShots(selection, state.presets[i], keep);
+					if (!keep) {
+						changeSent = ImGui::GetTime();
+					}
+				}
+				ImGui::PopID();
+			}
+			if (others == 0) {
+				ImGui::TextUnformatted("Make another preset first, on the Start here tab.");
+			}
+			ImGui::EndPopup();
+		}
+	}
+	if (confirmPopup("Delete shots?", "Delete " + std::to_string(selection.shots.size()) + " selected shots?" +
+		(anyLocked ? " Locked ones are kept." : "") + " You can bring them back with Undo delete until you change the list again.",
+		"Delete them")) {
+		host.menuDeleteShots(selection);
+		changeSent = ImGui::GetTime();
+	}
+
+	const float font = ImGui::GetFontSize();
+	ImGui::BeginChild("shots", ImVec2(0, font * 22.0f), true);
+	const float widths[] = {font * 7.0f, font * 13.0f, font * 7.0f, font * 6.0f, font * 6.0f};
+	auto cell = [&widths](int column) {
+		float x = 0;
+		for (int i = 0; i < column; i++) {
+			x += widths[i];
+		}
+		ImGui::SameLine(x + ImGui::GetStyle().WindowPadding.x);
+	};
+	ImGui::TextDisabled("Shot");
+	cell(1); ImGui::TextDisabled("Ball");
+	cell(2); ImGui::TextDisabled("Ball speed");
+	cell(3); ImGui::TextDisabled("Boost");
+	ImGui::Separator();
+	ImGuiListClipper clipper(static_cast<int>(selected.size())); // Only visible rows cost anything.
+	while (clipper.Step()) {
+		for (int row = clipper.DisplayStart; row < clipper.DisplayEnd; row++) {
+			const size_t i = static_cast<size_t>(row);
+			const auto& shot = (*state.shots)[i];
+			ImGui::PushID(row);
+			bool ticked = selected[i];
+			if (ImGui::Checkbox(("Shot " + std::to_string(row + 1)).c_str(), &ticked)) {
+				const size_t from = ImGui::GetIO().KeyShift ? std::min(lastClicked, i) : i;
+				const size_t to = ImGui::GetIO().KeyShift ? std::max(lastClicked, i) : i;
+				for (size_t k = from; k <= to; k++) {
+					selected[k] = ticked;
+				}
+				lastClicked = i;
+			}
+			cell(1); ImGui::TextUnformatted(shot.ball.c_str());
+			cell(2); ImGui::Text("%d km/h", shot.ballSpeed);
+			cell(3); ImGui::Text("%d", shot.boost);
+			cell(4);
+			if (ImGui::Button("Go to")) {
+				host.menuGoToShot({state.shotsRevision, {i}});
+			}
+			cell(5);
+			if (row == state.shotOnScreen) {
+				ImGui::TextColored(GOOD, shot.locked ? "On screen, locked" : "On screen");
+			} else {
+				ImGui::TextDisabled(shot.locked ? "Locked" : "");
+			}
+			ImGui::PopID();
+		}
+	}
+	ImGui::EndChild();
+}
+
 void SettingsMenu::updateCapture(SettingsMenuHost& host) {
 	if (capturing.empty()) {
 		return;
@@ -497,7 +686,7 @@ void SettingsMenu::controlsTab(SettingsMenuHost& host) {
 	}
 	helpMarker("Recommended. Stops these buttons from interrupting you while you are driving.");
 	checkbox(host, "Never delete a shot with the save button", "cpt_disable_delete_on_dpad_down",
-		"Normally, holding the save button for a second on a saved shot deletes it.");
+		"Normally, holding the save button for half a second on a saved shot deletes it.");
 	checkbox(host, "Turn off in Custom Training", "cpt_disable_training", "The plugin's buttons do nothing in training packs.");
 	checkbox(host, "Turn off in workshop maps", "cpt_disable_workshop", "The plugin's buttons do nothing in workshop maps.");
 }
@@ -579,6 +768,10 @@ void SettingsMenu::Render(SettingsMenuHost& host) {
 		bool controlsOpen = false;
 		if (ImGui::BeginTabItem("Start here")) {
 			startTab(host);
+			ImGui::EndTabItem();
+		}
+		if (ImGui::BeginTabItem("Shots")) {
+			shotsTab(host);
 			ImGui::EndTabItem();
 		}
 		if (ImGui::BeginTabItem("Controls")) {

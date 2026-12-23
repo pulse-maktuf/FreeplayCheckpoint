@@ -7,7 +7,7 @@
 // Times are in seconds, from any steady clock.
 class DeleteConfirm {
 public:
-    static constexpr double HOLD_SECONDS = 1.0;
+    static constexpr double HOLD_SECONDS = 0.5;
     static constexpr double DETECT_SECONDS = 0.15;     // To see the button being held.
     static constexpr double PRESS_AGAIN_SECONDS = 3.0;
     static constexpr double MAX_UPDATE_GAP = 0.5;      // The game was paused or stuck.

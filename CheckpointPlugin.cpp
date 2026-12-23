@@ -1352,9 +1352,10 @@ void CheckpointPlugin::Render(CanvasWrapper canvas) {
 
 void CheckpointPlugin::loadCheckpointFile() {
 	checkpoints.clear();
-    checkpointDodge.clear();
+	checkpointDodge.clear();
 	locks.clear();
-	auto path = getCurrentPresetPath();
+	shotsRevision++;
+	const auto path = getCurrentPresetPath();
 	std::error_code ec;
 	const bool exists = std::filesystem::exists(path, ec);
 	if (ec) {
@@ -1362,76 +1363,28 @@ void CheckpointPlugin::loadCheckpointFile() {
 		return;
 	}
 	if (!exists) {
-		// This condition would indicate a new checkpoint file.
-		// Since this is a new file, there is no need to load any checkpoints or locks.
+		// This is a new file, there is no need to load any checkpoints or locks.
 		return;
 	}
-	if (!isValidPresetFile(path)) {
+	ShotCollection loaded;
+	if (!isValidPresetFile(path) || !readPresetFile(path, loaded)) {
 		cvarManager->log("Freeplay Checkpoint: preset file is invalid: " + path.string());
 		return;
 	}
-	std::ifstream in(path, std::ios::binary);
-	if (!in.is_open()) {
-		return;
-	}
-	uint32_t version = 0;
-	readPOD(in, version);
-
-	if (version != SAVE_FILE_VERSION) {
-		in.close();
-		log("could not load save file with version "+ std::to_string(version));
-		return;
-	}
-
-	int32_t numSaves = 0;
-	readPOD(in, numSaves);
-
-	for (int32_t i = 0; i < numSaves; i++) {
-		checkpoints.emplace_back(in);
-	}
-
-	int32_t numLocks = 0;
-	readPOD(in, numLocks);
-
-	for (int32_t i = 0; i < numLocks; i++) {
-		bool locked;
-		readPOD(in, locked);
-		locks.push_back(locked);
-	}
-
-    in.close();
-    TrainingCheckpointStore::Load(path, checkpoints);
-    if (!DodgeCheckpointStore::Load(path, checkpoints, checkpointDodge)) {
-        checkpointDodge.assign(checkpoints.size(), {});
-        // Missing files are expected for old presets, no warning needed.
-    }
+	checkpoints = std::move(loaded.shots);
+	checkpointDodge = std::move(loaded.dodge);
+	locks = std::move(loaded.locks);
 }
 
-void CheckpointPlugin::saveCheckpointFile() {
-	std::ofstream out(getCurrentPresetPath(), std::ios::binary | std::ios::out | std::ios::trunc);
-	if (!out.is_open()) {
-		cvarManager->log("Freeplay Checkpoint: could not open preset file for writing");
-		return;
+bool CheckpointPlugin::saveCheckpointFile() {
+	shotsRevision++;
+	std::string warning;
+	if (!writePresetFile(getCurrentPresetPath(), checkpoints, checkpointDodge, locks, warning)) {
+		report("could not save your shots. The preset file on disk still has the old ones");
+		return false;
 	}
-	auto ver = SAVE_FILE_VERSION;
-	writePOD(out, ver);
-	auto size = int32_t(checkpoints.size());
-	writePOD(out, size);
-	for (auto& fav : checkpoints) {
-		fav.write(out);
+	if (!warning.empty()) {
+		cvarManager->log("Freeplay Checkpoint: " + warning);
 	}
-	size = int32_t(locks.size());
-	writePOD(out, size);
-	for (bool l : locks) {
-		writePOD(out, l);
-	}
-    out.close();
-    if (!out) {
-        cvarManager->log("Freeplay Checkpoint: failed to finish writing the v1 preset");
-        return;
-    }
-    if (!TrainingCheckpointStore::Save(getCurrentPresetPath(), checkpoints))
-        cvarManager->log("Freeplay Checkpoint: training timers could not be saved");
-    if (!DodgeCheckpointStore::Save(getCurrentPresetPath(), checkpoints, checkpointDodge))
-        cvarManager->log("Freeplay Checkpoint: dodge sidecar could not be written; v1 preset remains usable");
+	return true;
 }

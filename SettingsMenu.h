@@ -9,6 +9,7 @@
 #pragma once
 
 #include <map>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -20,11 +21,29 @@ struct SettingsMenuBinding {
 	bool applied = false; // Whether that key currently runs the command.
 };
 
+struct SettingsMenuShot {
+	std::string ball; // Where the ball is, for example "High, midfield".
+	int ballSpeed = 0; // km/h
+	int boost = 0;
+	bool locked = false;
+};
+
+// Shots picked in the menu, by index. The revision tells whether the list has
+// changed since, so an action never touches the wrong shots.
+struct ShotSelection {
+	int revision = -1;
+	std::vector<size_t> shots;
+};
+
 // Copied from the game thread, so the menu never touches game state directly.
 struct SettingsMenuState {
 	std::vector<std::string> presets; // File names, including ".data".
 	std::string currentPreset;
 	int shotCount = 0;
+	std::shared_ptr<const std::vector<SettingsMenuShot>> shots; // Replaced, never changed.
+	int shotsRevision = -1;
+	int shotOnScreen = -1; // Index of the frozen saved shot, -1 for none.
+	bool canUndoDelete = false;
 	std::map<std::string, SettingsMenuBinding> bindings; // By command name.
 	std::string message;     // Result of the last action.
 	std::string heldButton;  // Button held while waiting for a new binding.
@@ -45,6 +64,12 @@ public:
 	virtual void menuClonePreset() = 0;
 	virtual void menuDeletePreset(const std::string& filename) = 0;
 	virtual void menuDeleteAllShots(const std::string& filename) = 0;
+	virtual void menuGoToShot(const ShotSelection& selection) = 0;
+	virtual void menuDeleteShots(const ShotSelection& selection) = 0;
+	virtual void menuUndoDeleteShots() = 0;
+	virtual void menuMoveShots(const ShotSelection& selection, bool up) = 0;
+	virtual void menuLockShots(const ShotSelection& selection, bool locked) = 0;
+	virtual void menuSendShots(const ShotSelection& selection, const std::string& preset, bool keep) = 0;
 	virtual void menuImportPath(const std::string& path) = 0;
 	virtual void menuBrowseImport() = 0;
 
@@ -62,11 +87,14 @@ public:
 
 private:
 	void startTab(SettingsMenuHost& host);
+	void shotsTab(SettingsMenuHost& host);
 	void controlsTab(SettingsMenuHost& host);
 	void trainingTab(SettingsMenuHost& host);
 	void advancedTab(SettingsMenuHost& host);
 
+	void presetPicker(SettingsMenuHost& host);
 	void presetSection(SettingsMenuHost& host);
+	void updateSelection();
 	void setupControlsButton(SettingsMenuHost& host);
 	void bindingRow(SettingsMenuHost& host, const char* command, const char* label, const char* help);
 	void updateCapture(SettingsMenuHost& host);
@@ -81,6 +109,12 @@ private:
 	std::string activeSlider; // Slider being dragged; applied on release.
 	float sliderValue[2] = {0, 0};
 	std::string confirmTarget; // Preset named in the open confirmation.
+	std::vector<bool> selected; // Shots ticked in the list.
+	int selectedRevision = -1;
+	size_t lastClicked = 0; // For selecting a range with Shift.
+	std::vector<bool> expectedSelection; // After our own change to the list.
+	int expectedRevision = -1;
+	double changeSent = -10.0; // When we asked for a change that isn't visible yet.
 	char newName[128] = "";
 	char renameName[128] = "";
 	char importPath[1024] = "";

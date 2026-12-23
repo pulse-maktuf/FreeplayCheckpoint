@@ -39,7 +39,7 @@ Note: assumes default bindings from above.
 4. When you find a point in time to save, press down on the dpad.
 5. Resume driving.
 6. Press down on the dpad again to return to that checkpoint.
-7. Hold down on the dpad for a second on a currently frozen checkpoint to delete it.
+7. Hold down on the dpad for half a second on a currently frozen checkpoint to delete it.
    Press it again before moving on to undo.
 8. Press left/right on the dpad to navigate between multiple saved checkpoints.
 
@@ -48,7 +48,7 @@ Note: assumes default bindings from above.
 - `cpt_freeze`: activates rewind mode in Freeplay or Custom Training
 - `cpt_do_checkpoint`:
   - In rewind mode, not at a saved checkpoint: saves the current state as a checkpoint
-  - In rewind mode, at a saved checkpoint: deletes the current checkpoint (hold for a second).
+  - In rewind mode, at a saved checkpoint: deletes the current checkpoint (hold for half a second).
     If the plugin can't tell which button is held, it asks for a second press instead.
   - In rewind mode, right after deleting a checkpoint: puts it back
   - While playing: loads the latest checkpoint
@@ -86,6 +86,9 @@ Point at the `(?)` next to a setting to see what it does.
   - **Refill boost pads when loading a shot**: respawns field boost pads in Freeplay.
     The car's recorded boost amount is still restored (`cpt_respawn_boost_on_checkpoint`).
   - **Use saved shots in Custom Training**: allows saving and loading in training packs.
+- **Shots**: tick shots to reorder, lock, copy or move to another preset, or delete them together.
+  - Locked shots are never deleted here. **Undo delete** works until the list changes again.
+  - **Go to** loads a shot, so you can check which one it is.
 - **Controls**:
   - In Freeplay, click "Change" and press the controller button or keyboard key to use.
   - Recommended: do *not* use the same button as "reset shot" to save or load shots.

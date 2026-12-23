@@ -18,6 +18,8 @@
 #include "ResumeFrameSelection.h"
 #include "CheckpointCursor.h"
 #include "DeleteConfirm.h"
+#include "ShotCollection.h"
+#include "ShotOrder.h"
 #include "DodgeHistory.h"
 #include "DodgeCheckpointStore.h"
 #include "OverlayInputProtocol.h"
@@ -137,6 +139,13 @@ private:
 	std::vector<GameState> checkpoints;
     std::vector<DodgeHistoryState> checkpointDodge; // Index-aligned with v1 checkpoints.
 	std::vector<bool> locks;
+	int shotsRevision = 0; // Changes whenever the list of saved checkpoints does.
+	struct {
+		ShotCollection before;
+		std::string preset;
+		size_t current = 0;
+		int revision = -1; // Undo is only safe while shotsRevision is still this.
+	} deletedShots; // By the settings menu.
 	size_t curCheckpoint = 0;
 	size_t deletedGap = CheckpointCursor::NO_GAP; // Where the last deleted checkpoint was.
 	GameState deletedCheckpoint; // For undo, while justDeletedCheckpoint is set.
@@ -221,7 +230,7 @@ private:
 
 	// Checkpoint persistence
 	void loadCheckpointFile();
-	void saveCheckpointFile();
+	bool saveCheckpointFile();
 
 	void Render(CanvasWrapper canvas);
     // POST SetVehicleInput observes the current pre-simulation state and supplies
@@ -275,6 +284,8 @@ private:
 	bool isBound(const std::string& key, const std::string& command);
 	void report(std::string message);
 	std::string pressedControllerButton();
+	bool selectShots(const ShotSelection& selection, std::vector<bool>& selected);
+	bool applyShotOrder(const ShotOrder::Order& order);
 
 	SettingsMenuState menuState() override;
 	std::string menuGet(const std::string& cvar) override;
@@ -284,6 +295,12 @@ private:
 	void menuClonePreset() override;
 	void menuDeletePreset(const std::string& filename) override;
 	void menuDeleteAllShots(const std::string& filename) override;
+	void menuGoToShot(const ShotSelection& selection) override;
+	void menuDeleteShots(const ShotSelection& selection) override;
+	void menuUndoDeleteShots() override;
+	void menuMoveShots(const ShotSelection& selection, bool up) override;
+	void menuLockShots(const ShotSelection& selection, bool locked) override;
+	void menuSendShots(const ShotSelection& selection, const std::string& preset, bool keep) override;
 	void menuImportPath(const std::string& path) override;
 	void menuBrowseImport() override;
 	void menuUseRecommendedControls() override;
@@ -303,4 +320,5 @@ private:
 	bool enabledLoads();
 };
 
+inline constexpr std::int32_t MAX_IMPORTED_CHECKPOINTS = 50000;
 bool isValidPresetFile(const std::filesystem::path& path);

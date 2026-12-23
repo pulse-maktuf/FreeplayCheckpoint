@@ -128,6 +128,7 @@
     </ClCompile>
     <ClCompile Include="SettingsUI.cpp" />
     <ClCompile Include="state.cpp" />
+    <ClCompile Include="ShotCollection.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="pch.h" />
@@ -139,6 +140,8 @@
     <ClInclude Include="SettingsMenu.h" />
     <ClInclude Include="CheckpointCursor.h" />
     <ClInclude Include="DeleteConfirm.h" />
+    <ClInclude Include="ShotCollection.h" />
+    <ClInclude Include="ShotOrder.h" />
     <ClInclude Include="PhysicsInputPairing.h" />
     <ClInclude Include="HistoryTimeline.h" />
     <ClInclude Include="DodgeHistory.h" />
