@@ -133,6 +133,7 @@
     <ClInclude Include="TrainingCheckpointStore.h" />
     <ClInclude Include="state.h" />
     <ClInclude Include="HistoryRing.h" />
+    <ClInclude Include="CheckpointCursor.h" />
     <ClInclude Include="PhysicsInputPairing.h" />
     <ClInclude Include="HistoryTimeline.h" />
     <ClInclude Include="DodgeHistory.h" />

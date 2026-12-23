@@ -224,9 +224,7 @@ void CheckpointPlugin::onLoad()
 		// It is no longer considered a saved checkpoint in the newly selected preset
 		// setFrozen(false, false);
 		curCheckpoint = 0;
-		rewindState.atCheckpoint = false;
-		rewindState.justDeletedCheckpoint = false;
-		rewindState.deleting = false;
+		detachFromCheckpoint();
 		loadCheckpointFile();
 	});
 
@@ -477,6 +475,7 @@ void CheckpointPlugin::deleteAllCheckpoints(std::vector<std::string> command) {
     checkpointDodge.clear();
 	locks.resize(0);
 	curCheckpoint = 0;
+	detachFromCheckpoint();
 	saveCheckpointFile();
 }
 
@@ -494,15 +493,7 @@ void CheckpointPlugin::prevCheckpoint(std::vector<std::string> command) {
 	if (ignorePrev && !rewindMode) {
 		return;
 	}
-	if (!rewindState.justDeletedCheckpoint) {
-		// If you just deleted a checkpoint, prev should go one prior to
-		// the deleted one (the current one).
-		if (curCheckpoint == 0) {
-			curCheckpoint = checkpoints.size() - 1;
-		} else {
-			curCheckpoint--;
-		}
-	}
+	curCheckpoint = CheckpointCursor::Previous(curCheckpoint, deletedGap, checkpoints.size());
 	loadCurCheckpoint();
 }
 
@@ -513,10 +504,7 @@ void CheckpointPlugin::nextCheckpoint(std::vector<std::string> command) {
 	if (ignoreNext && !rewindMode) {
 		return;
 	}
-	curCheckpoint++;
-	if (curCheckpoint == checkpoints.size()) {
-		curCheckpoint = 0;
-	}
+	curCheckpoint = CheckpointCursor::Next(curCheckpoint, deletedGap, checkpoints.size());
 	loadCurCheckpoint();
 }
 
@@ -592,7 +580,8 @@ void CheckpointPlugin::doCheckpoint(std::vector<std::string> command) {
 			if (locks.size() > curCheckpoint) {
 				locks.erase(locks.begin() + curCheckpoint);
 			}
-			curCheckpoint = std::min(curCheckpoint, checkpoints.size() - 1);
+			deletedGap = curCheckpoint;
+			curCheckpoint = checkpoints.empty() ? 0 : std::min(curCheckpoint, checkpoints.size() - 1);
 			rewindState.atCheckpoint = false;
 			rewindState.justDeletedCheckpoint = true;
 			saveCheckpointFile();
@@ -601,6 +590,7 @@ void CheckpointPlugin::doCheckpoint(std::vector<std::string> command) {
 		// Add a new checkpoint here.
 		log("adding checkpoint " + std::to_string(checkpoints.size() + 1));
         curCheckpoint = checkpoints.size();
+        deletedGap = CheckpointCursor::NO_GAP;
         GameState saved = latest;
         DodgeHistoryState savedDodge{};
         // A persisted dodge must correspond to the EXACT stored physics state,
@@ -673,7 +663,23 @@ void CheckpointPlugin::loadRandomCheckpoint() {
 	loadLatestCheckpoint();
 }
 
+// Keeps the frozen state on screen when its checkpoint is no longer in the list,
+// by turning it into a quick checkpoint. Otherwise rewind mode would jump to
+// the recorded history.
+void CheckpointPlugin::detachFromCheckpoint() {
+	if (rewindMode && (rewindState.atCheckpoint || rewindState.justDeletedCheckpoint)) {
+		quickCheckpoint = latest;
+		quickCheckpointDodge = selectedCheckpointDodge;
+		rewindState.justLoadedQuickCheckpoint = true;
+	}
+	rewindState.atCheckpoint = false;
+	rewindState.justDeletedCheckpoint = false;
+	rewindState.deleting = false;
+	deletedGap = CheckpointCursor::NO_GAP;
+}
+
 void CheckpointPlugin::loadCurCheckpoint() {
+    deletedGap = CheckpointCursor::NO_GAP;
     auto checkpoint = checkpoints.at(curCheckpoint);
     bool mirrored = mirrorLoads && rand() % 2 == 0;
     if (mirrored) checkpoint = checkpoint.mirror();
@@ -855,8 +861,8 @@ bool CheckpointPlugin::rewind(ServerWrapper sw) {
         (ci.Jump ? 0x08 : 0) |
         (ci.ActivateBoost ? 0x10 : 0) |
         (ci.HoldingBoost ? 0x20 : 0) |
-        ((rewindState.atCheckpoint || rewindState.justLoadedQuickCheckpoint) && abs(ci.Steer) >= .05f ? 0x40 : 0) |
-        ((rewindState.atCheckpoint || rewindState.justLoadedQuickCheckpoint || abs(ci.Pitch) >= .7f) && abs(ci.Pitch) >= .05f ? 0x80 : 0);
+        (rewindState.showingCheckpoint() && abs(ci.Steer) >= .05f ? 0x40 : 0) |
+        ((rewindState.showingCheckpoint() || abs(ci.Pitch) >= .7f) && abs(ci.Pitch) >= .05f ? 0x80 : 0);
 
     if (buttonsDown != 0) {
         if ((buttonsDown > rewindState.buttonsDown && currentTime - lastRecordTime > .1f) ||
@@ -869,7 +875,7 @@ bool CheckpointPlugin::rewind(ServerWrapper sw) {
             std::size_t resumeIndex = 0;
             DodgeHistoryState resumeDodge{};
             if (restoreActiveDodge) {
-                if (rewindState.atCheckpoint || rewindState.justLoadedQuickCheckpoint) {
+                if (rewindState.showingCheckpoint()) {
                     // Old .data / cpv1 presets have no metadata: remain fully legacy.
                     resumeDodge = rewindState.justLoadedQuickCheckpoint
                         ? quickCheckpointDodge : selectedCheckpointDodge;
@@ -891,7 +897,7 @@ bool CheckpointPlugin::rewind(ServerWrapper sw) {
             const bool enhanced = ResumeFrameSelection::ShouldEnhance(restoreActiveDodge, resumeDodge.valid);
             // Adopt the last flip at the exact point we are resuming, not a
             // later flip recorded before rewind. Does not modify physical state.
-            if (rewindState.atCheckpoint || rewindState.justLoadedQuickCheckpoint) {
+            if (rewindState.showingCheckpoint()) {
                 const DodgeHistoryState& saved = rewindState.justLoadedQuickCheckpoint
                     ? quickCheckpointDodge : selectedCheckpointDodge;
                 flipAngleTracker.adopt(FlipAngleBridge::FromActiveDodge(saved));
@@ -939,7 +945,7 @@ bool CheckpointPlugin::rewind(ServerWrapper sw) {
             return false;
         }
         rewindState.buttonsDown = buttonsDown;
-        if (!rewindState.atCheckpoint && !rewindState.justLoadedQuickCheckpoint)
+        if (!rewindState.showingCheckpoint())
             selectHistoryFrame();
         return true;
     }
@@ -949,6 +955,7 @@ bool CheckpointPlugin::rewind(ServerWrapper sw) {
         rewindState.deleting = false;
         rewindState.atCheckpoint = false;
         rewindState.justLoadedQuickCheckpoint = false;
+        rewindState.justDeletedCheckpoint = false;
         if (ci.Steer < -.95f && rewindState.holdingFor <= 0.0f)
             rewindState.holdingFor -= elapsed;
         else if (ci.Steer > .95f && rewindState.holdingFor >= 0.0f)
@@ -961,7 +968,7 @@ bool CheckpointPlugin::rewind(ServerWrapper sw) {
         rewindState.virtualTimeOffset = std::clamp(
             rewindState.virtualTimeOffset + delta, -static_cast<float>(historySpan), 0.0f);
     }
-    if (!rewindState.atCheckpoint && !rewindState.justLoadedQuickCheckpoint)
+    if (!rewindState.showingCheckpoint())
         selectHistoryFrame();
     else
         clearOverlayInput();
@@ -1002,8 +1009,7 @@ void CheckpointPlugin::clearOverlayInput() {
 }
 
 void CheckpointPlugin::selectHistoryFrame() {
-    if (!rewindMode || history.empty() || rewindState.atCheckpoint ||
-        rewindState.justLoadedQuickCheckpoint) {
+    if (!rewindMode || history.empty() || rewindState.showingCheckpoint()) {
         clearOverlayInput();
         return;
     }
@@ -1063,10 +1069,7 @@ void CheckpointPlugin::record(ServerWrapper sw, const ControllerInput& appliedIn
 					loadRandomCheckpoint();
 					return;
 				}
-				curCheckpoint++;
-				if (curCheckpoint == checkpoints.size()) {
-					curCheckpoint = 0;
-				}
+				curCheckpoint = CheckpointCursor::Next(curCheckpoint, deletedGap, checkpoints.size());
 				loadCurCheckpoint();
 				return;
 			}
