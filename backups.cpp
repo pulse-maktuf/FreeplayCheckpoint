@@ -18,6 +18,7 @@
 
 namespace {
 	constexpr size_t BACKUPS_PER_PRESET = 5;
+	const std::string PLAN_FILE = "plan.txt"; // Older versions skip it.
 	constexpr size_t STAMP_LENGTH = 20; // " 2026-12-31 23-59-59"
 
 	std::string timestamp() {
@@ -165,6 +166,94 @@ void CheckpointPlugin::menuExport(bool all) {
 	});
 }
 
+// Plans with every preset they use, for example from a coach to a student.
+void CheckpointPlugin::menuSharePlans(const std::vector<size_t>& plans, const std::string& program, bool text) {
+	runMenuAction([this, plans, program, text] {
+		flushShotInfo();
+		Trainer::Data shared;
+		std::vector<PresetPack::File> files;
+		std::set<std::string> packed;
+		int missing = 0;
+		for (size_t i : plans) {
+			if (i >= trainer.plans.size()) {
+				return;
+			}
+			auto plan = trainer.plans[i];
+			plan.done = 0;
+			plan.program = plans.size() > 1 ? ShotInfoStore::CleanName(program, Trainer::MaxPlanName) : "";
+			for (const auto& step : plan.steps) {
+				if (!step.finisher() && packed.insert(step.preset).second) {
+					missing += packPreset(getPresetPath(step.preset), files, false) ? 0 : 1;
+				}
+			}
+			shared.plans.push_back(plan);
+		}
+		if (shared.plans.empty()) {
+			return;
+		}
+		if (missing > 0) {
+			report("a preset in this plan is empty or gone. Pick another one for that step first");
+			return;
+		}
+		files.push_back({PLAN_FILE, Trainer::Encode(shared)});
+		if (text) {
+			copyPack(files);
+			return;
+		}
+		std::string name = sanitizePresetName(plans.size() > 1 && !program.empty() ? program : shared.plans.front().name);
+		name = (name.empty() ? "Plan" : std::filesystem::path(name).stem().string()) + " (plan).fpc";
+		const auto directory = getDataDirectory("exports");
+		if (!PresetPack::Write(directory / name, files)) {
+			report("could not create the file");
+			return;
+		}
+		report("saved \"" + name + "\". The folder is open in Windows");
+		ShellExecuteW(nullptr, L"open", directory.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+	});
+}
+
+// Whether the player already has exactly these shots. If so, only the names and
+// notes are updated, so a plan that is sent again adds no copies and keeps the scores.
+bool CheckpointPlugin::updateSharedPreset(const std::filesystem::path& source, std::string& preset) {
+	std::string bytes, other;
+	if (!PresetPack::ReadFile(source, bytes)) {
+		return false;
+	}
+	auto presets = getPresetFiles(); // Look at the one with the same name first.
+	std::stable_partition(presets.begin(), presets.end(), [&source](const std::string& p) { return p == source.filename().string(); });
+	for (const auto& candidate : presets) {
+		const auto path = getPresetPath(candidate);
+		std::error_code ec;
+		if (std::filesystem::file_size(path, ec) != bytes.size() || ec || !PresetPack::ReadFile(path, other) || other != bytes) {
+			continue;
+		}
+		ShotCollection from, mine;
+		if (!readPresetFile(source, from) || !readPresetFile(path, mine)) {
+			return false;
+		}
+		const bool current = path == loadedPreset;
+		auto& info = current ? shotInfo : mine.info;
+		if (from.info.size() != info.size()) {
+			return false;
+		}
+		for (size_t i = 0; i < info.size(); i++) {
+			info[i].name = from.info[i].name;
+			info[i].note = from.info[i].note;
+			info[i].tags = from.info[i].tags;
+			info[i].setSave(from.info[i].save);
+		}
+		if (current) {
+			infoRevision++;
+			infoChanged = true;
+		} else {
+			ShotInfoStore::Save(path, mine.shots, info);
+		}
+		preset = candidate;
+		return true;
+	}
+	return false;
+}
+
 // Returns how many presets were added.
 int CheckpointPlugin::importPack(const std::filesystem::path& source) {
 	std::vector<PresetPack::File> files;
@@ -173,6 +262,10 @@ int CheckpointPlugin::importPack(const std::filesystem::path& source) {
 		return 0;
 	}
 	const auto directory = getDataDirectory("unpacked");
+	const auto plan = std::find_if(files.begin(), files.end(), [](const PresetPack::File& f) { return f.name == PLAN_FILE; });
+	std::map<std::string, std::string> names; // From the name in the file to the one it got here.
+	planAdded.clear();
+	flushShotInfo();
 	int count = 0;
 	for (const auto& preset : files) {
 		// The names come from outside, so only the cleaned-up file name is used.
@@ -197,13 +290,23 @@ int CheckpointPlugin::importPack(const std::filesystem::path& source) {
 				}
 			}
 		}
-		count += importPresetFile(target) ? 1 : 0;
+		std::string name;
+		if (plan != files.end() && updateSharedPreset(target, name)) {
+			names[preset.name] = name;
+			count++;
+		} else if (importPresetFile(target)) {
+			names[preset.name] = cvarManager->getCvar("cpt_filename").getStringValue();
+			count++;
+		}
 		std::error_code ec;
 		for (const auto& path : written) {
 			std::filesystem::remove(path, ec);
 		}
 	}
-	return count;
+	if (plan != files.end()) {
+		addSharedPlans(plan->bytes, names);
+	}
+	return planAdded.empty() ? count : std::max(count, 1);
 }
 
 int CheckpointPlugin::importFile(const std::filesystem::path& source) {
@@ -215,6 +318,7 @@ void CheckpointPlugin::menuImportPath(const std::string& text) {
 	runMenuAction([this, text] {
 		int count = 0;
 		int failed = 0;
+		std::string plan;
 		for (const auto& part : PresetPack::SplitPaths(text)) {
 			const auto path = std::filesystem::u8path(part);
 			std::error_code ec;
@@ -229,12 +333,16 @@ void CheckpointPlugin::menuImportPath(const std::string& text) {
 				}
 			}
 			for (const auto& source : sources) {
+				planAdded.clear();
 				const int added = importFile(source);
+				plan = planAdded.empty() ? plan : planAdded;
 				count += added;
 				failed += added == 0 ? 1 : 0;
 			}
 		}
-		if (count > 1 || (count == 1 && failed > 0)) {
+		if (failed == 0 && !plan.empty()) {
+			report(plan);
+		} else if (count > 1 || (count == 1 && failed > 0)) {
 			report("added " + std::to_string(count) + (count == 1 ? " preset" : " presets") +
 				(failed > 0 ? ". " + std::to_string(failed) + " files could not be read" : ""));
 		} else if (count == 0 && failed == 0) {

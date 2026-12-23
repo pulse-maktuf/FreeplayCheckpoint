@@ -280,6 +280,22 @@ private:
 	std::string shotMessage; // Shown when the next shot loads.
 	Trainer::Data trainer;
 	Trainer::Run planRun;
+	std::vector<Trainer::Missed> missed; // Since the game was opened.
+	int planTries = 0;
+	int planGoals = 0;
+	std::string planSummary; // Of the last finished plan.
+	std::vector<ShotInfoStore::ScoreBackup> resetUndo;
+	std::vector<Trainer::Day> resetDays;
+	const std::vector<Trainer::Step>& planSteps() const;
+	bool playingFinisher() const;
+	bool pickMissedShot();
+	void nextStep();
+	void addSharedPlans(const std::string& text, const std::map<std::string, std::string>& presets);
+	bool updateSharedPreset(const std::filesystem::path& source, std::string& preset);
+	bool copyPack(const std::vector<PresetPack::File>& files);
+	std::string planAdded; // Message about the plan in the last import, "" for none.
+	void skipStep();
+	void forgetScores(const ShotInfoStore::ScoreBackup& reset);
 	Trainer::Day unsavedDay; // Tries since the history was last saved.
 	SettingsMenuSession session;
 	void scoreAttempt(const ActorState& ball);
@@ -293,7 +309,7 @@ private:
 	void renamePlanPreset(const std::string& from, const std::string& to);
 
 	// Quick menu
-	enum class QuickMenuItem { Preset, NextShot, Tries, Skip, Type, Countdown, Plan };
+	enum class QuickMenuItem { Preset, NextShot, Tries, Skip, Type, PlanName, SkipStep, Countdown, Plan };
 	struct QuickMenuRow {
 		QuickMenuItem item;
 		std::string label;
@@ -406,6 +422,7 @@ private:
 	void menuMoveShots(const ShotSelection& selection, bool up) override;
 	void menuLockShots(const ShotSelection& selection, bool locked) override;
 	void menuSetShotBoost(const ShotSelection& selection, int percent) override;
+	void menuEditShots(const ShotSelection& selection, const ShotEdit& edit) override;
 	void menuSetShotFlip(const ShotSelection& selection, bool flip) override;
 	void menuSendShots(const ShotSelection& selection, const std::string& preset, bool keep) override;
 	void menuImportPath(const std::string& path) override;
@@ -413,11 +430,15 @@ private:
 	void menuExport(bool all) override;
 	void menuListBackups() override;
 	void menuRestoreBackup(const std::string& file) override;
-	void menuClearScores() override;
+	void menuResetShots(const ShotSelection& selection) override;
+	void menuResetPresets(const std::vector<std::string>& presets, bool history) override;
+	void menuUndoReset() override;
 	void menuSetShotDetails(const ShotSelection& selection, const std::string& name, const std::string& note, const std::string& tags) override;
 	void menuSetShotType(const ShotSelection& selection, bool save) override;
 	void menuSkipShots(const ShotSelection& selection, bool skip, bool others) override;
-	void menuSetPlan(const std::vector<Trainer::Step>& steps) override;
+	void menuSetPlans(const std::vector<Trainer::Plan>& plans, size_t current) override;
+	void menuSkipStep() override;
+	void menuSharePlans(const std::vector<size_t>& plans, const std::string& program, bool text) override;
 	void menuStartPlan(bool start) override;
 	void menuCopyText() override;
 	void menuPasteText() override;

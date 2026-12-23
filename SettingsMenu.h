@@ -73,6 +73,14 @@ struct ShotSelection {
 	std::vector<size_t> shots;
 };
 
+// What to change on the picked shots. -1 leaves it as it is.
+struct ShotEdit {
+	int save = -1;
+	int boost = -1; // Percent
+	int flip = -1;
+	bool mirror = false;
+};
+
 // Copied from the game thread, so the menu never touches game state directly.
 struct SettingsMenuState {
 	std::vector<std::string> presets; // File names, including ".data".
@@ -86,10 +94,16 @@ struct SettingsMenuState {
 	std::shared_ptr<const std::vector<SettingsMenuBackup>> backups; // Newest first, after menuListBackups().
 	std::shared_ptr<const std::vector<SettingsMenuPack>> packs; // After menuListPacks().
 	std::string packStatus;
-	std::vector<Trainer::Step> plan;
+	std::vector<Trainer::Plan> plans;
+	size_t plan = 0; // The one in use.
 	bool planRunning = false;
 	size_t planStep = 0;
-	int planMinutes = 0; // Played in this step.
+	int planSeconds = 0; // Played in this step.
+	int planTries = 0;
+	int planGoals = 0;
+	std::string planSummary; // Of the last finished plan.
+	int missed = 0; // Shots a finisher would play now.
+	bool canUndoReset = false;
 	std::vector<Trainer::Day> days; // The last ones, oldest first.
 	SettingsMenuSession session; // Since the game was opened.
 	std::map<std::string, SettingsMenuBinding> bindings; // By command name.
@@ -118,6 +132,7 @@ public:
 	virtual void menuMoveShots(const ShotSelection& selection, bool up) = 0;
 	virtual void menuLockShots(const ShotSelection& selection, bool locked) = 0;
 	virtual void menuSetShotBoost(const ShotSelection& selection, int percent) = 0;
+	virtual void menuEditShots(const ShotSelection& selection, const ShotEdit& edit) = 0;
 	virtual void menuSetShotFlip(const ShotSelection& selection, bool flip) = 0;
 	virtual void menuSendShots(const ShotSelection& selection, const std::string& preset, bool keep) = 0;
 	virtual void menuImportPath(const std::string& path) = 0;
@@ -125,11 +140,15 @@ public:
 	virtual void menuExport(bool all) = 0;
 	virtual void menuListBackups() = 0;
 	virtual void menuRestoreBackup(const std::string& file) = 0;
-	virtual void menuClearScores() = 0;
+	virtual void menuResetShots(const ShotSelection& selection) = 0;
+	virtual void menuResetPresets(const std::vector<std::string>& presets, bool history) = 0;
+	virtual void menuUndoReset() = 0;
 	virtual void menuSetShotDetails(const ShotSelection& selection, const std::string& name, const std::string& note, const std::string& tags) = 0;
 	virtual void menuSetShotType(const ShotSelection& selection, bool save) = 0;
 	virtual void menuSkipShots(const ShotSelection& selection, bool skip, bool others) = 0;
-	virtual void menuSetPlan(const std::vector<Trainer::Step>& steps) = 0;
+	virtual void menuSetPlans(const std::vector<Trainer::Plan>& plans, size_t current) = 0;
+	virtual void menuSkipStep() = 0;
+	virtual void menuSharePlans(const std::vector<size_t>& plans, const std::string& program, bool text) = 0;
 	virtual void menuStartPlan(bool start) = 0;
 	virtual void menuCopyText() = 0;
 	virtual void menuPasteText() = 0;
@@ -158,6 +177,13 @@ private:
 	void trainingTab(SettingsMenuHost& host);
 	void trainerTab(SettingsMenuHost& host);
 	void planSection(SettingsMenuHost& host);
+	void planRunning(SettingsMenuHost& host);
+	bool planTemplates(SettingsMenuHost& host);
+	bool planSteps(std::vector<Trainer::Step>& steps);
+	void resetButton(SettingsMenuHost& host);
+	void importButton(SettingsMenuHost& host, const char* label);
+	void sharePlansPopup(SettingsMenuHost& host);
+	void programSection(SettingsMenuHost& host);
 	void progressSection(SettingsMenuHost& host);
 	void packsPopup(SettingsMenuHost& host);
 	std::vector<size_t> visibleShots();
@@ -198,6 +224,16 @@ private:
 	char renameName[128] = "";
 	char importPath[8192] = "";
 	char presetSearch[64] = "";
+	std::string planPreset; // For a new plan, "" for the one in use.
+	char planName[41] = "";
+	char planAbout[201] = "";
+	int planTimes = 0;
+	char programName[41] = "";
+	std::vector<bool> sharePlans; // Ticked in the share window.
+	std::vector<std::string> resetPresets; // Ticked in the reset window.
+	bool resetHistory = false;
+	ShotEdit shotEdit; // In the edit window.
+	int editBoost = 100;
 	char shotName[61] = "";
 	char shotNote[121] = "";
 	char shotTags[61] = "";

@@ -158,17 +158,60 @@ int main() {
         run.begin(2, 0);
         assert(!run.finished(3600, 2) && run.played() == 60);
         Trainer::Data data;
-        data.steps = {{"Air dribbles; 100%.data", 3, 10}, {"b.data", 1, 5}};
+        data.plans.push_back({"Warm; up", {{"Air dribbles; 100%.data", 3, 10}, {"", 1, 5}}, "Focus on touches", "Month 1", 3, 1});
+        data.plans.push_back({"Two", {{"b.data", 1, 5}}});
+        data.plan = 1;
         Trainer::AddToday(data.days, {"2026-12-30", 4, 2, 60});
         Trainer::AddToday(data.days, {"2026-12-31", 0, 0, 0});
         Trainer::AddToday(data.days, {"2026-12-31", 3, 1, 20});
         Trainer::AddToday(data.days, {"2026-12-31", 2, 2, 10});
         assert(data.days.size() == 2 && data.days[1].tries == 5 && data.days[1].goals == 3 && data.days[1].seconds == 30);
-        const auto back2 = Trainer::Decode(Trainer::Encode(data));
-        assert(back2.steps.size() == 2 && back2.steps[0].preset == "Air dribbles; 100%.data" && back2.steps[0].minutes == 10);
-        assert(back2.steps[1].mode == 1 && back2.days.size() == 2 && back2.days[1].goals == 3);
-        assert(Trainer::Decode("nonsense").steps.empty());
-        assert(Trainer::Decode("FPCTRAIN1\nstep 9 5 a\nstep 1\nday x 1 5 2\nstep 1 999 ok.data\n").steps[0].minutes == 60);
+        const auto b2 = Trainer::Decode(Trainer::Encode(data));
+        assert(b2.plans.size() == 2 && b2.plan == 1 && b2.days.size() == 2 && b2.days[1].goals == 3);
+        const auto& q = b2.plans[0];
+        assert(q.name == "Warm; up" && q.about == "Focus on touches" && q.program == "Month 1" && q.times == 3 && q.done == 1);
+        assert(q.steps.size() == 2 && q.steps[0].preset == "Air dribbles; 100%.data" && q.steps[0].minutes == 10 && q.steps[0].mode == 3);
+        assert(q.steps[1].finisher() && q.steps[1].minutes == 5 && b2.plans[1].steps[0].preset == "b.data");
+        assert(Trainer::Decode("nonsense").plans.empty());
+        const auto old = Trainer::Decode("FPCTRAIN1\nstep 9 5 a\nstep 1\nday x 1 5 2\nstep 1 999 ok.data\nuse 7\n");
+        assert(old.plans.size() == 1 && old.plans[0].name == "My plan" && old.plans[0].steps.size() == 1 && old.plans[0].steps[0].minutes == 60 && old.plan == 0);
+        std::string many = "FPCTRAIN1\n";
+        for (int i = 0; i < 30; ++i) many += "plan p\nabout x\nstep 1 5 a.data\n";
+        const auto full = Trainer::Decode(many);
+        assert(full.plans.size() == Trainer::MaxPlans && full.plans.back().steps.size() == 1);
+    }
+    { // Programs go on when a plan was done often enough.
+        std::vector<Trainer::Plan> v(4);
+        for (int i = 0; i < 4; ++i) { v[i].name = std::to_string(i); v[i].program = i == 1 ? "" : "A"; v[i].times = 2; }
+        assert(Trainer::Finish(v, 0) == 0 && Trainer::Finish(v, 0) == 2 && Trainer::Finish(v, 2) == 2 && Trainer::Finish(v, 2) == 3);
+        Trainer::Finish(v, 3);
+        assert(Trainer::Finish(v, 3) == 3 && v[3].finished());
+        Trainer::Plan again = v[2]; again.about = "new"; again.done = 9;
+        assert(Trainer::AddPlans(v, {again, {"fresh"}}) == 2 && v.size() == 5 && v[2].about == "new" && v[2].done == 2 && v[4].done == 0);
+        std::vector<Trainer::Plan> crowd(Trainer::MaxPlans);
+        assert(Trainer::AddPlans(crowd, {{"no room"}}) == crowd.size() && crowd.size() == Trainer::MaxPlans);
+    }
+    { // The finisher: most missed first, one preset at a time, gone after two in a row.
+        std::vector<Trainer::Missed> m;
+        Trainer::AddTry(m, "a", 1, true); assert(m.empty());
+        Trainer::AddTry(m, "a", 1, false); Trainer::AddTry(m, "b", 1, false); Trainer::AddTry(m, "a", 2, false); Trainer::AddTry(m, "a", 2, false);
+        assert(m.size() == 3 && Trainer::NextMissed(m, "b") == 1 && Trainer::NextMissed(m, "a") == 2 && Trainer::NextMissed({}, "a") == 0);
+        std::string order;
+        for (std::string at = "a"; order.size() < 6;) { const auto n = Trainer::NextMissed(m, at); m[n].round++; at = m[n].preset; order += at + std::to_string(m[n].shot); }
+        assert(order == "a2a1b1");
+        Trainer::AddTry(m, "a", 2, true); Trainer::AddTry(m, "a", 2, false); Trainer::AddTry(m, "a", 2, true); assert(m.size() == 3);
+        Trainer::AddTry(m, "a", 2, true); assert(m.size() == 2);
+    }
+    { // Resetting progress and bringing it back, also with twins and a shot that became a save.
+        std::vector<State> st{{1}, {2}, {2}, {3}};
+        std::vector<ShotInfo> in(4);
+        in[0].name = "keep"; in[0].skip = true;
+        in[0].add(true); in[1].add(false); in[2].add(true); in[2].add(true); in[3].add(true); in[3].bestSpeed = 90;
+        const auto undo = ShotInfoStore::ResetScores("p", st, in, {true, true, true, false});
+        assert(undo.shots.size() == 3 && in[0].tries == 0 && in[0].name == "keep" && in[0].skip && in[2].tries == 0 && in[3].bestSpeed == 90);
+        in[0].setSave(true);
+        ShotInfoStore::RestoreScores(undo, st, in);
+        assert(in[0].tries == 1 && in[0].goals == 0 && in[0].save && in[1].goals == 0 && in[1].tries == 1 && in[2].goals == 2 && in[3].goals == 1);
     }
     { // The online list and presets as text.
         const auto packs = ShotPacks::ParseIndex("flip-resets.fpc|2026-12-30|Flip resets|https://youtu.be/abc_D-1\r\n"

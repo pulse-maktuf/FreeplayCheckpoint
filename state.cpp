@@ -86,11 +86,10 @@ ActorState ActorState::mirror() const {
 	as.velocity.X *= -1;
 	as.angVelocity.Y *= -1;
 	as.angVelocity.Z *= -1;
-	auto q = RotatorToQuat(rotation);
-	q.Y *= -1;
-	q.Z *= -1;
-	Quat r(0, 0, 0, 1);
-	as.rotation = QuatToRotator(q*r);
+	// Exact, so mirroring twice gives the same shot. Going through quaternions
+	// turned steep cars by a few degrees.
+	as.rotation.Yaw = ((65536 - rotation.Yaw) & 65535) - 32768;
+	as.rotation.Roll = -rotation.Roll;
 	return as;
 }
 

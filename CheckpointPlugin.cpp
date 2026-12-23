@@ -1535,6 +1535,11 @@ void CheckpointPlugin::renderCorner(CanvasWrapper canvas) {
 	if (cornerShow != 0 || curCheckpoint >= shotInfo.size()) {
 		return;
 	}
+	if (planRun.running() && planRun.step() < planSteps().size()) {
+		const int left = static_cast<int>(std::ceil(std::max(0.0, planSteps()[planRun.step()].minutes - planRun.played() / 60.0)));
+		text("Step " + std::to_string(planRun.step() + 1) + " of " + std::to_string(planSteps().size()) + ", " +
+			(left <= 1 ? "last minute" : std::to_string(left) + " minutes left"), smallText);
+	}
 	const auto& info = shotInfo[curCheckpoint];
 	std::string title = info.name;
 	if (info.tries > 0 && countsGoals()) {

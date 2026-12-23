@@ -9,6 +9,7 @@
 #include <sstream>
 #include <string>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 struct ShotInfo {
@@ -55,6 +56,17 @@ struct ShotInfo {
         tries = goals = bestSpeed = streak = bestStreak = 0;
         recent = 0;
         bestSeconds = 0;
+    }
+    // Puts back scores from before a reset. The shot may have become a save since.
+    void restoreScores(ShotInfo from) {
+        from.setSave(save);
+        tries = from.tries;
+        goals = from.goals;
+        recent = from.recent;
+        bestSeconds = from.bestSeconds;
+        bestSpeed = from.bestSpeed;
+        streak = from.streak;
+        bestStreak = from.bestStreak;
     }
     bool extra() const {
         return skip || save || !note.empty() || !tags.empty() || bestSeconds > 0 || bestSpeed > 0 || bestStreak > 0;
@@ -210,5 +222,36 @@ std::vector<ShotInfo> Load(const std::filesystem::path& preset, const std::vecto
         if (it != saved.end() && used[key] < it->second.size()) result[i] = it->second[used[key]++];
     }
     return result;
+}
+
+// Scores that were reset, to undo it. Found again by content, like names.
+struct ScoreBackup {
+    std::string preset;
+    std::vector<std::pair<std::uint64_t, ShotInfo>> shots;
+};
+
+template<class State>
+ScoreBackup ResetScores(const std::string& preset, const std::vector<State>& shots, std::vector<ShotInfo>& info,
+    const std::vector<bool>& which) {
+    ScoreBackup backup{preset, {}};
+    for (std::size_t i = 0; i < shots.size() && i < info.size() && i < which.size(); ++i) {
+        if (!which[i]) continue;
+        backup.shots.emplace_back(Fingerprint(shots[i]), info[i]);
+        info[i].clearScores();
+    }
+    return backup;
+}
+
+template<class State>
+void RestoreScores(ScoreBackup backup, const std::vector<State>& shots, std::vector<ShotInfo>& info) {
+    for (std::size_t i = 0; i < shots.size() && i < info.size(); ++i) {
+        const auto key = Fingerprint(shots[i]);
+        for (auto it = backup.shots.begin(); it != backup.shots.end(); ++it) {
+            if (it->first != key) continue;
+            info[i].restoreScores(it->second);
+            backup.shots.erase(it);
+            break;
+        }
+    }
 }
 } // namespace ShotInfoStore

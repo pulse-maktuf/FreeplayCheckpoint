@@ -101,6 +101,7 @@ Point at the `(?)` next to a setting to see what it does.
 - **Shots**: tick shots to reorder, lock, copy or move to another preset, or delete them together.
   Point at a shot's name to see where it starts.
   - **Details**: a name, a note that shows on screen while the shot is frozen, and tags to filter the list.
+  - **Edit**: change the type, boost and flip of all ticked shots at once, or mirror them left to right.
   - **Practice**: play only some of the shots, or skip some.
   - **Type**: click it to switch between Shot and Save. For a save, a goal counts as a miss, and a try
     of at least 2 seconds without a goal counts as a save.
@@ -125,9 +126,17 @@ Point at the `(?)` next to a setting to see what it does.
     the reset shot button loads it again instead of resetting training.
 - **Personal trainer**:
   - **Practice plan**: plays presets one after another, each for the minutes you pick. Only time spent
-    practicing counts.
-  - **Learn your shots** (`cpt_mastery`): a shot is learned after this many goals or saves in the last 10
-    tries. Learned shots stop coming up until the rest are learned too.
+    practicing counts. Pick a ready-made plan or build your own, and keep up to 20.
+  - **Finisher**: a step that brings back the shots you missed since you opened the game, from every preset
+    you played, until you make each one twice in a row.
+  - **Program**: several plans to do in order. When a plan was done as often as asked, the next one is picked.
+  - **Details**: a message for whoever does the plan, and how often to do it.
+  - **Share** saves plans as one `.fpc` file (or as text) with every shot they need, without your scores.
+    Others add it with **Import plan**. Sending it again updates it: no copies, and progress stays.
+  - **Learn your shots** (`cpt_mastery`, 6 by default): a shot is learned after this many goals or saves in
+    the last 10 tries. You then move on, and learned shots stop coming up until the rest are learned too.
+  - **Reset progress**: scores and personal bests of the presets you pick, and your daily history if you
+    want. **Undo reset** works until you close the game. For single shots, use **More** on the Shots tab.
   - Your progress per day, and your fastest goal, hardest shot and longest streak.
   - **Count my goals** (`cpt_track_goals`): tries and goals per shot, in Freeplay. A try that ends
     within a second doesn't count, and neither does one where you go back in time.

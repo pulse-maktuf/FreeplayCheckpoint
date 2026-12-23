@@ -34,7 +34,7 @@ void CheckpointPlugin::registerPracticeCVars() {
 	intvar("cpt_countdown", "Seconds to count down before a shot starts, 0 = off", &countdownSeconds, 0, 0, 5);
 	boolvar("cpt_track_goals", "Count tries and goals for each saved checkpoint in Freeplay", &trackGoals, true);
 	boolvar("cpt_show_ghost", "Show the path of your fastest goal for each checkpoint", &showGhost);
-	intvar("cpt_mastery", "Goals in the last 10 tries to count a checkpoint as learned, 0 = off", &masteryGoals, 0, 0, 10);
+	intvar("cpt_mastery", "Goals in the last 10 tries to count a checkpoint as learned, 0 = off", &masteryGoals, 6, 0, 10);
 	intvar("cpt_corner", "Text in the corner while frozen: 0 = everything, 1 = only the shot number, 2 = nothing", &cornerShow, 0, 0, 2);
 	intvar("cpt_corner_size", "Size of the corner text in percent", &cornerSize, 100, 50, 150);
 	intvar("cpt_corner_x", "Position of the corner text from the left, in percent of the screen", &cornerX, 80, 0, 95);
@@ -44,8 +44,8 @@ void CheckpointPlugin::registerPracticeCVars() {
 }
 
 Practice::Mode CheckpointPlugin::currentPracticeMode() const {
-	if (planRun.running() && planRun.step() < trainer.steps.size()) {
-		return static_cast<Practice::Mode>(trainer.steps[planRun.step()].mode);
+	if (planRun.running() && planRun.step() < planSteps().size()) {
+		return static_cast<Practice::Mode>(planSteps()[planRun.step()].mode);
 	}
 	return practiceMode != 0 ? static_cast<Practice::Mode>(practiceMode) : randomizeLoads ? Practice::Random : Practice::SameShot;
 }
@@ -55,12 +55,15 @@ void CheckpointPlugin::loadForPlay() {
 	learnedShot = false;
 	finishAttempt();
 	updatePlan();
+	const bool finisher = playingFinisher() && !hasQuickCheckpoint && pickMissedShot();
 	const auto mode = learnedShot && currentPracticeMode() == Practice::SameShot ? Practice::InOrder : currentPracticeMode();
 	bool pick = triesAtShot >= triesPerShot || learnedShot;
 	if (!pick && triesAtShot == 0 && curCheckpoint < shotInfo.size()) { // Don't start on a skipped shot.
 		pick = !Practice::Eligible(shotInfo, masteryGoals)[curCheckpoint];
 	}
-	if (!hasQuickCheckpoint && !checkpoints.empty() && mode != Practice::SameShot && pick) {
+	if (finisher) {
+		triesAtShot = 0;
+	} else if (!hasQuickCheckpoint && !checkpoints.empty() && mode != Practice::SameShot && pick) {
 		const size_t from = deletedGap != CheckpointCursor::NO_GAP && mode == Practice::InOrder
 			? (deletedGap == 0 ? checkpoints.size() - 1 : deletedGap - 1) : curCheckpoint;
 		curCheckpoint = Practice::Pick(mode, from, shotInfo, rand() / (RAND_MAX + 1.0), masteryGoals);
@@ -102,7 +105,7 @@ void CheckpointPlugin::touchBall(float now) {
 }
 
 bool CheckpointPlugin::countsGoals() const {
-	return trackGoals || masteryGoals > 0 || currentPracticeMode() == Practice::WeakShots;
+	return trackGoals || masteryGoals > 0 || planRun.running() || currentPracticeMode() == Practice::WeakShots;
 }
 
 void CheckpointPlugin::finishAttempt() {
@@ -138,6 +141,14 @@ void CheckpointPlugin::finishAttempt() {
 					learnedShot = true;
 					session.learned++;
 					shotMessage = "You learned " + (info.name.empty() ? "shot " + std::to_string(&info - shotInfo.data() + 1) : info.name) + "!";
+				}
+				const auto index = static_cast<size_t>(&info - shotInfo.data());
+				if (index < checkpoints.size()) {
+					Trainer::AddTry(missed, loadedPreset.filename().string(), ShotInfoStore::Fingerprint(checkpoints[index]), success);
+				}
+				if (planRun.running()) {
+					planTries++;
+					planGoals += success ? 1 : 0;
 				}
 				session.tries++;
 				session.goals += success ? 1 : 0;
@@ -184,7 +195,9 @@ void CheckpointPlugin::scoreAttempt(const ActorState& ball) {
 
 // Names and scores go to disk when a session ends or the menu is open.
 void CheckpointPlugin::flushShotInfo() {
-	flushHistory();
+	if (!planRun.running()) { // A plan switches presets between tries, so write less.
+		flushHistory();
+	}
 	if (!infoChanged || loadedPreset.empty()) {
 		return;
 	}
@@ -230,17 +243,6 @@ void CheckpointPlugin::renderGhost(CanvasWrapper canvas) {
 		}
 		visible = inFront;
 	}
-}
-
-void CheckpointPlugin::menuClearScores() {
-	runMenuAction([this] {
-		for (auto& info : shotInfo) {
-			info.clearScores();
-		}
-		infoRevision++;
-		infoChanged = true;
-		report("cleared the scores in this preset");
-	});
 }
 
 // With several shots, only the tags change.

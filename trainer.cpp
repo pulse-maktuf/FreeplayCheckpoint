@@ -61,32 +61,110 @@ void CheckpointPlugin::flushHistory() {
 }
 
 static std::string stepName(const Trainer::Step& step) {
-	return std::filesystem::path(step.preset).stem().string();
+	return step.finisher() ? "Shots you missed" : std::filesystem::path(step.preset).stem().string();
+}
+
+// Names end up in a text file with one item per line.
+static void cleanPlan(Trainer::Plan& plan) {
+	plan.name = ShotInfoStore::CleanName(plan.name, Trainer::MaxPlanName);
+	plan.program = ShotInfoStore::CleanName(plan.program, Trainer::MaxPlanName);
+	plan.about = ShotInfoStore::CleanName(plan.about, Trainer::MaxAbout);
+	if (plan.name.empty()) {
+		plan.name = "Plan";
+	}
+}
+
+// Plans that came in a file. presets: new file names by the name in the file.
+void CheckpointPlugin::addSharedPlans(const std::string& text, const std::map<std::string, std::string>& presets) {
+	auto shared = Trainer::Decode(text).plans;
+	for (auto& plan : shared) {
+		cleanPlan(plan);
+		auto& steps = plan.steps;
+		steps.erase(std::remove_if(steps.begin(), steps.end(), [&presets](const Trainer::Step& s) {
+			return !s.finisher() && presets.count(s.preset) == 0; }), steps.end());
+		for (auto& step : steps) {
+			if (!step.finisher()) {
+				step.preset = presets.at(step.preset);
+			}
+		}
+	}
+	shared.erase(std::remove_if(shared.begin(), shared.end(), [](const Trainer::Plan& p) { return p.steps.empty(); }), shared.end());
+	if (shared.empty()) {
+		return;
+	}
+	planRun.stop();
+	const size_t first = Trainer::AddPlans(trainer.plans, shared);
+	if (first >= trainer.plans.size()) {
+		report("you have too many plans. Delete one first, on the Personal trainer tab");
+		return;
+	}
+	trainer.plan = first;
+	saveTrainer();
+	const auto& plan = trainer.plans[first];
+	planAdded = "added \"" + (plan.program.empty() ? plan.name : plan.program) + "\". It's ready on the Personal trainer tab";
+	report(planAdded);
+}
+
+const std::vector<Trainer::Step>& CheckpointPlugin::planSteps() const {
+	static const std::vector<Trainer::Step> none;
+	return trainer.plan < trainer.plans.size() ? trainer.plans[trainer.plan].steps : none;
+}
+
+bool CheckpointPlugin::playingFinisher() const {
+	return planRun.running() && planRun.step() < planSteps().size() && planSteps()[planRun.step()].finisher();
 }
 
 // Starts the plan at this step, or at the next one that can be played.
 bool CheckpointPlugin::beginStep(size_t from) {
 	const auto presets = getPresetFiles();
-	for (size_t i = from; i < trainer.steps.size(); i++) {
-		const auto step = trainer.steps[i];
-		if (std::find(presets.begin(), presets.end(), step.preset) == presets.end() ||
-			countShotsInFile(getPresetPath(step.preset)) <= 0) {
-			continue;
-		}
-		if (cvarManager->getCvar("cpt_filename").getStringValue() != step.preset) {
-			cvarManager->getCvar("cpt_filename").setValue(step.preset);
-		}
-		if (checkpoints.empty()) {
-			continue;
+	const auto steps = planSteps();
+	for (size_t i = from; i < steps.size(); i++) {
+		const auto& step = steps[i];
+		if (step.finisher()) {
+			if (missed.empty()) {
+				continue; // Nothing to fix.
+			}
+			for (auto& shot : missed) {
+				shot.round = 0;
+			}
+		} else {
+			if (std::find(presets.begin(), presets.end(), step.preset) == presets.end() ||
+				countShotsInFile(getPresetPath(step.preset)) <= 0) {
+				continue;
+			}
+			if (cvarManager->getCvar("cpt_filename").getStringValue() != step.preset) {
+				cvarManager->getCvar("cpt_filename").setValue(step.preset);
+			}
+			if (checkpoints.empty()) {
+				continue;
+			}
 		}
 		planRun.begin(i, steadySeconds());
 		hasQuickCheckpoint = false;
 		triesAtShot = 0;
-		shotMessage = "Step " + std::to_string(i + 1) + " of " + std::to_string(trainer.steps.size()) + ": " +
+		shotMessage = "Step " + std::to_string(i + 1) + " of " + std::to_string(steps.size()) + ": " +
 			stepName(step) + ", " + std::to_string(step.minutes) + (step.minutes == 1 ? " minute" : " minutes");
 		return true;
 	}
 	return false;
+}
+
+void CheckpointPlugin::nextStep() {
+	if (beginStep(planRun.step() + 1)) {
+		return;
+	}
+	planRun.stop();
+	planSummary = planTries == 0 ? "" : std::to_string(planGoals) + " of " + std::to_string(planTries) + " tries, " +
+		std::to_string(planGoals * 100 / planTries) + "%";
+	shotMessage = "Plan finished. Well done!" + (planSummary.empty() ? "" : " You made " + planSummary);
+	if (planTries > 0) {
+		const size_t next = Trainer::Finish(trainer.plans, trainer.plan);
+		if (next != trainer.plan) {
+			shotMessage += ". Next: " + trainer.plans[next].name;
+		}
+		trainer.plan = next;
+		saveTrainer();
+	}
 }
 
 // Moves the plan on when the current step has taken long enough.
@@ -95,13 +173,36 @@ void CheckpointPlugin::updatePlan() {
 		return;
 	}
 	const size_t step = planRun.step();
-	if (step < trainer.steps.size() && !planRun.finished(steadySeconds(), trainer.steps[step].minutes)) {
+	const bool fixed = playingFinisher() && missed.empty();
+	if (step < planSteps().size() && !planRun.finished(steadySeconds(), planSteps()[step].minutes) && !fixed) {
 		return;
 	}
-	if (!beginStep(step + 1)) {
-		planRun.stop();
-		shotMessage = "Practice plan finished. Well done!";
+	nextStep();
+	if (fixed) {
+		shotMessage = "You fixed every shot you missed! " + shotMessage;
 	}
+}
+
+// For the finisher: goes to the next shot that was missed, also in another preset.
+bool CheckpointPlugin::pickMissedShot() {
+	while (!missed.empty()) {
+		const size_t next = Trainer::NextMissed(missed, loadedPreset.filename().string());
+		const auto shot = missed[next];
+		if (loadedPreset.filename().string() != shot.preset && countShotsInFile(getPresetPath(shot.preset)) > 0) {
+			cvarManager->getCvar("cpt_filename").setValue(shot.preset);
+		}
+		if (loadedPreset.filename().string() == shot.preset) {
+			for (size_t i = 0; i < checkpoints.size(); i++) {
+				if (!shotInfo[i].skip && ShotInfoStore::Fingerprint(checkpoints[i]) == shot.shot) {
+					missed[next].round++;
+					curCheckpoint = i;
+					return true;
+				}
+			}
+		}
+		missed.erase(missed.begin() + static_cast<std::ptrdiff_t>(next)); // Deleted, changed or skipped.
+	}
+	return false;
 }
 
 bool CheckpointPlugin::startPlan() {
@@ -109,12 +210,28 @@ bool CheckpointPlugin::startPlan() {
 		report("go into Freeplay first, then start the plan");
 		return false;
 	}
+	finishAttempt();
+	planTries = planGoals = 0;
 	if (!beginStep(0)) {
-		report("the plan needs a preset with shots in it");
+		const auto& steps = planSteps();
+		const bool onlyMissed = !steps.empty() && std::all_of(steps.begin(), steps.end(),
+			[](const Trainer::Step& s) { return s.finisher(); });
+		report(onlyMissed ? "you have no missed shots to fix yet. Play some first" : "the plan needs a preset with shots in it");
 		return false;
 	}
 	loadForPlay();
 	return true;
+}
+
+void CheckpointPlugin::skipStep() {
+	if (!planRun.running()) {
+		return;
+	}
+	finishAttempt();
+	nextStep();
+	if (enabledLoads()) {
+		loadForPlay();
+	}
 }
 
 void CheckpointPlugin::menuStartPlan(bool start) {
@@ -128,29 +245,159 @@ void CheckpointPlugin::menuStartPlan(bool start) {
 	});
 }
 
-void CheckpointPlugin::menuSetPlan(const std::vector<Trainer::Step>& steps) {
-	runMenuAction([this, steps] {
+void CheckpointPlugin::menuSkipStep() {
+	runMenuAction([this] { skipStep(); });
+}
+
+void CheckpointPlugin::menuSetPlans(const std::vector<Trainer::Plan>& plans, size_t current) {
+	runMenuAction([this, plans, current] {
 		planRun.stop(); // The steps may have moved.
-		trainer.steps = steps;
+		trainer.plans = plans;
+		trainer.plan = current < plans.size() ? current : 0;
+		for (auto& plan : trainer.plans) {
+			cleanPlan(plan);
+		}
 		saveTrainer();
 	});
 }
 
 // Follows a preset that was renamed, or deleted if there is no new name.
 void CheckpointPlugin::renamePlanPreset(const std::string& from, const std::string& to) {
-	auto& steps = trainer.steps;
-	const auto uses = [&from](const Trainer::Step& s) { return s.preset == from; };
-	if (std::none_of(steps.begin(), steps.end(), uses)) {
-		return;
+	for (auto it = missed.begin(); it != missed.end();) {
+		if (it->preset == from && to.empty()) {
+			it = missed.erase(it);
+			continue;
+		}
+		if (it->preset == from) {
+			it->preset = to;
+		}
+		++it;
 	}
-	if (to.empty()) {
-		planRun.stop();
-		steps.erase(std::remove_if(steps.begin(), steps.end(), uses), steps.end());
-	}
-	for (auto& step : steps) {
-		if (uses(step)) {
-			step.preset = to;
+	bool changed = false;
+	for (auto& plan : trainer.plans) {
+		auto& steps = plan.steps;
+		for (auto it = steps.begin(); it != steps.end();) {
+			if (it->preset != from) {
+				++it;
+				continue;
+			}
+			changed = true;
+			if (to.empty()) {
+				planRun.stop();
+				it = steps.erase(it);
+			} else {
+				(it++)->preset = to;
+			}
 		}
 	}
-	saveTrainer();
+	if (changed) {
+		saveTrainer();
+	}
+}
+
+// ---- Resetting progress. Names, notes, tags and the shots themselves stay.
+
+void CheckpointPlugin::forgetScores(const ShotInfoStore::ScoreBackup& reset) {
+	for (const auto& shot : reset.shots) {
+		ghosts.erase(shot.first);
+		missed.erase(std::remove_if(missed.begin(), missed.end(), [&](const Trainer::Missed& m) {
+			return m.preset == reset.preset && m.shot == shot.first; }), missed.end());
+	}
+}
+
+void CheckpointPlugin::menuResetShots(const ShotSelection& selection) {
+	runMenuAction([this, selection] {
+		std::vector<bool> which;
+		if (!selectShots(selection, which)) {
+			return;
+		}
+		attempt.cancel();
+		resetUndo = {ShotInfoStore::ResetScores(loadedPreset.filename().string(), checkpoints, shotInfo, which)};
+		resetDays.clear();
+		forgetScores(resetUndo.front());
+		infoRevision++;
+		infoChanged = true;
+		report("reset the progress of " + std::to_string(selection.shots.size()) + (selection.shots.size() == 1 ? " shot" : " shots"));
+	});
+}
+
+void CheckpointPlugin::menuResetPresets(const std::vector<std::string>& presets, bool history) {
+	runMenuAction([this, presets, history] {
+		attempt.cancel();
+		flushShotInfo();
+		resetUndo.clear();
+		resetDays.clear();
+		const auto existing = getPresetFiles();
+		int failed = 0;
+		for (const auto& preset : presets) {
+			if (std::find(existing.begin(), existing.end(), preset) == existing.end()) {
+				continue;
+			}
+			ShotInfoStore::ScoreBackup backup;
+			if (preset == loadedPreset.filename().string()) {
+				backup = ShotInfoStore::ResetScores(preset, checkpoints, shotInfo, std::vector<bool>(checkpoints.size(), true));
+				infoRevision++;
+				infoChanged = true;
+				flushShotInfo();
+			} else {
+				const auto path = getPresetPath(preset);
+				ShotCollection shots;
+				if (countShotsInFile(path) <= 0) {
+					continue;
+				}
+				if (!isValidPresetFile(path) || !readPresetFile(path, shots)) {
+					failed++;
+					continue;
+				}
+				backup = ShotInfoStore::ResetScores(preset, shots.shots, shots.info, std::vector<bool>(shots.shots.size(), true));
+				if (!ShotInfoStore::Save(path, shots.shots, shots.info)) {
+					failed++;
+					continue;
+				}
+			}
+			forgetScores(backup);
+			resetUndo.push_back(std::move(backup));
+		}
+		if (history) {
+			resetDays = trainer.days;
+			trainer.days.clear();
+			session = {};
+			planSummary.clear();
+			saveTrainer();
+		}
+		const size_t done = resetUndo.size();
+		report(failed > 0 ? "could not reset " + std::to_string(failed) + " of the presets" :
+			"reset the progress of " + std::to_string(done) + (done == 1 ? " preset" : " presets") + (history ? " and your daily history" : ""));
+	});
+}
+
+void CheckpointPlugin::menuUndoReset() {
+	runMenuAction([this] {
+		attempt.cancel();
+		flushShotInfo();
+		for (const auto& backup : resetUndo) {
+			if (backup.preset == loadedPreset.filename().string()) {
+				ShotInfoStore::RestoreScores(backup, checkpoints, shotInfo);
+				infoRevision++;
+				infoChanged = true;
+				continue;
+			}
+			const auto path = getPresetPath(backup.preset);
+			ShotCollection shots;
+			if (countShotsInFile(path) > 0 && isValidPresetFile(path) && readPresetFile(path, shots)) {
+				ShotInfoStore::RestoreScores(backup, shots.shots, shots.info);
+				ShotInfoStore::Save(path, shots.shots, shots.info);
+			}
+		}
+		if (!resetDays.empty()) {
+			for (const auto& day : trainer.days) { // Played since the reset.
+				Trainer::AddToday(resetDays, day);
+			}
+			trainer.days = resetDays;
+			saveTrainer();
+		}
+		resetUndo.clear();
+		resetDays.clear();
+		report("brought your progress back");
+	});
 }

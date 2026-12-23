@@ -60,6 +60,19 @@ bool writeClipboard(const std::string& text) {
 	return ok;
 }
 
+bool CheckpointPlugin::copyPack(const std::vector<PresetPack::File>& files) {
+	std::ostringstream bytes(std::ios::out | std::ios::binary);
+	PresetPack::Encode(bytes, files);
+	const std::string text = ShotPacks::ToText(bytes.str());
+	if (!writeClipboard(text)) {
+		report("could not copy. Please try again");
+		return false;
+	}
+	report("copied. Paste it to a friend with Ctrl + V" + std::string(text.size() > 2000 ?
+		". It is long, so for Discord a file is easier" : ""));
+	return true;
+}
+
 void CheckpointPlugin::menuCopyText() {
 	runMenuAction([this] {
 		flushShotInfo();
@@ -68,15 +81,7 @@ void CheckpointPlugin::menuCopyText() {
 			report("could not read this preset");
 			return;
 		}
-		std::ostringstream bytes(std::ios::out | std::ios::binary);
-		PresetPack::Encode(bytes, files);
-		const std::string text = ShotPacks::ToText(bytes.str());
-		if (!writeClipboard(text)) {
-			report("could not copy. Please try again");
-			return;
-		}
-		report("copied. Paste it to a friend with Ctrl + V" + std::string(text.size() > 2000 ?
-			". It is long, so Discord may send it as a file" : ""));
+		copyPack(files);
 	});
 }
 
@@ -84,7 +89,7 @@ void CheckpointPlugin::menuPasteText() {
 	runMenuAction([this] {
 		std::string text, bytes;
 		if (!readClipboard(text) || !ShotPacks::FromText(text, bytes)) {
-			report("that isn't a complete copied preset. Copy the whole text and try again");
+			report("that isn't a complete copied preset or plan. Copy the whole text and try again");
 			return;
 		}
 		installPack(bytes);
@@ -184,7 +189,8 @@ void CheckpointPlugin::menuAddPack(const std::string& file) {
 				for (auto& pack : *packs) {
 					pack.added |= pack.pack.file == file;
 				}
-				setPacks(packs, "Added " + std::to_string(count) + (count == 1 ? " preset" : " presets") + ". You can find it in your presets.");
+				setPacks(packs, "Added " + std::to_string(count) + (count == 1 ? " preset" : " presets") + ". You can find it in your presets." +
+					std::string(planAdded.empty() ? "" : " Its plan is on the Personal trainer tab."));
 			});
 		});
 	}));

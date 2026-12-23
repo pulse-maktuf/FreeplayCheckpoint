@@ -92,10 +92,16 @@ void CheckpointPlugin::refreshMenuState() {
 		menuInfoRevision = infoRevision;
 	}
 	flushShotInfo(); // Only while the menu is open.
-	next.plan = trainer.steps;
+	next.plans = trainer.plans;
+	next.plan = trainer.plan;
 	next.planRunning = planRun.running();
 	next.planStep = planRun.step();
-	next.planMinutes = static_cast<int>(planRun.played() / 60.0);
+	next.planSeconds = static_cast<int>(planRun.played());
+	next.planTries = planTries;
+	next.planGoals = planGoals;
+	next.planSummary = planSummary;
+	next.missed = static_cast<int>(missed.size());
+	next.canUndoReset = !resetUndo.empty() || !resetDays.empty();
 	next.session = session;
 	next.days.assign(trainer.days.end() - std::min<std::ptrdiff_t>(14, trainer.days.size()), trainer.days.end());
 	const auto directory = getPresetDirectory();
@@ -361,6 +367,58 @@ void CheckpointPlugin::menuSetShotFlip(const ShotSelection& selection, bool flip
 			car.hasDodge = flip;
 			car.lastJumped = -1; // No time limit, like after a flip reset.
 		});
+	});
+}
+
+// Several changes to several shots at once, with one save.
+void CheckpointPlugin::menuEditShots(const ShotSelection& selection, const ShotEdit& edit) {
+	runMenuAction([this, selection, edit] {
+		std::vector<bool> selected;
+		if (!selectShots(selection, selected)) {
+			return;
+		}
+		if (edit.save >= 0) {
+			for (size_t i : selection.shots) {
+				shotInfo[i].setSave(edit.save == 1);
+			}
+			infoRevision++;
+			infoChanged = true;
+		}
+		if (edit.mirror || edit.boost >= 0 || edit.flip >= 0) {
+			if (selection.shots.size() > 1) {
+				flushShotInfo();
+				backupPreset(getCurrentPresetPath(), true);
+			}
+			const auto change = [&edit](GameState& shot) {
+				if (edit.mirror) {
+					shot = shot.mirror();
+				}
+				if (edit.boost >= 0) {
+					shot.car.boostAmount = std::min(edit.boost, 100) / 100.0f;
+				}
+				if (edit.flip == 0 || (edit.flip == 1 && !shot.car.hasDodge)) { // Keeps time limits.
+					shot.car.hasDodge = edit.flip == 1;
+					shot.car.lastJumped = -1;
+				}
+			};
+			checkpointDodge.resize(checkpoints.size());
+			for (size_t i : selection.shots) {
+				change(checkpoints[i]);
+				if (edit.mirror) {
+					checkpointDodge[i] = {}; // A flip in progress can't be mirrored.
+				}
+				if (rewindMode && rewindState.atCheckpoint && i == curCheckpoint) { // Show it right away.
+					change(latest);
+					if (edit.mirror) {
+						selectedCheckpointDodge = {};
+					}
+				}
+			}
+			forgetDeletedShot();
+			rewindState.deletion.cancel();
+			saveCheckpointFile();
+		}
+		report("changed " + countShots(selection.shots.size()));
 	});
 }
 

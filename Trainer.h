@@ -2,15 +2,27 @@
 // The practice plan and the daily history of the Personal trainer tab.
 #include <algorithm>
 #include <cstddef>
+#include <cstdint>
 #include <sstream>
 #include <string>
 #include <vector>
 
 namespace Trainer {
 struct Step {
-    std::string preset; // File name.
+    std::string preset; // File name, "" for the shots missed this session.
     int mode = 1;       // Practice::Mode
     int minutes = 5;
+    bool finisher() const { return preset.empty(); }
+};
+
+struct Plan {
+    std::string name;
+    std::vector<Step> steps;
+    std::string about;   // What to do, for example from a coach.
+    std::string program; // Plans with the same program are done in order. "" for none.
+    int times = 0;       // How often to do it before the next one, 0 for as often as you like.
+    int done = 0;
+    bool finished() const { return times > 0 && done >= times; }
 };
 
 struct Day {
@@ -21,11 +33,16 @@ struct Day {
 };
 
 struct Data {
-    std::vector<Step> steps;
+    std::vector<Plan> plans;
+    std::size_t plan = 0; // The one in use.
     std::vector<Day> days; // Oldest first.
 };
 
 inline constexpr std::size_t MaxSteps = 12;
+inline constexpr std::size_t MaxPlans = 20;
+inline constexpr std::size_t MaxPlanName = 40;
+inline constexpr std::size_t MaxAbout = 200;
+inline constexpr int MaxTimes = 20;
 inline constexpr std::size_t MaxDays = 400;
 inline constexpr int MaxMinutes = 60;
 
@@ -58,6 +75,73 @@ private:
     double last = 0.0;
 };
 
+// What went wrong since the game was opened. A shot is fixed after two in a row.
+struct Missed {
+    std::string preset;
+    std::uint64_t shot = 0; // Fingerprint, so it is found again after switching presets.
+    int misses = 0;
+    int streak = 0;
+    int round = 0; // How often the finisher has shown it.
+};
+inline constexpr int FixedAfter = 2;
+
+inline void AddTry(std::vector<Missed>& list, const std::string& preset, std::uint64_t shot, bool success) {
+    const auto it = std::find_if(list.begin(), list.end(), [&](const Missed& m) { return m.shot == shot && m.preset == preset; });
+    if (it == list.end()) {
+        if (!success) list.push_back({preset, shot, 1});
+        return;
+    }
+    if (!success) {
+        ++it->misses;
+        it->streak = 0;
+    } else if (++it->streak >= FixedAfter) {
+        list.erase(it);
+    }
+}
+
+// Every shot once per round, most missed first. Stays in a preset as long as
+// possible, because switching means reading a file. Returns list.size() for none.
+inline std::size_t NextMissed(const std::vector<Missed>& list, const std::string& preset) {
+    std::size_t best = list.size();
+    for (std::size_t i = 0; i < list.size(); ++i) {
+        if (best == list.size()) { best = i; continue; }
+        const Missed& a = list[i];
+        const Missed& b = list[best];
+        const bool hereA = a.preset == preset, hereB = b.preset == preset;
+        if (a.round != b.round ? a.round < b.round : hereA != hereB ? hereA :
+            a.preset != b.preset ? a.preset < b.preset : a.misses > b.misses) best = i;
+    }
+    return best;
+}
+
+// Counts a finished plan. Returns the plan to do next, which is the next
+// unfinished one of the same program once this one has been done often enough.
+inline std::size_t Finish(std::vector<Plan>& plans, std::size_t plan) {
+    ++plans[plan].done;
+    if (!plans[plan].finished() || plans[plan].program.empty()) return plan;
+    for (std::size_t i = plan + 1; i < plans.size(); ++i)
+        if (plans[i].program == plans[plan].program && !plans[i].finished()) return i;
+    return plan;
+}
+
+// Adds plans from someone else. The same plan sent again replaces the old one
+// and keeps how often it was done. Returns the first one, or plans.size() if there is no room.
+inline std::size_t AddPlans(std::vector<Plan>& plans, const std::vector<Plan>& added) {
+    std::size_t first = plans.size();
+    bool any = false;
+    for (Plan plan : added) {
+        auto it = std::find_if(plans.begin(), plans.end(), [&](const Plan& p) { return p.name == plan.name && p.program == plan.program; });
+        std::size_t at = static_cast<std::size_t>(it - plans.begin());
+        plan.done = it == plans.end() ? 0 : it->done;
+        if (it != plans.end()) *it = plan;
+        else if (plans.size() < MaxPlans) plans.push_back(plan);
+        else continue;
+        if (!any) first = at;
+        any = true;
+    }
+    return any ? first : plans.size();
+}
+
 inline void AddToday(std::vector<Day>& days, const Day& today) {
     if (today.tries == 0) return;
     if (days.empty() || days.back().date != today.date) days.push_back({today.date});
@@ -70,7 +154,17 @@ inline void AddToday(std::vector<Day>& days, const Day& today) {
 inline std::string Encode(const Data& data) {
     std::ostringstream out;
     out << "FPCTRAIN1\n";
-    for (const auto& s : data.steps) out << "step " << s.mode << ' ' << s.minutes << ' ' << s.preset << '\n';
+    for (const auto& p : data.plans) {
+        out << "plan " << p.name << '\n';
+        if (!p.about.empty()) out << "about " << p.about << '\n';
+        if (!p.program.empty()) out << "program " << p.program << '\n';
+        if (p.times > 0 || p.done > 0) out << "times " << p.times << ' ' << p.done << '\n';
+        for (const auto& s : p.steps) {
+            if (s.finisher()) out << "missed " << s.minutes << '\n';
+            else out << "step " << s.mode << ' ' << s.minutes << ' ' << s.preset << '\n';
+        }
+    }
+    out << "use " << data.plan << '\n';
     for (const auto& d : data.days)
         out << "day " << d.date << ' ' << d.tries << ' ' << d.goals << ' ' << static_cast<long long>(d.seconds) << '\n';
     return out.str();
@@ -81,19 +175,39 @@ inline Data Decode(const std::string& text) {
     Data data;
     std::istringstream in(text);
     std::string line;
+    bool full = false;
     if (!std::getline(in, line) || line != "FPCTRAIN1") return data;
     while (std::getline(in, line)) {
         std::istringstream fields(line);
         std::string kind;
         fields >> kind;
-        if (kind == "step" && data.steps.size() < MaxSteps) {
-            Step s;
-            if (!(fields >> s.mode >> s.minutes)) continue;
+        if (kind == "plan") {
+            Plan p;
             fields.get();
-            std::getline(fields, s.preset);
-            if (s.preset.empty() || s.mode < 0 || s.mode > 3) continue;
+            std::getline(fields, p.name);
+            full = data.plans.size() >= MaxPlans;
+            if (!full) data.plans.push_back(p);
+        } else if ((kind == "about" || kind == "program") && !full && !data.plans.empty()) {
+            fields.get();
+            std::getline(fields, kind == "about" ? data.plans.back().about : data.plans.back().program);
+        } else if (kind == "times" && !full && !data.plans.empty()) {
+            int times = 0, done = 0;
+            if (!(fields >> times >> done)) continue;
+            data.plans.back().times = std::min(std::max(times, 0), MaxTimes);
+            data.plans.back().done = std::max(done, 0);
+        } else if (kind == "use") {
+            fields >> data.plan;
+        } else if (kind == "step" || kind == "missed") {
+            Step s;
+            if (kind == "step") {
+                if (!(fields >> s.mode >> s.minutes)) continue;
+                fields.get();
+                std::getline(fields, s.preset);
+                if (s.preset.empty() || s.mode < 0 || s.mode > 3) continue;
+            } else if (!(fields >> s.minutes)) continue;
             s.minutes = std::min(std::max(s.minutes, 1), MaxMinutes);
-            data.steps.push_back(s);
+            if (data.plans.empty()) data.plans.push_back({"My plan"}); // From before plans had names.
+            if (!full && data.plans.back().steps.size() < MaxSteps) data.plans.back().steps.push_back(s);
         } else if (kind == "day") {
             Day d;
             if ((fields >> d.date >> d.tries >> d.goals >> d.seconds) && d.date.size() == 10 && d.goals >= 0 &&
@@ -101,6 +215,7 @@ inline Data Decode(const std::string& text) {
         }
     }
     if (data.days.size() > MaxDays) data.days.erase(data.days.begin(), data.days.end() - MaxDays);
+    if (data.plan >= data.plans.size()) data.plan = 0;
     return data;
 }
 } // namespace Trainer

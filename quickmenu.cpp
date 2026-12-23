@@ -40,9 +40,15 @@ std::vector<CheckpointPlugin::QuickMenuRow> CheckpointPlugin::quickMenuRows() {
 		rows.push_back({QuickMenuItem::Type, "This one is a", shotInfo[curCheckpoint].save ? "Save" : "Shot"});
 	}
 	rows.push_back({QuickMenuItem::Countdown, "Countdown", countdownSeconds == 0 ? "Off" : std::to_string(countdownSeconds) + " seconds"});
-	if (!trainer.steps.empty()) {
-		rows.push_back({QuickMenuItem::Plan, "Practice plan", !planRun.running() ? "Off" :
-			"Step " + std::to_string(planRun.step() + 1) + " of " + std::to_string(trainer.steps.size())});
+	if (planRun.running()) {
+		rows.push_back({QuickMenuItem::SkipStep, "Skip this step", "Step " + std::to_string(planRun.step() + 1) + " of " +
+			std::to_string(planSteps().size())});
+		rows.push_back({QuickMenuItem::Plan, "Practice plan", "On"});
+	} else if (!planSteps().empty()) {
+		if (trainer.plans.size() > 1) {
+			rows.push_back({QuickMenuItem::PlanName, "Choose a plan", trainer.plans[trainer.plan].name});
+		}
+		rows.push_back({QuickMenuItem::Plan, "Practice plan", "Off"});
 	}
 	return rows;
 }
@@ -87,6 +93,15 @@ void CheckpointPlugin::quickMenuChange(int by) {
 		infoChanged = true;
 	} else if (item == QuickMenuItem::Countdown) {
 		set("cpt_countdown", std::min(std::max(countdownSeconds + by, 0), 5));
+	} else if (item == QuickMenuItem::PlanName) {
+		size_t next = trainer.plan;
+		do { // Empty plans can't be played.
+			next = (next + trainer.plans.size() + by) % trainer.plans.size();
+		} while (trainer.plans[next].steps.empty() && next != trainer.plan);
+		trainer.plan = next; // Saved with the next change or session.
+	} else if (item == QuickMenuItem::SkipStep) {
+		quickMenu.open = false;
+		skipStep();
 	} else if (planRun.running()) {
 		planRun.stop();
 	} else if (startPlan()) {
