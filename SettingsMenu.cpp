@@ -418,6 +418,8 @@ void SettingsMenu::updateSelection() {
 	selectedRevision = state.shotsRevision;
 	expectedRevision = -1;
 	lastClicked = 0;
+	boostRow = -1;
+	boostSent = false;
 	changeSent = -10.0;
 }
 
@@ -541,7 +543,7 @@ void SettingsMenu::shotsTab(SettingsMenuHost& host) {
 
 	const float font = ImGui::GetFontSize();
 	ImGui::BeginChild("shots", ImVec2(0, font * 22.0f), true);
-	const float widths[] = {font * 7.0f, font * 13.0f, font * 7.0f, font * 6.0f, font * 6.0f};
+	const float widths[] = {font * 7.0f, font * 13.0f, font * 6.5f, font * 8.5f, font * 6.5f, font * 4.5f};
 	auto cell = [&widths](int column) {
 		float x = 0;
 		for (int i = 0; i < column; i++) {
@@ -553,7 +555,15 @@ void SettingsMenu::shotsTab(SettingsMenuHost& host) {
 	cell(1); ImGui::TextDisabled("Ball");
 	cell(2); ImGui::TextDisabled("Ball speed");
 	cell(3); ImGui::TextDisabled("Boost");
+	helpMarker("How much boost you start the shot with. Drag, or hold Ctrl and click to type a number.\n"
+		"Only matters if boost is limited in Freeplay. With unlimited boost you never run out.");
+	cell(4); ImGui::TextDisabled("Flip");
+	helpMarker("On: you start the shot with a flip, like after a flip reset, with no time limit.\n"
+		"Off: you start without one. You still get it back by touching the ground or the ball with all four wheels.\n"
+		"A time next to it means you had already jumped when you saved the shot, so the flip runs out after that long.\n"
+		"Turn it off and on again to remove the time limit.");
 	ImGui::Separator();
+	bool boostRowVisible = false;
 	ImGuiListClipper clipper(static_cast<int>(selected.size())); // Only visible rows cost anything.
 	while (clipper.Step()) {
 		for (int row = clipper.DisplayStart; row < clipper.DisplayEnd; row++) {
@@ -571,12 +581,42 @@ void SettingsMenu::shotsTab(SettingsMenuHost& host) {
 			}
 			cell(1); ImGui::TextUnformatted(shot.ball.c_str());
 			cell(2); ImGui::Text("%d km/h", shot.ballSpeed);
-			cell(3); ImGui::Text("%d", shot.boost);
+			cell(3);
+			ImGui::PushItemFlag(ImGuiItemFlags_Disabled, busy);
+			int boost = boostRow == row ? boostValue : shot.boost;
+			ImGui::SetNextItemWidth(widths[3] - font);
+			if (ImGui::SliderInt("##boost", &boost, 0, 100)) {
+				boostRow = row;
+				boostValue = std::min(std::max(boost, 0), 100);
+			}
+			if (boostRow == row) {
+				boostRowVisible = true;
+				if (!ImGui::IsItemActive() && !boostSent) { // Save once, on release.
+					if (boostValue != shot.boost) {
+						host.menuSetShotBoost({state.shotsRevision, {i}}, boostValue);
+						expect(selected);
+						boostSent = true;
+					} else {
+						boostRow = -1;
+					}
+				}
+			}
 			cell(4);
+			bool flip = shot.flip;
+			if (ImGui::Checkbox("##flip", &flip)) {
+				host.menuSetShotFlip({state.shotsRevision, {i}}, flip);
+				expect(selected);
+			}
+			ImGui::PopItemFlag();
+			if (shot.flip && shot.flipSeconds >= 0) {
+				ImGui::SameLine();
+				ImGui::TextDisabled("%.1f s", shot.flipSeconds);
+			}
+			cell(5);
 			if (ImGui::Button("Go to")) {
 				host.menuGoToShot({state.shotsRevision, {i}});
 			}
-			cell(5);
+			cell(6);
 			if (row == state.shotOnScreen) {
 				ImGui::TextColored(GOOD, shot.locked ? "On screen, locked" : "On screen");
 			} else {
@@ -584,6 +624,10 @@ void SettingsMenu::shotsTab(SettingsMenuHost& host) {
 			}
 			ImGui::PopID();
 		}
+	}
+	if (!boostRowVisible || (boostSent && !busy && ImGui::GetTime() - changeSent >= 1.0)) {
+		boostRow = -1; // Scrolled away, or the change was refused.
+		boostSent = false;
 	}
 	ImGui::EndChild();
 }

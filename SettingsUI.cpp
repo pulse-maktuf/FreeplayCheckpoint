@@ -48,6 +48,10 @@ static SettingsMenuShot describeShot(const GameState& state, bool locked) {
 	shot.ball += ball.Y > 1700 ? ", orange side" : ball.Y < -1700 ? ", blue side" : ", midfield";
 	shot.ballSpeed = static_cast<int>(std::sqrt(v.X * v.X + v.Y * v.Y + v.Z * v.Z) * 0.036f + 0.5f);
 	shot.boost = static_cast<int>(state.car.boostAmount * 100.0f + 0.5f);
+	shot.flip = state.car.hasDodge;
+	if (shot.flip && state.car.lastJumped != -1) {
+		shot.flipSeconds = std::max(MAX_DODGE_TIME - state.car.lastJumped, 0.0f);
+	}
 	shot.locked = locked;
 	return shot;
 }
@@ -277,6 +281,47 @@ void CheckpointPlugin::menuMoveShots(const ShotSelection& selection, bool up) {
 	});
 }
 
+// The list is about to change, so the delete on screen can't be undone any more.
+void CheckpointPlugin::forgetDeletedShot() {
+	if (rewindState.justDeletedCheckpoint) {
+		const size_t gap = deletedGap;
+		detachFromCheckpoint();
+		deletedGap = gap;
+	}
+}
+
+void CheckpointPlugin::editShots(const ShotSelection& selection, const std::function<void(CarState&)>& change) {
+	std::vector<bool> selected;
+	if (!selectShots(selection, selected)) {
+		return;
+	}
+	for (size_t i : selection.shots) {
+		change(checkpoints[i].car);
+		if (rewindMode && rewindState.atCheckpoint && i == curCheckpoint) {
+			change(latest.car); // Show it on the frozen shot right away.
+		}
+	}
+	forgetDeletedShot();
+	rewindState.deletion.cancel();
+	saveCheckpointFile();
+}
+
+void CheckpointPlugin::menuSetShotBoost(const ShotSelection& selection, int percent) {
+	runMenuAction([this, selection, percent] {
+		const float amount = std::min(std::max(percent, 0), 100) / 100.0f;
+		editShots(selection, [amount](CarState& car) { car.boostAmount = amount; });
+	});
+}
+
+void CheckpointPlugin::menuSetShotFlip(const ShotSelection& selection, bool flip) {
+	runMenuAction([this, selection, flip] {
+		editShots(selection, [flip](CarState& car) {
+			car.hasDodge = flip;
+			car.lastJumped = -1; // No time limit, like after a flip reset.
+		});
+	});
+}
+
 void CheckpointPlugin::menuLockShots(const ShotSelection& selection, bool locked) {
 	runMenuAction([this, selection, locked] {
 		std::vector<bool> selected;
@@ -287,11 +332,7 @@ void CheckpointPlugin::menuLockShots(const ShotSelection& selection, bool locked
 		for (size_t i : selection.shots) {
 			locks[i] = locked;
 		}
-		if (rewindState.justDeletedCheckpoint) { // Can't be undone any more.
-			const size_t gap = deletedGap;
-			detachFromCheckpoint();
-			deletedGap = gap;
-		}
+		forgetDeletedShot();
 		rewindState.deletion.cancel();
 		saveCheckpointFile();
 	});

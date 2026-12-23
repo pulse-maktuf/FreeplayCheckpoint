@@ -24,7 +24,9 @@ struct SettingsMenuBinding {
 struct SettingsMenuShot {
 	std::string ball; // Where the ball is, for example "High, midfield".
 	int ballSpeed = 0; // km/h
-	int boost = 0;
+	int boost = 0; // Percent
+	bool flip = false; // Whether you can still flip when the shot starts.
+	float flipSeconds = -1; // How long, -1 for no time limit.
 	bool locked = false;
 };
 
@@ -69,6 +71,8 @@ public:
 	virtual void menuUndoDeleteShots() = 0;
 	virtual void menuMoveShots(const ShotSelection& selection, bool up) = 0;
 	virtual void menuLockShots(const ShotSelection& selection, bool locked) = 0;
+	virtual void menuSetShotBoost(const ShotSelection& selection, int percent) = 0;
+	virtual void menuSetShotFlip(const ShotSelection& selection, bool flip) = 0;
 	virtual void menuSendShots(const ShotSelection& selection, const std::string& preset, bool keep) = 0;
 	virtual void menuImportPath(const std::string& path) = 0;
 	virtual void menuBrowseImport() = 0;
@@ -114,6 +118,9 @@ private:
 	size_t lastClicked = 0; // For selecting a range with Shift.
 	std::vector<bool> expectedSelection; // After our own change to the list.
 	int expectedRevision = -1;
+	int boostRow = -1; // Shot whose boost slider is being used.
+	int boostValue = 0;
+	bool boostSent = false;
 	double changeSent = -10.0; // When we asked for a change that isn't visible yet.
 	char newName[128] = "";
 	char renameName[128] = "";

@@ -287,6 +287,8 @@ private:
 	void report(std::string message);
 	std::string pressedControllerButton();
 	bool selectShots(const ShotSelection& selection, std::vector<bool>& selected);
+	void forgetDeletedShot();
+	void editShots(const ShotSelection& selection, const std::function<void(CarState&)>& change);
 	bool applyShotOrder(const ShotOrder::Order& order);
 
 	SettingsMenuState menuState() override;
@@ -302,6 +304,8 @@ private:
 	void menuUndoDeleteShots() override;
 	void menuMoveShots(const ShotSelection& selection, bool up) override;
 	void menuLockShots(const ShotSelection& selection, bool locked) override;
+	void menuSetShotBoost(const ShotSelection& selection, int percent) override;
+	void menuSetShotFlip(const ShotSelection& selection, bool flip) override;
 	void menuSendShots(const ShotSelection& selection, const std::string& preset, bool keep) override;
 	void menuImportPath(const std::string& path) override;
 	void menuBrowseImport() override;

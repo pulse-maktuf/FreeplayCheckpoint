@@ -88,6 +88,8 @@ Point at the `(?)` next to a setting to see what it does.
   - **Use saved shots in Custom Training**: allows saving and loading in training packs.
 - **Shots**: tick shots to reorder, lock, copy or move to another preset, or delete them together.
   - Locked shots are never deleted here. **Undo delete** works until the list changes again.
+  - **Boost** sets how much boost you start the shot with. It only matters with limited boost.
+  - **Flip** sets whether you start with a flip, like after a flip reset.
   - **Go to** loads a shot, so you can check which one it is.
 - **Controls**:
   - In Freeplay, click "Change" and press the controller button or keyboard key to use.
