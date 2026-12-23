@@ -506,7 +506,7 @@ void SettingsMenu::shotsTab(SettingsMenuHost& host) {
 		changeSent = ImGui::GetTime();
 	}
 	endDisabled();
-	tooltip("Brings back the shots you just deleted here.\nWorks until you change the list again or close the game.");
+	tooltip("Brings back the shots you just deleted, in their old places.\nWorks until you change the list again or close the game.");
 
 	for (const bool keep : {true, false}) {
 		if (ImGui::BeginPopup(keep ? "copy" : "move")) {

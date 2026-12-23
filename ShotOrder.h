@@ -43,4 +43,25 @@ inline std::size_t Find(const Order& order, std::size_t oldIndex) {
     const auto it = std::find(order.begin(), order.end(), oldIndex);
     return it == order.end() ? NOT_FOUND : static_cast<std::size_t>(it - order.begin());
 }
+// Where you are in the list: on a shot, or in the gap a deleted shot left.
+struct Position {
+    std::size_t current = 0;
+    std::size_t gap = NOT_FOUND;
+};
+
+inline Position AfterChange(const Order& order, Position before) {
+    const bool inGap = before.gap != NOT_FOUND;
+    const std::size_t found = inGap ? NOT_FOUND : Find(order, before.current);
+    if (found != NOT_FOUND) return {found, NOT_FOUND};
+    const std::size_t from = inGap ? before.gap : before.current;
+    const std::size_t gap = static_cast<std::size_t>(std::count_if(order.begin(), order.end(),
+        [from](std::size_t i) { return i < from; }));
+    return {order.empty() ? 0 : std::min(gap, order.size() - 1), gap};
+}
+
+// order and before describe the delete being undone; now may have moved since.
+inline Position AfterUndo(const Order& order, Position before, Position now) {
+    if (now.gap != NOT_FOUND || now.current >= order.size()) return before;
+    return {order[now.current], NOT_FOUND};
+}
 } // namespace ShotOrder

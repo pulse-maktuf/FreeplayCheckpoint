@@ -194,28 +194,19 @@ bool CheckpointPlugin::selectShots(const ShotSelection& selection, std::vector<b
 
 // Rearranges the saved shots and drops the ones that aren't in the order.
 bool CheckpointPlugin::applyShotOrder(const ShotOrder::Order& order) {
-	if (rewindState.justDeletedCheckpoint) {
+	const auto position = ShotOrder::AfterChange(order, {curCheckpoint, deletedGap});
+	if (rewindState.justDeletedCheckpoint ||
+		(rewindState.atCheckpoint && position.gap != ShotOrder::NOT_FOUND)) {
 		detachFromCheckpoint();
 	}
 	rewindState.deletion.cancel();
-	const size_t current = ShotOrder::Find(order, curCheckpoint);
-	const size_t gap = static_cast<size_t>(std::count_if(order.begin(), order.end(),
-		[this](size_t i) { return i < curCheckpoint; }));
 	checkpointDodge.resize(checkpoints.size());
 	locks.resize(checkpoints.size());
 	checkpoints = ShotOrder::Pick(checkpoints, order);
 	checkpointDodge = ShotOrder::Pick(checkpointDodge, order);
 	locks = ShotOrder::Pick(locks, order);
-	if (current != ShotOrder::NOT_FOUND) {
-		curCheckpoint = current;
-		deletedGap = CheckpointCursor::NO_GAP;
-	} else {
-		if (rewindState.atCheckpoint) {
-			detachFromCheckpoint();
-		}
-		curCheckpoint = checkpoints.empty() ? 0 : std::min(gap, checkpoints.size() - 1);
-		deletedGap = gap;
-	}
+	curCheckpoint = position.current;
+	deletedGap = position.gap;
 	return saveCheckpointFile();
 }
 
@@ -256,13 +247,7 @@ void CheckpointPlugin::menuDeleteShots(const ShotSelection& selection) {
 			report("locked shots can't be deleted");
 			return;
 		}
-		ShotCollection before{checkpoints, checkpointDodge, locks};
-		const size_t current = curCheckpoint;
-		const bool saved = applyShotOrder(ShotOrder::Without(selected));
-		deletedShots.before = std::move(before);
-		deletedShots.preset = cvarManager->getCvar("cpt_filename").getStringValue();
-		deletedShots.current = current;
-		deletedShots.revision = shotsRevision;
+		const bool saved = deleteShots(selected);
 		if (saved) {
 			report("deleted " + countShots(selection.shots.size() - kept) +
 				(kept > 0 ? " and kept " + std::to_string(kept) + " locked" : ""));
@@ -272,19 +257,12 @@ void CheckpointPlugin::menuDeleteShots(const ShotSelection& selection) {
 
 void CheckpointPlugin::menuUndoDeleteShots() {
 	runMenuAction([this] {
-		if (deletedShots.revision != shotsRevision ||
-			deletedShots.preset != cvarManager->getCvar("cpt_filename").getStringValue()) {
+		if (deletedShots.revision != shotsRevision) {
 			report("the shots changed in the meantime, so the delete can't be undone");
 			return;
 		}
-		detachFromCheckpoint();
 		const size_t restored = deletedShots.before.shots.size() - checkpoints.size();
-		checkpoints = std::move(deletedShots.before.shots);
-		checkpointDodge = std::move(deletedShots.before.dodge);
-		locks = std::move(deletedShots.before.locks);
-		curCheckpoint = deletedShots.current;
-		deletedShots.revision = -1;
-		if (saveCheckpointFile()) {
+		if (undoDelete()) {
 			report("restored " + countShots(restored));
 		}
 	});
@@ -308,6 +286,11 @@ void CheckpointPlugin::menuLockShots(const ShotSelection& selection, bool locked
 		locks.resize(checkpoints.size());
 		for (size_t i : selection.shots) {
 			locks[i] = locked;
+		}
+		if (rewindState.justDeletedCheckpoint) { // Can't be undone any more.
+			const size_t gap = deletedGap;
+			detachFromCheckpoint();
+			deletedGap = gap;
 		}
 		rewindState.deletion.cancel();
 		saveCheckpointFile();

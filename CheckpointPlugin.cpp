@@ -567,41 +567,66 @@ void CheckpointPlugin::deleteCurCheckpoint() {
 		return;
 	}
 	log("at cpt; removing: " + std::to_string(curCheckpoint + 1));
-	deletedCheckpoint = checkpoints[curCheckpoint];
-	deletedCheckpointDodge = curCheckpoint < checkpointDodge.size() ? checkpointDodge[curCheckpoint] : DodgeHistoryState{};
-	checkpoints.erase(checkpoints.begin() + curCheckpoint);
-	if (curCheckpoint < checkpointDodge.size()) {
-		checkpointDodge.erase(checkpointDodge.begin() + curCheckpoint);
+	std::vector<bool> removed(checkpoints.size(), false);
+	removed[curCheckpoint] = true;
+	deleteShots(removed);
+}
+
+// Deletes the flagged shots and remembers the list for undoDelete(). A deleted
+// shot that is on screen stays there.
+bool CheckpointPlugin::deleteShots(const std::vector<bool>& removed) {
+	checkpointDodge.resize(checkpoints.size());
+	locks.resize(checkpoints.size());
+	deletedShots.before = {checkpoints, checkpointDodge, locks};
+	deletedShots.order = ShotOrder::Without(removed);
+	deletedShots.position = {curCheckpoint, deletedGap};
+	deletedShots.shown = latest;
+	const bool onScreen = rewindMode && rewindState.atCheckpoint && removed[curCheckpoint];
+	deletedShots.onScreen = onScreen;
+	if (onScreen) {
+		rewindState.atCheckpoint = false;
 	}
-	if (locks.size() > curCheckpoint) {
-		locks.erase(locks.begin() + curCheckpoint);
+	const bool saved = applyShotOrder(deletedShots.order);
+	deletedShots.revision = shotsRevision;
+	if (onScreen) {
+		rewindState.justDeletedCheckpoint = true;
+		notice.clear();
+		ignoreUntilReleased = checkpointButtonHeld();
 	}
-	deletedGap = curCheckpoint;
-	curCheckpoint = checkpoints.empty() ? 0 : std::min(curCheckpoint, checkpoints.size() - 1);
-	rewindState.atCheckpoint = false;
-	rewindState.justDeletedCheckpoint = true;
-	notice.clear();
-	ignoreUntilReleased = checkpointButtonHeld();
-	saveCheckpointFile();
+	return saved;
+}
+
+// Also true when the deleted shot was played and then loaded again.
+bool CheckpointPlugin::showingDeletedShot() {
+	return rewindMode && deletedShots.onScreen && deletedShots.revision == shotsRevision && deletedGap != CheckpointCursor::NO_GAP &&
+		(rewindState.justDeletedCheckpoint || (rewindState.justLoadedQuickCheckpoint &&
+			DodgeCheckpointStore::Fingerprint(latest) == DodgeCheckpointStore::Fingerprint(deletedShots.shown)));
 }
 
 // Puts the checkpoint that was just deleted back in its old place.
-void CheckpointPlugin::undoDelete() {
-	const size_t index = std::min(deletedGap, checkpoints.size());
-	checkpoints.insert(checkpoints.begin() + index, deletedCheckpoint);
-	if (index <= checkpointDodge.size()) {
-		checkpointDodge.insert(checkpointDodge.begin() + index, deletedCheckpointDodge);
+// Puts back the exact list from before the last delete.
+bool CheckpointPlugin::undoDelete() {
+	const bool showing = showingDeletedShot();
+	const size_t restored = deletedShots.before.shots.size() - checkpoints.size();
+	const auto position = ShotOrder::AfterUndo(deletedShots.order, deletedShots.position, {curCheckpoint, deletedGap});
+	checkpoints = std::move(deletedShots.before.shots);
+	checkpointDodge = std::move(deletedShots.before.dodge);
+	locks = std::move(deletedShots.before.locks);
+	deletedShots.revision = -1;
+	curCheckpoint = position.current;
+	deletedGap = position.gap;
+	rewindState.deletion.cancel();
+	if (showing) {
+		rewindState.atCheckpoint = true;
+		rewindState.justDeletedCheckpoint = false;
+		rewindState.justLoadedQuickCheckpoint = false;
+		hasQuickCheckpoint = false;
 	}
-	if (index < locks.size()) {
-		locks.insert(locks.begin() + index, false); // Locked checkpoints can't be deleted.
-	}
-	curCheckpoint = index;
-	deletedGap = CheckpointCursor::NO_GAP;
-	rewindState.justDeletedCheckpoint = false;
-	rewindState.atCheckpoint = true;
 	ignoreUntilReleased = checkpointButtonHeld(); // This press must not start a new deletion.
-	saveCheckpointFile();
-	showNotice("Shot " + std::to_string(index + 1) + " restored");
+	const bool saved = saveCheckpointFile();
+	showNotice(restored == 1 && showing ? "Shot " + std::to_string(curCheckpoint + 1) + " restored" :
+		std::to_string(restored) + (restored == 1 ? " shot restored" : " shots restored"));
+	return saved;
 }
 
 // Follows the button while the user holds it to delete a checkpoint.
@@ -683,7 +708,7 @@ void CheckpointPlugin::doCheckpoint(std::vector<std::string> command) {
 			}
 			return;
 		}
-		if (rewindState.justDeletedCheckpoint) {
+		if (showingDeletedShot()) { // Put it back in its old place instead of at the end.
 			if (!ignoreUntilReleased) {
 				undoDelete();
 			}
@@ -1326,7 +1351,9 @@ void CheckpointPlugin::Render(CanvasWrapper canvas) {
 	} else if (rewindState.deletion.pressAgain()) {
 		showMessage(canvas, "Press again to delete shot " + std::to_string(curCheckpoint + 1));
 	} else if (rewindState.justDeletedCheckpoint) {
-		showMessage(canvas, "Shot " + std::to_string(deletedGap + 1) + " deleted. Press " + checkpointButtonName() + " to undo");
+		const size_t count = deletedShots.before.shots.size() - checkpoints.size();
+		showMessage(canvas, (count == 1 ? "Shot " + std::to_string(deletedGap + 1) : std::to_string(count) + " shots") +
+			" deleted. Press " + checkpointButtonName() + " to undo");
 	} else if (!notice.empty() && now < noticeUntil) {
 		showMessage(canvas, notice);
 	}

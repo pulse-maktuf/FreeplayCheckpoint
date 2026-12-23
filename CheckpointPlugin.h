@@ -142,14 +142,14 @@ private:
 	int shotsRevision = 0; // Changes whenever the list of saved checkpoints does.
 	struct {
 		ShotCollection before;
-		std::string preset;
-		size_t current = 0;
+		ShotOrder::Order order; // The shots that were kept.
+		ShotOrder::Position position; // Before the delete.
+		bool onScreen = false; // Whether one of the deleted shots was, as shown.
+		GameState shown;
 		int revision = -1; // Undo is only safe while shotsRevision is still this.
-	} deletedShots; // By the settings menu.
+	} deletedShots;
 	size_t curCheckpoint = 0;
 	size_t deletedGap = CheckpointCursor::NO_GAP; // Where the last deleted checkpoint was.
-	GameState deletedCheckpoint; // For undo, while justDeletedCheckpoint is set.
-	DodgeHistoryState deletedCheckpointDodge{};
 	bool ignoreUntilReleased = false; // The button that deleted a checkpoint is still down.
 	std::string checkpointButton; // Last button seen running cpt_do_checkpoint.
 	std::string notice; // Short message on screen until noticeUntil.
@@ -264,7 +264,9 @@ private:
 	void loadCurCheckpoint();
 	void detachFromCheckpoint();
 	void deleteCurCheckpoint();
-	void undoDelete();
+	bool deleteShots(const std::vector<bool>& removed);
+	bool showingDeletedShot();
+	bool undoDelete();
 	void updateDelete();
 	bool checkpointButtonHeld();
 	std::string checkpointButtonName();
