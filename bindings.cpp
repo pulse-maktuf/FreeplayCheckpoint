@@ -71,6 +71,15 @@ void CheckpointPlugin::registerBindingCVars() {
 }
 
 
+std::string CheckpointPlugin::pressedControllerButton() {
+	for (const auto& key : KEY_LIST) {
+		if (gameWrapper->IsKeyPressed(gameWrapper->GetFNameIndexByString(key))) {
+			return key;
+		}
+	}
+	return "";
+}
+
 void CheckpointPlugin::captureBindKey(std::vector<std::string> params) {
 	if (params.size() != 2) {
 		cvarManager->log("cpt_capture_key: error: requires exactly 1 param.");

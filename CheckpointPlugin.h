@@ -27,12 +27,16 @@
 #include <cstddef>
 #include "IMGUI/imgui.h"
 #include "IMGUI/imfilebrowser.h"
+#include "SettingsMenu.h"
 #include "bakkesmod/plugin/bakkesmodplugin.h"
 #include "bakkesmod/plugin/pluginwindow.h"
+#include "bakkesmod/plugin/PluginSettingsWindow.h"
 
 #include "version.h"
 
 #include <filesystem>
+#include <functional>
+#include <mutex>
 
 constexpr auto plugin_version = stringify(VERSION_MAJOR) "." stringify(VERSION_MINOR) "." stringify(VERSION_PATCH) "." stringify(VERSION_BUILD);
 inline constexpr uint32_t SAVE_FILE_VERSION = 1;
@@ -84,7 +88,9 @@ struct HistoryFrame {
 
 class CheckpointPlugin
 	: public BakkesMod::Plugin::BakkesModPlugin,
-      public BakkesMod::Plugin::PluginWindow
+      public BakkesMod::Plugin::PluginWindow,
+      public BakkesMod::Plugin::PluginSettingsWindow,
+      private SettingsMenuHost
 {
 	//Boilerplate
 	virtual void onLoad();
@@ -112,6 +118,9 @@ class CheckpointPlugin
 
 	void OnOpen() override;
 	void OnClose() override;
+
+	void RenderSettings() override;
+	std::string GetPluginName() override;
 
 private:
 	RewindState rewindState;
@@ -236,7 +245,38 @@ private:
 	void boolvar(std::string name, std::string desc, bool* var, bool defaultValue = false);
 	std::unique_ptr<GameState> getReplayGameState();
 	void setFrozen(bool car, bool ball);
-	void writeSettingsFile();
+
+	// Settings menu
+	void removeLegacySettingsFile();
+	void runMenuAction(std::function<void()> action);
+	void refreshMenuState();
+	bool isBound(const std::string& key, const std::string& command);
+	void report(std::string message);
+	std::string pressedControllerButton();
+
+	SettingsMenuState menuState() override;
+	std::string menuGet(const std::string& cvar) override;
+	void menuSet(const std::string& cvar, const std::string& value) override;
+	void menuCreatePreset(const std::string& name) override;
+	void menuRenamePreset(const std::string& name) override;
+	void menuClonePreset() override;
+	void menuDeletePreset(const std::string& filename) override;
+	void menuDeleteAllShots(const std::string& filename) override;
+	void menuImportPath(const std::string& path) override;
+	void menuBrowseImport() override;
+	void menuUseRecommendedControls() override;
+	void menuApplyControls() override;
+	void menuRemoveControls() override;
+	void menuSetKey(const std::string& command, const std::string& key) override;
+	void menuStartCapture() override;
+	void menuPollCapture() override;
+
+	SettingsMenu settingsMenu; // Render thread only.
+	double lastMenuRefresh = -1.0;
+	std::mutex menuMutex; // Guards the two members below.
+	SettingsMenuState sharedMenuState;
+	int captureId = 0;
+
 	bool enabled();
 	bool enabledLoads();
 };

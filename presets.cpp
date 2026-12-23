@@ -195,7 +195,7 @@ bool CheckpointPlugin::createEmptyPresetFile(
 ) {
 	std::ofstream out(path, std::ios::binary | std::ios::out | std::ios::trunc);
 	if (!out.is_open()) {
-		cvarManager->log("Freeplay Checkpoint: could not create preset file: " + path.string());
+		report("could not create preset file: " + path.string());
 		return false;
 	}
 	const auto version = SAVE_FILE_VERSION;
@@ -207,7 +207,7 @@ bool CheckpointPlugin::createEmptyPresetFile(
 		out.close();
 		std::error_code ec;
 		std::filesystem::remove(path, ec);
-		cvarManager->log("Freeplay Checkpoint: failed to write preset file: " + path.string());
+		report("failed to write preset file: " + path.string());
 		return false;
 	}
 	return true;
@@ -223,8 +223,8 @@ std::filesystem::path CheckpointPlugin::getPresetDirectory() {
 	std::filesystem::create_directories(presetDirectory, ec);
 
 	if (ec) {
-		cvarManager->log(
-			"Freeplay Checkpoint: could not create preset directory: "
+		report(
+			"could not create preset directory: "
 			+ presetDirectory.string()
 		);
 	}
@@ -243,7 +243,7 @@ std::filesystem::path CheckpointPlugin::getPresetPath(
 		safeFilename == "." ||
 		safeFilename == ".."
 	) {
-		cvarManager->log("Freeplay Checkpoint: rejected unsafe preset filename: " + filename);
+		report("rejected unsafe preset filename: " + filename);
 		return getPresetPath(DEFAULT_PRESET_FILE_NAME);
 	}
 	return getPresetDirectory() / safeFilename;
@@ -290,7 +290,7 @@ bool isSafePresetFilename(
 std::filesystem::path CheckpointPlugin::getCurrentPresetPath() {
 	auto filename = cvarManager->getCvar("cpt_filename").getStringValue();
 	if (!isSafePresetFilename(filename)) {
-		cvarManager->log("Freeplay Checkpoint: rejected unsafe preset filename: " + filename);
+		report("rejected unsafe preset filename: " + filename);
 		return getPresetPath(DEFAULT_PRESET_FILE_NAME);
 	}
 	return getPresetPath(filename);
@@ -304,7 +304,7 @@ std::vector<std::string> CheckpointPlugin::getPresetFiles() {
 	std::filesystem::directory_iterator iterator(presetDirectory, ec);
 
 	if (ec) {
-		cvarManager->log("Freeplay Checkpoint: could not enumerate preset directory: " + presetDirectory.string());
+		report("could not enumerate preset directory: " + presetDirectory.string());
 		return presets;
 	}
 
@@ -443,14 +443,14 @@ void CheckpointPlugin::createPreset(
 	auto presetNameCvar = cvarManager->getCvar("cpt_new_preset_name");
 
 	if (presetNameCvar.IsNull()) {
-		cvarManager->log("Freeplay Checkpoint: cpt_new_preset_name is not registered");
+		report("cpt_new_preset_name is not registered");
 		return;
 	}
 
 	std::string filename = sanitizePresetName(presetNameCvar.getStringValue());
 
 	if (filename.empty()) {
-		cvarManager->log("Freeplay Checkpoint: preset name cannot be empty");
+		report("preset name cannot be empty");
 		return;
 	}
 
@@ -460,17 +460,17 @@ void CheckpointPlugin::createPreset(
 	if (std::filesystem::exists(presetPath, ec)) {
 		// If the file already exists just switch to it, don't overwrite
 		if (!isValidPresetFile(presetPath)) {
-			cvarManager->log("Freeplay Checkpoint: existing preset file is invalid: " + filename);
+			report("existing preset file is invalid: " + filename);
 			return;
 		}
 		cvarManager->getCvar("cpt_filename").setValue(filename);
 		presetNameCvar.setValue("");
-		cvarManager->log("Freeplay Checkpoint: switched to existing preset " + filename);
+		report("switched to existing preset " + filename);
 		return;
 	}
 
 	if (ec) {
-		cvarManager->log("Freeplay Checkpoint: could not check preset path: " + presetPath.string());
+		report("could not check preset path: " + presetPath.string());
 		return;
 	}
 	// A new preset starts as an empty saved-checkpoint collection. The global quick checkpoint is intentionally preserved.
@@ -481,9 +481,8 @@ void CheckpointPlugin::createPreset(
 	// The file now exists, so the cpt_filename callback can safely select/load it.
 	cvarManager->getCvar("cpt_filename").setValue(filename);
 	presetNameCvar.setValue("");
-	writeSettingsFile();
 
-	cvarManager->log("Freeplay Checkpoint: created preset " + filename);
+	report("created preset " + filename);
 }
 
 void CheckpointPlugin::renamePreset(
@@ -495,7 +494,7 @@ void CheckpointPlugin::renamePreset(
 	}
 	const std::string newFilename = sanitizePresetName(renameCvar.getStringValue());
 	if (newFilename.empty()) {
-		cvarManager->log("Freeplay Checkpoint: new preset name cannot be empty");
+		report("new preset name cannot be empty");
 		return;
 	}
 
@@ -509,18 +508,18 @@ void CheckpointPlugin::renamePreset(
 
 	std::error_code ec;
 	if (!std::filesystem::exists(oldPath, ec) || ec) {
-		cvarManager->log("Freeplay Checkpoint: current preset file does not exist");
+		report("current preset file does not exist");
 		return;
 	}
 
 	ec.clear();
 	if (std::filesystem::exists(newPath, ec)) {
-		cvarManager->log("Freeplay Checkpoint: a preset with that name already exists");
+		report("a preset with that name already exists");
 		return;
 	}
 
 	if (ec) {
-		cvarManager->log("Freeplay Checkpoint: could not check rename destination");
+		report("could not check rename destination");
 		return;
 	}
 
@@ -528,7 +527,7 @@ void CheckpointPlugin::renamePreset(
 	std::filesystem::rename(oldPath, newPath, ec);
 
 	if (ec) {
-		cvarManager->log("Freeplay Checkpoint: could not rename preset: " + ec.message());
+		report("could not rename preset: " + ec.message());
 		return;
 	}
 
@@ -539,7 +538,7 @@ void CheckpointPlugin::renamePreset(
         std::error_code sidecarEc;
         if (std::filesystem::exists(oldSidecar, sidecarEc) && !sidecarEc) {
             std::filesystem::rename(oldSidecar, newSidecar, sidecarEc);
-            if (sidecarEc) cvarManager->log("Freeplay Checkpoint: dodge metadata rename failed; old checkpoint data still works");
+            if (sidecarEc) report("dodge metadata rename failed; old checkpoint data still works");
         }
     }
     {
@@ -548,15 +547,14 @@ void CheckpointPlugin::renamePreset(
         std::error_code sidecarEc;
         if (std::filesystem::exists(oldSidecar, sidecarEc) && !sidecarEc) {
             std::filesystem::rename(oldSidecar, newSidecar, sidecarEc);
-            if (sidecarEc) cvarManager->log("Freeplay Checkpoint: training timer metadata rename failed; old checkpoint data still works");
+            if (sidecarEc) report("training timer metadata rename failed; old checkpoint data still works");
         }
     }
 	// Updating cpt_filename reloads the same preset under its new name.
 	cvarManager->getCvar("cpt_filename").setValue(newFilename);
 	renameCvar.setValue("");
-	writeSettingsFile();
 
-	cvarManager->log("Freeplay Checkpoint: renamed preset to " + newFilename);
+	report("renamed preset to " + newFilename);
 }
 
 void CheckpointPlugin::deletePreset(
@@ -565,7 +563,7 @@ void CheckpointPlugin::deletePreset(
 	auto allowDeleteCvar = cvarManager->getCvar("cpt_allow_delete_preset");
 
 	if (allowDeleteCvar.IsNull() || !allowDeleteCvar.getBoolValue()) {
-		cvarManager->log("Freeplay Checkpoint: preset deletion is not enabled");
+		report("preset deletion is not enabled");
 		return;
 	}
 
@@ -573,7 +571,7 @@ void CheckpointPlugin::deletePreset(
 
 	if (presets.size() <= 1) {
 		allowDeleteCvar.setValue(false);
-		cvarManager->log("Freeplay Checkpoint: cannot delete the only preset");
+		report("cannot delete the only preset");
 		return;
 	}
 
@@ -585,7 +583,7 @@ void CheckpointPlugin::deletePreset(
 
 	if (currentIt == presets.end()) {
 		allowDeleteCvar.setValue(false);
-		cvarManager->log("Freeplay Checkpoint: current preset was not found");
+		report("current preset was not found");
 		return;
 	}
 
@@ -599,7 +597,7 @@ void CheckpointPlugin::deletePreset(
 	std::error_code ec;
 	if (!std::filesystem::remove(getCurrentPresetPath(), ec) || ec) {
 		allowDeleteCvar.setValue(false);
-		cvarManager->log("Freeplay Checkpoint: could not delete preset: " + ec.message());
+		report("could not delete preset: " + ec.message());
 		return;
 	}
 
@@ -617,9 +615,8 @@ void CheckpointPlugin::deletePreset(
 	// The cpt_filename callback clears preset-specific rewind state and loads
 	// the replacement preset. It must NOT clear the global quick checkpoint.
 	cvarManager->getCvar("cpt_filename").setValue(replacementFilename);
-	writeSettingsFile();
 
-	cvarManager->log("Freeplay Checkpoint: deleted preset " + currentFilename);
+	report("deleted preset " + currentFilename);
 }
 
 void CheckpointPlugin::importPresetFile(
@@ -628,7 +625,7 @@ void CheckpointPlugin::importPresetFile(
     std::error_code ec;
 
 	if (source.extension() != ".data") {
-		cvarManager->log("Freeplay Checkpoint: only .data files can be imported");
+		report("only .data files can be imported");
 		return;
 	}
 
@@ -639,13 +636,13 @@ void CheckpointPlugin::importPresetFile(
         || !std::filesystem::is_regular_file(source, ec)
         || ec
     ) {
-        cvarManager->log("Freeplay Checkpoint: selected import file does not exist");
+        report("selected import file does not exist");
         return;
     }
 
     // Only accept valid Freeplay Checkpoint files.
     if (!isValidPresetFile(source)) {
-        cvarManager->log("Freeplay Checkpoint: selected file is not a valid preset");
+        report("selected file is not a valid preset");
         return;
     }
 
@@ -658,7 +655,7 @@ void CheckpointPlugin::importPresetFile(
     std::string filename =sanitizePresetName(source.filename().string());
 
     if (filename.empty()) {
-        cvarManager->log("Freeplay Checkpoint: imported preset has an invalid filename");
+        report("imported preset has an invalid filename");
         return;
     }
 
@@ -699,7 +696,7 @@ void CheckpointPlugin::importPresetFile(
     );
 
     if (ec) {
-        cvarManager->log("Freeplay Checkpoint: failed to import preset: "+ ec.message());
+        report("failed to import preset: "+ ec.message());
         return;
     }
 
@@ -712,7 +709,7 @@ void CheckpointPlugin::importPresetFile(
         if (std::filesystem::exists(sourceSidecar, sidecarEc) && !sidecarEc) {
             std::filesystem::copy_file(sourceSidecar, destinationSidecar,
                 std::filesystem::copy_options::none, sidecarEc);
-            if (sidecarEc) cvarManager->log("Freeplay Checkpoint: dodge metadata import failed; v1 preset still works");
+            if (sidecarEc) report("dodge metadata import failed; v1 preset still works");
         }
     }
     {
@@ -722,7 +719,7 @@ void CheckpointPlugin::importPresetFile(
         if (std::filesystem::exists(sourceSidecar, sidecarEc) && !sidecarEc) {
             std::filesystem::copy_file(sourceSidecar, destinationSidecar,
                 std::filesystem::copy_options::none, sidecarEc);
-            if (sidecarEc) cvarManager->log("Freeplay Checkpoint: training timer metadata import failed; v1 preset still works");
+            if (sidecarEc) report("training timer metadata import failed; v1 preset still works");
         }
     }
     /*
@@ -737,10 +734,8 @@ void CheckpointPlugin::importPresetFile(
      */
     cvarManager->getCvar("cpt_filename").setValue(filename);
 
-    // Regenerate the .set file so the new preset appears in the dropdown.
-    writeSettingsFile();
 
-    cvarManager->log("Freeplay Checkpoint: imported preset " + filename);
+    report("imported preset " + filename);
 }
 
 void CheckpointPlugin::importPreset(
@@ -826,7 +821,7 @@ void CheckpointPlugin::clonePreset(
 ) {
 	const auto sourcePath = getCurrentPresetPath();
 	if (!isValidPresetFile(sourcePath)) {
-		cvarManager->log("Freeplay Checkpoint: current preset cannot be cloned because its file is invalid");
+		report("current preset cannot be cloned because its file is invalid");
 		return;
 	}
 	std::string sourceStem = sourcePath.stem().string();
@@ -844,7 +839,7 @@ void CheckpointPlugin::clonePreset(
 		ec.clear();
 		const bool exists = std::filesystem::exists(destinationPath, ec);
 		if (ec) {
-			cvarManager->log("Freeplay Checkpoint: could not check clone destination: " + ec.message());
+			report("could not check clone destination: " + ec.message());
 			return;
 		}
 		if (!exists) {
@@ -856,7 +851,7 @@ void CheckpointPlugin::clonePreset(
 	ec.clear();
 	std::filesystem::copy_file(sourcePath, destinationPath, std::filesystem::copy_options::none,ec);
 	if (ec) {
-		cvarManager->log("Freeplay Checkpoint: could not clone preset: " + ec.message());
+		report("could not clone preset: " + ec.message());
 		return;
 	}
     // Clone metadata together with the original v1 checkpoint collection.
@@ -867,7 +862,7 @@ void CheckpointPlugin::clonePreset(
         if (std::filesystem::exists(sourceSidecar, sidecarEc) && !sidecarEc) {
             std::filesystem::copy_file(sourceSidecar, destinationSidecar,
                 std::filesystem::copy_options::none, sidecarEc);
-            if (sidecarEc) cvarManager->log("Freeplay Checkpoint: dodge metadata clone failed; v1 preset still works");
+            if (sidecarEc) report("dodge metadata clone failed; v1 preset still works");
         }
     }
     {
@@ -877,11 +872,10 @@ void CheckpointPlugin::clonePreset(
         if (std::filesystem::exists(sourceSidecar, sidecarEc) && !sidecarEc) {
             std::filesystem::copy_file(sourceSidecar, destinationSidecar,
                 std::filesystem::copy_options::none, sidecarEc);
-            if (sidecarEc) cvarManager->log("Freeplay Checkpoint: training timer metadata clone failed; v1 preset still works");
+            if (sidecarEc) report("training timer metadata clone failed; v1 preset still works");
         }
     }
 	// The clone now exists, so it is safe for the filename callback to load it.
 	cvarManager->getCvar("cpt_filename").setValue(filename);
-	writeSettingsFile();
-	cvarManager->log("Freeplay Checkpoint: cloned preset as " + filename);
+	report("cloned preset as " + filename);
 }

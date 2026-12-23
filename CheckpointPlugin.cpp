@@ -322,7 +322,8 @@ void CheckpointPlugin::onLoad()
 	}
 );
 
-	writeSettingsFile();
+	removeLegacySettingsFile();
+	refreshMenuState();
 }
 
 bool CheckpointPlugin::enabled() {
@@ -479,6 +480,9 @@ void CheckpointPlugin::deleteAllCheckpoints(std::vector<std::string> command) {
     checkpointDodge.clear();
 	locks.resize(0);
 	curCheckpoint = 0;
+	// The current state may have been a saved checkpoint; it no longer is.
+	rewindState.atCheckpoint = false;
+	rewindState.deleting = false;
 	saveCheckpointFile();
 }
 

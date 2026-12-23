@@ -7,8 +7,8 @@
 1. Open bakkesmod window (F2 by default)
 2. Click "Plugins"
 3. Find "Freeplay Checkpoint" in the plugin list on the left.
-4. Optional: choose new button bindings.
-5. Click "Apply All Bindings"
+4. On the "Start here" tab, click "Use recommended controls".
+5. Optional: choose your own buttons on the "Controls" tab.
 
 **Default Bindings:**
 
@@ -24,7 +24,7 @@
 
 `cpt_freeze_ball` has no button by default.
 
-Alternatively, or for KBM users: assign the `cpt_` commands (listed in the Command
+Alternatively, assign the `cpt_` commands (listed in the Command
 Reference section below) as desired in the "Bindings" tab.
 
 It is recommended to disable goal scoring in bakkesmod while using this plugin.
@@ -68,71 +68,47 @@ Note: assumes default bindings from above.
 
 **Settings Reference:**
 
-- **Bindings**:
-  - KBM players should manually bind the cpt_ keys in the bindings section.
-  - Controller players may hold the button they wish to bind and click the action they
-    wish to bind to that button.
-  - Recommended: Do *not* bind cpt_checkpoint to the same button as "reset shot".
-  - Disable delete on checkpoint button (default off):
-    - When checked, the checkpoint binding (`cpt_do_checkpoint`; commonly D-pad down)
-      will not delete a frozen checkpoint. Saving and loading checkpoints still work.
-    - Unchecked (default) keeps the existing press-twice-to-delete behavior.
-  - Ignore prev/next/freeze ball when not frozen (default on; recommended):
-    - Avoids interfering with bakkesmod default commands.
-  - Disable binds in custom training: ignore commands in custom training
-  - Disable binds in workshop: ignore commands on workshop maps
-  - Reset button loads last checkpoint instead of resetting:
-    - If a checkpoint was loaded within the last few seconds (set by this amount),
-      the reset shot button will load that checkpoint instead of resetting training.
-- **Variance**:
-  - When resuming play from frozen, apply randomness to the scenario.
-  - **Randomly mirror when loading checkpoint**:
-    - Randomly mirrors shots when loading to practice opposite angles.
-  - **Load random checkpoint**:
-    - When not frozen and `cpt_do_checkpoint` is pressed, load a random checkpoint instead
-      of the latest one.
-  - **Respawn all boost pads when loading a checkpoint (Freeplay)** (default off):
-    - Respawns field boost pads whenever a saved or quick checkpoint is loaded, including automatic resets.
-    - Does not reset pads merely by freezing, scrubbing history, or saving a checkpoint.
-    - The checkpoint still restores the car's recorded boost amount.
-    - Console toggle: `cpt_respawn_boost_on_checkpoint 1` (enable) or `0` (disable).
-- **Auto-reset checkpoint**:
-  - Allows drilling a shot or running through shots like a training pack.
-- **Presets**:
-  - Presets allow you to keep separate checkpoints for different types of training.
-  - Use the Preset dropdown to switch between presets.
-  - Create, rename, and delete presets from the plugin settings.
-  - You can also import other preset files from plugin settings.
-  - Quick checkpoints (*freezes*) are global and remain available when switching presets. 
-    - This allows you to switch to another preset and save the shot there.
-  - Imported presets are copied into the plugin's preset directory and will not overwrite an existing preset with the same name.
-  - The default and currently selected Freeplay Checkpoint save files are automatically migrated to the preset system.
-  - Since one preset must always exist, if there is only one preset you will not be able to delete it unless you make or import another one.
-- **Other Options**:
-  - **Delete ALL Shots**:
-    - Deletes every saved checkpoint in the current file, even locked shots.  Check the
-      "Enable" checkbox first to enable the button - there is no warning or confirmation
-      once this is checked.
-  - **Show player boost while rewinding** (default on):
-    - If set, boost will be shown when rewinding if the player was boosting while recording.
-      Does not affect checkpoints.
-  - **Clean History**:
-    - When rewinding and restoring an old state, deletes history after that restored point.
-  - **History Length**: amount of history to save
-  - **History Refresh Rate**:
-    - Interval between saved state points.  Set small for maximum smoothness in history data,
-      but at the possible expense of worse performance.
-  - **Debug**:
-    - Shows some additional debugging data.  Probably not useful.
-    
+Point at the `(?)` next to a setting to see what it does.
+
+- **Start here**:
+  - **Preset**: keep separate collections of shots for different types of training.
+    - Import a preset by pasting the location of its `.data` file, or by browsing for it.
+      It is copied into the plugin's preset directory and never overwrites another preset.
+    - Quick checkpoints (*freezes*) stay available when switching presets, so you can
+      freeze a shot, switch to another preset and save it there.
+    - One preset must always exist, so the last one can't be deleted.
+  - **Use recommended controls**: sets and turns on the default bindings listed above.
+  - **Show boost while rewinding** (default on): shows the boost flame if the player was
+    boosting while recording. Does not affect checkpoints.
+  - **Refill boost pads when loading a shot**: respawns field boost pads in Freeplay.
+    The car's recorded boost amount is still restored (`cpt_respawn_boost_on_checkpoint`).
+  - **Use saved shots in Custom Training**: allows saving and loading in training packs.
+- **Controls**:
+  - In Freeplay, click "Change" and press the controller button or keyboard key to use.
+  - Recommended: do *not* use the same button as "reset shot" to save or load shots.
+  - **Previous, next and freeze ball only work while frozen** (default on): avoids
+    interfering with bakkesmod default commands.
+  - **Never delete a shot with the save button**: `cpt_do_checkpoint` no longer deletes
+    a frozen checkpoint when pressed twice.
+- **Training**:
+  - Load the shot again, or the next one, after a goal or when the ball lands.
+  - **Reset Shot loads my last shot**: if a shot was loaded within this many seconds,
+    the reset shot button loads it again instead of resetting training.
+  - Load random shots, or randomly mirror them to practice both sides.
+  - **Make each try a little different**: varies the ball and car when resuming.
+    Nothing changes while "Overall amount" is off.
+- **Advanced**:
+  - Rewind length and recording detail, active-dodge restore, debugging tools, and
+    deleting every shot in a preset (including locked ones).
+
 **Other CVars**
 - `cpt_car_frozen`/`cpt_ball_frozen`:
   - These are set by this plugin whenever the car or ball or both are frozen in freeplay.
 
 **Uninstalling:**
 
-To conveniently remove bindings from buttons, click the "Remove Bindings" button
-in the settings pane.
+To conveniently remove bindings from buttons, click "Remove all buttons"
+on the "Controls" tab.
 
 **Contact:**
 

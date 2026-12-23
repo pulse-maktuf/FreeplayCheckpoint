@@ -42,7 +42,8 @@ void CheckpointPlugin::Render() {
     if (presetFileDialog.HasSelected()) {
         auto selected = presetFileDialog.GetSelected();
         presetFileDialog.ClearSelected();
-        importPresetFile(selected);
+        // Importing loads checkpoints, which must not happen on the render thread.
+        runMenuAction([this, selected] { importPresetFile(selected); });
         cvarManager->executeCommand("togglemenu " + GetMenuName());
     }
 }
