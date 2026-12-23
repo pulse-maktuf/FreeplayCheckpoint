@@ -20,6 +20,7 @@
 #include "DeleteConfirm.h"
 #include "ShotCollection.h"
 #include "ShotOrder.h"
+#include "Practice.h"
 #include "DodgeHistory.h"
 #include "DodgeCheckpointStore.h"
 #include "OverlayInputProtocol.h"
@@ -41,6 +42,8 @@
 #include <filesystem>
 #include <functional>
 #include <mutex>
+#include <set>
+#include <unordered_map>
 
 constexpr auto plugin_version = stringify(VERSION_MAJOR) "." stringify(VERSION_MINOR) "." stringify(VERSION_PATCH) "." stringify(VERSION_BUILD);
 inline constexpr uint32_t SAVE_FILE_VERSION = 1;
@@ -139,6 +142,7 @@ private:
 	std::vector<GameState> checkpoints;
     std::vector<DodgeHistoryState> checkpointDodge; // Index-aligned with v1 checkpoints.
 	std::vector<bool> locks;
+	std::vector<ShotInfo> shotInfo; // Index-aligned with checkpoints.
 	int shotsRevision = 0; // Changes whenever the list of saved checkpoints does.
 	struct {
 		ShotCollection before;
@@ -216,7 +220,48 @@ private:
 	void renamePreset(std::vector<std::string> command);
 	void deletePreset(std::vector<std::string> command);
 	void importPreset(std::vector<std::string> command);
-	void importPresetFile(const std::filesystem::path& source);
+	bool importPresetFile(const std::filesystem::path& source);
+	std::filesystem::path loadedPreset; // Where the shots in memory came from.
+
+	// Backups and sharing
+	std::set<std::string> backedUp; // Presets that already have a backup from this session.
+	std::filesystem::path getDataDirectory(const char* name);
+	void backupPreset(const std::filesystem::path& preset, bool force);
+	int importPack(const std::filesystem::path& source);
+	int importFile(const std::filesystem::path& source);
+	void renameFavorite(const std::string& from, const std::string& to);
+
+	// Practice
+	struct Ghost {
+		double seconds;
+		std::vector<Vector> path;
+	};
+	int practiceMode = 0;
+	int triesPerShot = 1;
+	int countdownSeconds = 0;
+	bool trackGoals = false;
+	bool showGhost = false;
+	Practice::Attempt attempt;
+	int triesAtShot = 0; // Since the current shot was picked.
+	float countdownEnd = 0; // Game time, 0 while not counting down.
+	float countdownLeft = 0;
+	bool shotLoaded = false; // Whether a saved checkpoint is on screen or being played.
+	bool shotMirrored = false;
+	std::uint64_t ghostKey = 0; // Content of the loaded checkpoint.
+	std::unordered_map<std::uint64_t, Ghost> ghosts; // Until the game closes.
+	std::vector<Vector> ghostPath;
+	int ghostTick = 0;
+	int infoRevision = 0;
+	bool infoChanged = false; // Names or scores that aren't on disk yet.
+	void registerPracticeCVars();
+	Practice::Mode currentPracticeMode() const;
+	void loadForPlay();
+	bool countsGoals() const;
+	void startAttempt();
+	void finishAttempt();
+	void trackAttempt(ServerWrapper sw, const GameState& state);
+	void flushShotInfo();
+	void renderGhost(CanvasWrapper canvas);
 
 	ImGui::FileBrowser presetFileDialog{
 		ImGuiFileBrowserFlags_CloseOnEsc |
@@ -309,6 +354,11 @@ private:
 	void menuSendShots(const ShotSelection& selection, const std::string& preset, bool keep) override;
 	void menuImportPath(const std::string& path) override;
 	void menuBrowseImport() override;
+	void menuExport(bool all) override;
+	void menuListBackups() override;
+	void menuRestoreBackup(const std::string& file) override;
+	void menuClearScores() override;
+	void menuRenameShot(const ShotSelection& selection, const std::string& name) override;
 	void menuUseRecommendedControls() override;
 	void menuApplyControls() override;
 	void menuRemoveControls() override;
@@ -321,10 +371,15 @@ private:
 	std::mutex menuMutex; // Guards the two members below.
 	SettingsMenuState sharedMenuState;
 	int captureId = 0;
+	int menuInfoRevision = -1; // Game thread only, like the next one.
+	std::map<std::string, std::pair<std::filesystem::file_time_type, int>> presetCounts;
 
 	bool enabled();
 	bool enabledLoads();
 };
 
 inline constexpr std::int32_t MAX_IMPORTED_CHECKPOINTS = 50000;
+std::vector<std::filesystem::path> presetSidecars(const std::filesystem::path& preset);
+int countShotsInFile(const std::filesystem::path& preset);
+double steadySeconds();
 bool isValidPresetFile(const std::filesystem::path& path);

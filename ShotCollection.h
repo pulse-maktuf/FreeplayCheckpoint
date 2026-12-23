@@ -10,6 +10,7 @@
 
 #include "state.h"
 #include "DodgeHistory.h"
+#include "ShotInfo.h"
 #include <filesystem>
 #include <string>
 #include <vector>
@@ -19,6 +20,7 @@ struct ShotCollection {
 	std::vector<GameState> shots;
 	std::vector<DodgeHistoryState> dodge;
 	std::vector<bool> locks;
+	std::vector<ShotInfo> info;
 };
 
 // Reads a preset that isValidPresetFile() accepted.
@@ -27,4 +29,5 @@ bool readPresetFile(const std::filesystem::path& path, ShotCollection& collectio
 // Replaces the file only once the new one is complete. Returns false and leaves
 // the old file alone if that fails. warning describes lost extra data, if any.
 bool writePresetFile(const std::filesystem::path& path, const std::vector<GameState>& shots,
-	const std::vector<DodgeHistoryState>& dodge, const std::vector<bool>& locks, std::string& warning);
+	const std::vector<DodgeHistoryState>& dodge, const std::vector<bool>& locks,
+	const std::vector<ShotInfo>& info, std::string& warning);

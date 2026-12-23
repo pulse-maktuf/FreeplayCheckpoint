@@ -159,7 +159,7 @@ void CheckpointPlugin::onLoad()
     boolvar("cpt_history_profile", "Log capture cost, sample rate and history duration every 600 samples", &profileHistory);
 
 	presetFileDialog.SetTitle("Import Freeplay Checkpoint Preset");
-	presetFileDialog.SetAcceptableFileTypes("data");
+	presetFileDialog.SetAcceptableFileTypes("data|fpc");
 
 	auto snapshotIntervalCV = cvarManager->registerCvar(
         "cpt_snapshot_interval", "0", "0 = every physics tick (~120 Hz); 1..10 = 10..100 ms. Changing clears history",
@@ -224,7 +224,11 @@ void CheckpointPlugin::onLoad()
 		// The current frozen state/quick checkpoint remains global across presets.
 		// It is no longer considered a saved checkpoint in the newly selected preset
 		// setFrozen(false, false);
+		attempt.cancel();
+		flushShotInfo();
 		curCheckpoint = 0;
+		triesAtShot = 0;
+		shotLoaded = false;
 		detachFromCheckpoint();
 		loadCheckpointFile();
 	});
@@ -233,6 +237,7 @@ void CheckpointPlugin::onLoad()
 		"cpt_load_after_reset", "0", "Load last checkpoint on reset if loaded within last N seconds", true, true, 0, false, 0, true);
 
 	registerVarianceCVars();
+	registerPracticeCVars();
 
 	migrateLegacyPresets();
 	ensureDefaultPreset();
@@ -266,10 +271,11 @@ void CheckpointPlugin::onLoad()
 				ServerWrapper sw = gameWrapper->GetGameEventAsServer();
 				float lastLoad = sw.GetSecondsElapsed() - lastRewindTime;
 				if (lastLoad > 0 && lastLoad < resetDelay) {
-					loadLatestCheckpoint();
+					loadForPlay();
 					return;
 				}
 			}
+			finishAttempt();
 			playingFromCheckpoint = false;
 			setFrozen(false, false);
 			dodgeExpiration = 0.0;
@@ -277,17 +283,29 @@ void CheckpointPlugin::onLoad()
 
 	gameWrapper->HookEvent("Function TAGame.Ball_TA.OnHitGoal",
 		[this](std::string eventName) {
-			if (!gameWrapper->IsInFreeplay() || rewindMode || !playingFromCheckpoint || !resetOnGoal) {
+			if (!gameWrapper->IsInFreeplay() || rewindMode || !playingFromCheckpoint) {
 				return;
 			}
-			loadLatestCheckpoint();
+			attempt.goal(steadySeconds());
+			if (resetOnGoal) {
+				loadForPlay();
+			}
+		});
+
+	// Leaving Freeplay: a good moment to save the scores.
+	gameWrapper->HookEvent("Function TAGame.GameEvent_Soccar_TA.Destroyed",
+		[this](std::string eventName) {
+			attempt.cancel();
+			flushShotInfo();
 		});
 
 	// Enter rewind mode.
 	cvarManager->registerNotifier("cpt_freeze", [this](std::vector<std::string> command) {
+		countdownEnd = 0; // While counting down: stay frozen on the shot.
 		if (!enabled() || history.size() == 0 || rewindMode || gameWrapper->IsInReplay()) {
 			return;
 		}
+		attempt.cancel(); // Going back in time is not a fair try.
 		latest = history.back().state;
 		loadGameState(latest);
         selectHistoryFrame();
@@ -475,8 +493,10 @@ void CheckpointPlugin::deleteAllCheckpoints(std::vector<std::string> command) {
 		return;
 	}
 	cvarManager->getCvar("cpt_allow_delete_all").setValue("0");
+	backupPreset(getCurrentPresetPath(), true);
 	checkpoints.resize(0);
     checkpointDodge.clear();
+	shotInfo.clear();
 	locks.resize(0);
 	curCheckpoint = 0;
 	detachFromCheckpoint();
@@ -529,7 +549,7 @@ void CheckpointPlugin::lockCheckpoint(std::vector<std::string> command) {
 	saveCheckpointFile();
 }
 
-static double steadySeconds() {
+double steadySeconds() {
 	return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
 }
 
@@ -577,7 +597,11 @@ void CheckpointPlugin::deleteCurCheckpoint() {
 bool CheckpointPlugin::deleteShots(const std::vector<bool>& removed) {
 	checkpointDodge.resize(checkpoints.size());
 	locks.resize(checkpoints.size());
-	deletedShots.before = {checkpoints, checkpointDodge, locks};
+	if (std::count(removed.begin(), removed.end(), true) > 1) {
+		backupPreset(getCurrentPresetPath(), true);
+	}
+	shotInfo.resize(checkpoints.size());
+	deletedShots.before = {checkpoints, checkpointDodge, locks, shotInfo};
 	deletedShots.order = ShotOrder::Without(removed);
 	deletedShots.position = {curCheckpoint, deletedGap};
 	deletedShots.shown = latest;
@@ -609,6 +633,10 @@ bool CheckpointPlugin::undoDelete() {
 	const bool showing = showingDeletedShot();
 	const size_t restored = deletedShots.before.shots.size() - checkpoints.size();
 	const auto position = ShotOrder::AfterUndo(deletedShots.order, deletedShots.position, {curCheckpoint, deletedGap});
+	for (size_t i = 0; i < deletedShots.order.size() && i < shotInfo.size(); i++) {
+		deletedShots.before.info[deletedShots.order[i]] = shotInfo[i]; // Keep names and scores from after the delete.
+	}
+	shotInfo = std::move(deletedShots.before.info);
 	checkpoints = std::move(deletedShots.before.shots);
 	checkpointDodge = std::move(deletedShots.before.dodge);
 	locks = std::move(deletedShots.before.locks);
@@ -669,6 +697,7 @@ void CheckpointPlugin::doCheckpoint(std::vector<std::string> command) {
 			cvarManager->log("adding checkpoint " + std::to_string(checkpoints.size() + 1));
 			checkpoints.push_back(*gs);
             checkpointDodge.emplace_back(); // Replays provide no live dodge component.
+			shotInfo.emplace_back();
 			saveCheckpointFile();
 			return;
 		}
@@ -680,11 +709,11 @@ void CheckpointPlugin::doCheckpoint(std::vector<std::string> command) {
 			return;
 		}
 		if (!rewindMode) {
-			if (randomizeLoads) {
-				loadRandomCheckpoint();
-				return;
-			}
-			loadLatestCheckpoint();
+			loadForPlay();
+			return;
+		}
+		if (countdownEnd > 0) { // Stop the countdown and stay on the shot.
+			countdownEnd = 0;
 			return;
 		}
 		hasQuickCheckpoint = false;
@@ -742,6 +771,7 @@ void CheckpointPlugin::doCheckpoint(std::vector<std::string> command) {
         }
         checkpoints.push_back(saved);
         checkpointDodge.push_back(savedDodge);
+		shotInfo.emplace_back();
         saveCheckpointFile();
         loadGameState(saved, savedDodge.valid ? &savedDodge : nullptr);
         rewindState.atCheckpoint = true;
@@ -759,6 +789,8 @@ void CheckpointPlugin::registerVarianceCVars() {
 }
 
 void CheckpointPlugin::onUnload() {
+    attempt.cancel();
+    flushShotInfo();
     clearOverlayInput();
     resetFlipAngle();
 }
@@ -815,6 +847,9 @@ void CheckpointPlugin::loadCurCheckpoint() {
         checkpointDodge[curCheckpoint].valid ? &checkpointDodge[curCheckpoint] : nullptr;
     loadCheckpointState(checkpoint, dodge);
 	rewindState.atCheckpoint = true;
+	shotLoaded = true;
+	shotMirrored = mirrored;
+	ghostKey = showGhost ? ShotInfoStore::Fingerprint(checkpoints[curCheckpoint]) : 0;
 }
 
 void CheckpointPlugin::loadCheckpointState(const GameState& state, const DodgeHistoryState* dodge) {
@@ -831,6 +866,10 @@ void CheckpointPlugin::loadCheckpointState(const GameState& state, const DodgeHi
 }
 
 void CheckpointPlugin::loadGameState(const GameState& state, const DodgeHistoryState* dodge) {
+	finishAttempt();
+	countdownEnd = 0;
+	triesAtShot = 0;
+	shotLoaded = false;
 	latest = state;
     selectedCheckpointDodge = dodge ? *dodge : DodgeHistoryState{};
     historyBoundaryPending = true;
@@ -870,6 +909,10 @@ void CheckpointPlugin::OnPreAsync(std::string funcName)
     if (!sw) return;
     const bool customTraining = gameWrapper->IsInCustomTraining();
     if (trackedServerAddress != sw.memory_address || trackedCustomTraining != customTraining) {
+        attempt.cancel();
+        flushShotInfo();
+        countdownEnd = 0;
+        shotLoaded = false;
         history.clear();
         physicsInputPairer.reset();
         trackedCarAddress = 0;
@@ -993,8 +1036,21 @@ bool CheckpointPlugin::rewind(ServerWrapper sw) {
         (rewindState.showingCheckpoint() && abs(ci.Steer) >= .05f ? 0x40 : 0) |
         ((rewindState.showingCheckpoint() || abs(ci.Pitch) >= .7f) && abs(ci.Pitch) >= .05f ? 0x80 : 0);
 
-    if (buttonsDown != 0) {
-        if ((buttonsDown > rewindState.buttonsDown && currentTime - lastRecordTime > .1f) ||
+    bool countdownDone = false;
+    if (countdownEnd > 0) {
+        countdownLeft = countdownEnd - currentTime;
+        // The clock can jump when the game resets, so don't trust a wait that is too long.
+        if (countdownLeft > 0 && countdownLeft <= countdownSeconds + 0.5f) {
+            rewindState.buttonsDown = buttonsDown;
+            clearOverlayInput();
+            return true;
+        }
+        countdownEnd = 0;
+        countdownDone = true;
+    }
+
+    if (buttonsDown != 0 || countdownDone) {
+        if (countdownDone || (buttonsDown > rewindState.buttonsDown && currentTime - lastRecordTime > .1f) ||
             currentTime - lastRecordTime > .5f) {
             log("resuming...");
             // In legacy mode this branch remains behaviorally unchanged.
@@ -1059,7 +1115,9 @@ bool CheckpointPlugin::rewind(ServerWrapper sw) {
             lastRecordTime = currentTime; // Exclude the frozen duration from recorded time.
             dodgeExpiration = (latest.car.hasDodge && latest.car.lastJumped != -1)
                 ? currentTime + MAX_DODGE_TIME - latest.car.lastJumped : 0.0f;
-            if (!rewindState.atCheckpoint) {
+            if (rewindState.atCheckpoint) {
+                startAttempt();
+            } else {
                 log("quick checkpoint taken");
                 hasQuickCheckpoint = true;
                 quickCheckpoint = latest;
@@ -1191,8 +1249,15 @@ void CheckpointPlugin::record(ServerWrapper sw, const ControllerInput& appliedIn
 		}
 		auto ballLoc = ball.GetLocation();
 		auto ballRad = ball.GetRadius();
-		if ((resetOnGoal && sw.IsInGoal(ballLoc)) ||
-			(resetOnBallGround && ballLoc.Z < ballRad + 5)) {
+		const bool inGoal = resetOnGoal && sw.IsInGoal(ballLoc);
+		if (inGoal || (resetOnBallGround && ballLoc.Z < ballRad + 5)) {
+			if (inGoal) {
+				attempt.goal(steadySeconds());
+			}
+			if (practiceMode != Practice::SameShot || !nextInsteadOfReset) {
+				loadForPlay();
+				return;
+			}
 			if (nextInsteadOfReset && !hasQuickCheckpoint && checkpoints.size() > 0) {
 				if (randomizeLoads) {
 					loadRandomCheckpoint();
@@ -1249,6 +1314,7 @@ void CheckpointPlugin::record(ServerWrapper sw, const ControllerInput& appliedIn
             frame.state = GameState(gameWrapper);
         }
     }
+    trackAttempt(sw, frame.state);
     historyBoundaryPending = false;
     frame.input = frame.startsSegment ? ControllerInput{} : appliedInput;
     frame.dodge = captureDodgeHistory(sw.GetGameCar());
@@ -1342,11 +1408,14 @@ void CheckpointPlugin::Render(CanvasWrapper canvas) {
 		const std::size_t current = historyCursorIndex();
 		show(canvas, &loc, "current: " + std::to_string(current));
 	}
+	renderGhost(canvas);
 	if (!rewindMode) {
 		return;
 	}
 	const double now = steadySeconds();
-	if (rewindState.deletion.holding()) {
+	if (countdownEnd > 0) {
+		showMessage(canvas, std::to_string(std::max(1, static_cast<int>(std::ceil(countdownLeft)))));
+	} else if (rewindState.deletion.holding()) {
 		showMessage(canvas, "Keep holding to delete shot " + std::to_string(curCheckpoint + 1), rewindState.deletion.progress(now));
 	} else if (rewindState.deletion.pressAgain()) {
 		showMessage(canvas, "Press again to delete shot " + std::to_string(curCheckpoint + 1));
@@ -1374,6 +1443,18 @@ void CheckpointPlugin::Render(CanvasWrapper canvas) {
 		canvas.DrawString(std::to_string(curCheckpoint + 1) +
 			" | " +
 			std::to_string(checkpoints.size()) + l, 6, 6);
+		if (curCheckpoint < shotInfo.size() && !shotInfo[curCheckpoint].empty()) {
+			const auto& info = shotInfo[curCheckpoint];
+			std::string text = info.name;
+			if (info.tries > 0 && countsGoals()) {
+				text += (text.empty() ? "" : "   ") + std::to_string(info.goals) + "/" + std::to_string(info.tries) + " goals";
+			}
+			const float scale = 2.0f * screenSize.Y / 1080.0f;
+			const float width = canvas.GetStringSize(text, scale, scale).X;
+			const int x = std::min(loc.X, static_cast<int>(screenSize.X * 0.98f - width));
+			canvas.SetPosition(Vector2{ x, loc.Y + 95 });
+			canvas.DrawString(text, scale, scale);
+		}
 	}
 }
 
@@ -1381,8 +1462,11 @@ void CheckpointPlugin::loadCheckpointFile() {
 	checkpoints.clear();
 	checkpointDodge.clear();
 	locks.clear();
+	shotInfo.clear();
+	infoChanged = false;
 	shotsRevision++;
 	const auto path = getCurrentPresetPath();
+	loadedPreset = path;
 	std::error_code ec;
 	const bool exists = std::filesystem::exists(path, ec);
 	if (ec) {
@@ -1401,15 +1485,19 @@ void CheckpointPlugin::loadCheckpointFile() {
 	checkpoints = std::move(loaded.shots);
 	checkpointDodge = std::move(loaded.dodge);
 	locks = std::move(loaded.locks);
+	shotInfo = std::move(loaded.info);
 }
 
 bool CheckpointPlugin::saveCheckpointFile() {
 	shotsRevision++;
+	shotInfo.resize(checkpoints.size());
+	backupPreset(getCurrentPresetPath(), false);
 	std::string warning;
-	if (!writePresetFile(getCurrentPresetPath(), checkpoints, checkpointDodge, locks, warning)) {
+	if (!writePresetFile(getCurrentPresetPath(), checkpoints, checkpointDodge, locks, shotInfo, warning)) {
 		report("could not save your shots. The preset file on disk still has the old ones");
 		return false;
 	}
+	infoChanged = false;
 	if (!warning.empty()) {
 		cvarManager->log("Freeplay Checkpoint: " + warning);
 	}

@@ -28,6 +28,16 @@ struct SettingsMenuShot {
 	bool flip = false; // Whether you can still flip when the shot starts.
 	float flipSeconds = -1; // How long, -1 for no time limit.
 	bool locked = false;
+	std::string name; // Given by the player, "" for none.
+	int tries = 0;
+	int goals = 0;
+};
+
+struct SettingsMenuBackup {
+	std::string file;
+	std::string preset;
+	std::string when;
+	int shots = 0;
 };
 
 // Shots picked in the menu, by index. The revision tells whether the list has
@@ -40,12 +50,14 @@ struct ShotSelection {
 // Copied from the game thread, so the menu never touches game state directly.
 struct SettingsMenuState {
 	std::vector<std::string> presets; // File names, including ".data".
+	std::vector<int> presetShots; // Number of shots, in the same order.
 	std::string currentPreset;
 	int shotCount = 0;
 	std::shared_ptr<const std::vector<SettingsMenuShot>> shots; // Replaced, never changed.
 	int shotsRevision = -1;
 	int shotOnScreen = -1; // Index of the frozen saved shot, -1 for none.
 	bool canUndoDelete = false;
+	std::shared_ptr<const std::vector<SettingsMenuBackup>> backups; // Newest first, after menuListBackups().
 	std::map<std::string, SettingsMenuBinding> bindings; // By command name.
 	std::string message;     // Result of the last action.
 	std::string heldButton;  // Button held while waiting for a new binding.
@@ -76,6 +88,11 @@ public:
 	virtual void menuSendShots(const ShotSelection& selection, const std::string& preset, bool keep) = 0;
 	virtual void menuImportPath(const std::string& path) = 0;
 	virtual void menuBrowseImport() = 0;
+	virtual void menuExport(bool all) = 0;
+	virtual void menuListBackups() = 0;
+	virtual void menuRestoreBackup(const std::string& file) = 0;
+	virtual void menuClearScores() = 0;
+	virtual void menuRenameShot(const ShotSelection& selection, const std::string& name) = 0;
 
 	virtual void menuUseRecommendedControls() = 0;
 	virtual void menuApplyControls() = 0;
@@ -91,13 +108,18 @@ public:
 
 private:
 	void startTab(SettingsMenuHost& host);
+	void presetsTab(SettingsMenuHost& host);
 	void shotsTab(SettingsMenuHost& host);
 	void controlsTab(SettingsMenuHost& host);
 	void trainingTab(SettingsMenuHost& host);
 	void advancedTab(SettingsMenuHost& host);
 
 	void presetPicker(SettingsMenuHost& host);
-	void presetSection(SettingsMenuHost& host);
+	void presetList(SettingsMenuHost& host);
+	void presetButtons(SettingsMenuHost& host);
+	void backupsPopup(SettingsMenuHost& host);
+	void variationSection(SettingsMenuHost& host);
+	int combo(const char* label, const std::vector<const char*>& options, int current, const char* help);
 	void updateSelection();
 	void setupControlsButton(SettingsMenuHost& host);
 	void bindingRow(SettingsMenuHost& host, const char* command, const char* label, const char* help);
@@ -124,5 +146,8 @@ private:
 	double changeSent = -10.0; // When we asked for a change that isn't visible yet.
 	char newName[128] = "";
 	char renameName[128] = "";
-	char importPath[1024] = "";
+	char importPath[8192] = "";
+	char presetSearch[64] = "";
+	char shotName[61] = "";
+	bool customVariation = false; // Picked "Custom" in the menu.
 };

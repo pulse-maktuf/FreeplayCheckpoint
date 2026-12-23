@@ -189,6 +189,17 @@ bool isValidPresetFile(
     return true;
 }
 
+static void copySidecars(const std::filesystem::path& from, const std::filesystem::path& to) {
+	const auto sources = presetSidecars(from);
+	const auto targets = presetSidecars(to);
+	for (size_t i = 0; i < sources.size(); i++) {
+		std::error_code ec;
+		if (std::filesystem::exists(sources[i], ec) && !ec) {
+			std::filesystem::copy_file(sources[i], targets[i], std::filesystem::copy_options::overwrite_existing, ec);
+		}
+	}
+}
+
 bool CheckpointPlugin::createEmptyPresetFile(
 	const std::filesystem::path& path
 ) {
@@ -497,6 +508,7 @@ void CheckpointPlugin::renamePreset(
 		return;
 	}
 
+	flushShotInfo();
 	const auto oldPath = getCurrentPresetPath();
 	const auto newPath = getPresetPath(newFilename);
 
@@ -530,25 +542,17 @@ void CheckpointPlugin::renamePreset(
 		return;
 	}
 
-    // Move the optional metadata alongside the v1 preset. Missing sidecar is normal.
-    {
-        const auto oldSidecar = DodgeCheckpointStore::SidecarPath(oldPath);
-        const auto newSidecar = DodgeCheckpointStore::SidecarPath(newPath);
-        std::error_code sidecarEc;
-        if (std::filesystem::exists(oldSidecar, sidecarEc) && !sidecarEc) {
-            std::filesystem::rename(oldSidecar, newSidecar, sidecarEc);
-            if (sidecarEc) report("dodge metadata rename failed; old checkpoint data still works");
-        }
-    }
-    {
-        const auto oldSidecar = TrainingCheckpointStore::SidecarPath(oldPath);
-        const auto newSidecar = TrainingCheckpointStore::SidecarPath(newPath);
-        std::error_code sidecarEc;
-        if (std::filesystem::exists(oldSidecar, sidecarEc) && !sidecarEc) {
-            std::filesystem::rename(oldSidecar, newSidecar, sidecarEc);
-            if (sidecarEc) report("training timer metadata rename failed; old checkpoint data still works");
-        }
-    }
+	// Move everything that belongs to the preset along with it.
+	const auto oldSidecars = presetSidecars(oldPath);
+	const auto newSidecars = presetSidecars(newPath);
+	for (size_t i = 0; i < oldSidecars.size(); i++) {
+		std::error_code sidecarEc;
+		if (std::filesystem::exists(oldSidecars[i], sidecarEc) && !sidecarEc) {
+			std::filesystem::rename(oldSidecars[i], newSidecars[i], sidecarEc);
+			if (sidecarEc) report("some extra data was not renamed; the shots themselves are safe");
+		}
+	}
+	renameFavorite(oldPath.filename().string(), newFilename);
 	// Updating cpt_filename reloads the same preset under its new name.
 	cvarManager->getCvar("cpt_filename").setValue(newFilename);
 	renameCvar.setValue("");
@@ -593,6 +597,8 @@ void CheckpointPlugin::deletePreset(
 			? presets[currentIndex + 1]
 			: presets[currentIndex - 1];
 
+	flushShotInfo();
+	backupPreset(getCurrentPresetPath(), true);
 	std::error_code ec;
 	if (!std::filesystem::remove(getCurrentPresetPath(), ec) || ec) {
 		allowDeleteCvar.setValue(false);
@@ -600,32 +606,29 @@ void CheckpointPlugin::deletePreset(
 		return;
 	}
 
-    // Remove only the companion owned by the deleted preset.
-    {
-        std::error_code sidecarEc;
-        std::filesystem::remove(DodgeCheckpointStore::SidecarPath(getPresetPath(currentFilename)), sidecarEc);
-    }
-    {
-        std::error_code sidecarEc;
-        std::filesystem::remove(TrainingCheckpointStore::SidecarPath(getPresetPath(currentFilename)), sidecarEc);
-    }
+	for (const auto& sidecar : presetSidecars(getPresetPath(currentFilename))) {
+		std::error_code sidecarEc;
+		std::filesystem::remove(sidecar, sidecarEc);
+	}
+	loadedPreset.clear(); // Its scores must not be written back.
+	renameFavorite(currentFilename, "");
 	allowDeleteCvar.setValue(false);
 
 	// The cpt_filename callback clears preset-specific rewind state and loads
 	// the replacement preset. It must NOT clear the global quick checkpoint.
 	cvarManager->getCvar("cpt_filename").setValue(replacementFilename);
 
-	report("deleted preset " + currentFilename);
+	report("deleted " + std::filesystem::path(currentFilename).stem().string() + ". You can bring it back with Backups on the Presets tab");
 }
 
-void CheckpointPlugin::importPresetFile(
+bool CheckpointPlugin::importPresetFile(
     const std::filesystem::path& source
 ) {
     std::error_code ec;
 
 	if (source.extension() != ".data") {
 		report("only .data files can be imported");
-		return;
+		return false;
 	}
 
     // Make sure the selected path actually exists and is a regular file.
@@ -636,13 +639,13 @@ void CheckpointPlugin::importPresetFile(
         || ec
     ) {
         report("selected import file does not exist");
-        return;
+        return false;
     }
 
     // Only accept valid Freeplay Checkpoint files.
     if (!isValidPresetFile(source)) {
         report("selected file is not a valid preset");
-        return;
+        return false;
     }
 
     // Turn the external filename into a safe preset filename.
@@ -655,7 +658,7 @@ void CheckpointPlugin::importPresetFile(
 
     if (filename.empty()) {
         report("imported preset has an invalid filename");
-        return;
+        return false;
     }
 
     std::filesystem::path destination = getPresetPath(filename);
@@ -696,31 +699,12 @@ void CheckpointPlugin::importPresetFile(
 
     if (ec) {
         report("failed to import preset: "+ ec.message());
-        return;
+        return false;
     }
 
-    // Import optional metadata if supplied; load-time fingerprints will reject
-    // data that does not match the imported original v1 checkpoint bytes.
-    {
-        const auto sourceSidecar = DodgeCheckpointStore::SidecarPath(source);
-        const auto destinationSidecar = DodgeCheckpointStore::SidecarPath(destination);
-        std::error_code sidecarEc;
-        if (std::filesystem::exists(sourceSidecar, sidecarEc) && !sidecarEc) {
-            std::filesystem::copy_file(sourceSidecar, destinationSidecar,
-                std::filesystem::copy_options::none, sidecarEc);
-            if (sidecarEc) report("dodge metadata import failed; v1 preset still works");
-        }
-    }
-    {
-        const auto sourceSidecar = TrainingCheckpointStore::SidecarPath(source);
-        const auto destinationSidecar = TrainingCheckpointStore::SidecarPath(destination);
-        std::error_code sidecarEc;
-        if (std::filesystem::exists(sourceSidecar, sidecarEc) && !sidecarEc) {
-            std::filesystem::copy_file(sourceSidecar, destinationSidecar,
-                std::filesystem::copy_options::none, sidecarEc);
-            if (sidecarEc) report("training timer metadata import failed; v1 preset still works");
-        }
-    }
+    // Everything that belongs to it, if supplied. Loading ignores data that
+    // does not match the shots.
+    copySidecars(source, destination);
     /*
      * Select the imported preset.
      *
@@ -735,6 +719,7 @@ void CheckpointPlugin::importPresetFile(
 
 
     report("imported preset " + filename);
+	return true;
 }
 
 void CheckpointPlugin::importPreset(
@@ -818,6 +803,7 @@ void CheckpointPlugin::ensureDefaultPreset() {
 void CheckpointPlugin::clonePreset(
 	std::vector<std::string> command
 ) {
+	flushShotInfo();
 	const auto sourcePath = getCurrentPresetPath();
 	if (!isValidPresetFile(sourcePath)) {
 		report("current preset cannot be cloned because its file is invalid");
@@ -853,27 +839,7 @@ void CheckpointPlugin::clonePreset(
 		report("could not clone preset: " + ec.message());
 		return;
 	}
-    // Clone metadata together with the original v1 checkpoint collection.
-    {
-        const auto sourceSidecar = DodgeCheckpointStore::SidecarPath(sourcePath);
-        const auto destinationSidecar = DodgeCheckpointStore::SidecarPath(destinationPath);
-        std::error_code sidecarEc;
-        if (std::filesystem::exists(sourceSidecar, sidecarEc) && !sidecarEc) {
-            std::filesystem::copy_file(sourceSidecar, destinationSidecar,
-                std::filesystem::copy_options::none, sidecarEc);
-            if (sidecarEc) report("dodge metadata clone failed; v1 preset still works");
-        }
-    }
-    {
-        const auto sourceSidecar = TrainingCheckpointStore::SidecarPath(sourcePath);
-        const auto destinationSidecar = TrainingCheckpointStore::SidecarPath(destinationPath);
-        std::error_code sidecarEc;
-        if (std::filesystem::exists(sourceSidecar, sidecarEc) && !sidecarEc) {
-            std::filesystem::copy_file(sourceSidecar, destinationSidecar,
-                std::filesystem::copy_options::none, sidecarEc);
-            if (sidecarEc) report("training timer metadata clone failed; v1 preset still works");
-        }
-    }
+	copySidecars(sourcePath, destinationPath);
 	// The clone now exists, so it is safe for the filename callback to load it.
 	cvarManager->getCvar("cpt_filename").setValue(filename);
 	report("cloned preset as " + filename);

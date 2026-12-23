@@ -73,20 +73,23 @@ Note: assumes default bindings from above.
 
 Point at the `(?)` next to a setting to see what it does.
 
-- **Start here**:
-  - **Preset**: keep separate collections of shots for different types of training.
-    - Import a preset by pasting the location of its `.data` file, or by browsing for it.
-      It is copied into the plugin's preset directory and never overwrites another preset.
-    - Quick checkpoints (*freezes*) stay available when switching presets, so you can
-      freeze a shot, switch to another preset and save it there.
-    - One preset must always exist, so the last one can't be deleted.
+- **Start here**: how it works, your controls and the preset to practice.
   - **Use recommended controls**: sets and turns on the default bindings listed above.
   - **Show boost while rewinding** (default on): shows the boost flame if the player was
     boosting while recording. Does not affect checkpoints.
   - **Refill boost pads when loading a shot**: respawns field boost pads in Freeplay.
     The car's recorded boost amount is still restored (`cpt_respawn_boost_on_checkpoint`).
   - **Use saved shots in Custom Training**: allows saving and loading in training packs.
-- **Shots**: tick shots to reorder, lock, copy or move to another preset, or delete them together.
+- **Presets**: separate collections of shots for different types of training.
+  - Click a preset to use it, or its `*` to keep it at the top of the list.
+  - **Import** takes one or more `.data` or `.fpc` files, or a folder. It never overwrites a preset.
+  - **Share** saves a preset with its names and scores as one `.fpc` file. **Save all to one file**
+    does that for every preset.
+  - **Backups** are made before a preset changes for the first time in a session, and before deleting
+    several shots or a preset. The last 5 of each preset are kept. Restoring adds a new preset.
+  - Quick checkpoints (*freezes*) stay available when switching presets, so you can
+    freeze a shot, switch to another preset and save it there.
+- **Shots**: tick shots to name, reorder, lock, copy or move to another preset, or delete them together.
   - Locked shots are never deleted here. **Undo delete** works until the list changes again.
   - **Boost** sets how much boost you start the shot with. It only matters with limited boost.
   - **Flip** sets whether you start with a flip, like after a flip reset.
@@ -98,13 +101,16 @@ Point at the `(?)` next to a setting to see what it does.
     interfering with bakkesmod default commands.
   - **Never delete a shot with the save button**: `cpt_do_checkpoint` no longer deletes
     a frozen checkpoint when held.
-- **Training**:
-  - Load the shot again, or the next one, after a goal or when the ball lands.
+- **Training** (everything is off by default):
+  - **Next shot** (`cpt_practice_mode`): play the same shot, the next one, a random one, or the ones
+    you miss more often. **Tries per shot** sets how often you play a shot before it changes.
+  - Load the next try after a goal or when the ball lands, with an optional **countdown**.
+  - **Count my goals** (`cpt_track_goals`): tries and goals per shot, in Freeplay. A try that ends
+    within a second doesn't count, and neither does one where you go back in time.
+  - **Show my best try** (`cpt_show_ghost`): draws the path of your fastest goal on each shot.
+  - **Change each try**: varies the ball and car a little when the shot starts.
   - **Reset Shot loads my last shot**: if a shot was loaded within this many seconds,
     the reset shot button loads it again instead of resetting training.
-  - Load random shots, or randomly mirror them to practice both sides.
-  - **Make each try a little different**: varies the ball and car when resuming.
-    Nothing changes while "Overall amount" is off.
 - **Advanced**:
   - Rewind length and recording detail, active-dodge restore, debugging tools, and
     deleting every shot in a preset (including locked ones).

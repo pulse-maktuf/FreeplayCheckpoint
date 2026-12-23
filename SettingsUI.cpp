@@ -40,7 +40,7 @@ void CheckpointPlugin::runMenuAction(std::function<void()> action) {
 	});
 }
 
-static SettingsMenuShot describeShot(const GameState& state, bool locked) {
+static SettingsMenuShot describeShot(const GameState& state, bool locked, const ShotInfo& info) {
 	const Vector& ball = state.ball.location;
 	const Vector& v = state.ball.velocity;
 	SettingsMenuShot shot;
@@ -53,6 +53,9 @@ static SettingsMenuShot describeShot(const GameState& state, bool locked) {
 		shot.flipSeconds = std::max(MAX_DODGE_TIME - state.car.lastJumped, 0.0f);
 	}
 	shot.locked = locked;
+	shot.name = info.name;
+	shot.tries = info.tries;
+	shot.goals = info.goals;
 	return shot;
 }
 
@@ -64,14 +67,29 @@ void CheckpointPlugin::refreshMenuState() {
 	next.shotsRevision = shotsRevision;
 	next.shotOnScreen = rewindMode && rewindState.atCheckpoint ? static_cast<int>(curCheckpoint) : -1;
 	next.canUndoDelete = deletedShots.revision == shotsRevision;
-	if (sharedMenuState.shots && sharedMenuState.shotsRevision == shotsRevision) { // Only written on this thread.
+	if (sharedMenuState.shots && sharedMenuState.shotsRevision == shotsRevision && menuInfoRevision == infoRevision) { // Only written on this thread.
 		next.shots = sharedMenuState.shots;
 	} else {
 		auto shots = std::make_shared<std::vector<SettingsMenuShot>>();
 		for (size_t i = 0; i < checkpoints.size(); i++) {
-			shots->push_back(describeShot(checkpoints[i], i < locks.size() && locks[i]));
+			shots->push_back(describeShot(checkpoints[i], i < locks.size() && locks[i],
+				i < shotInfo.size() ? shotInfo[i] : ShotInfo{}));
 		}
 		next.shots = shots;
+		menuInfoRevision = infoRevision;
+	}
+	flushShotInfo(); // Only while the menu is open.
+	const auto directory = getPresetDirectory();
+	next.presetShots.reserve(next.presets.size());
+	for (const auto& preset : next.presets) { // Only reads files that changed.
+		std::error_code ec;
+		const auto path = directory / preset;
+		const auto changed = std::filesystem::last_write_time(path, ec);
+		auto& known = presetCounts[preset];
+		if (known.first != changed) {
+			known = {changed, countShotsInFile(path)};
+		}
+		next.presetShots.push_back(known.second);
 	}
 	for (const char* command : {"cpt_freeze", "cpt_do_checkpoint", "cpt_prev_checkpoint", "cpt_next_checkpoint",
 		"cpt_mirror_state", "cpt_copy", "cpt_paste", "cpt_freeze_ball"}) {
@@ -82,6 +100,7 @@ void CheckpointPlugin::refreshMenuState() {
 	}
 	std::lock_guard<std::mutex> lock(menuMutex);
 	next.message = sharedMenuState.message;
+	next.backups = sharedMenuState.backups;
 	next.heldButton = sharedMenuState.heldButton;
 	sharedMenuState = next;
 }
@@ -206,9 +225,11 @@ bool CheckpointPlugin::applyShotOrder(const ShotOrder::Order& order) {
 	rewindState.deletion.cancel();
 	checkpointDodge.resize(checkpoints.size());
 	locks.resize(checkpoints.size());
+	shotInfo.resize(checkpoints.size());
 	checkpoints = ShotOrder::Pick(checkpoints, order);
 	checkpointDodge = ShotOrder::Pick(checkpointDodge, order);
 	locks = ShotOrder::Pick(locks, order);
+	shotInfo = ShotOrder::Pick(shotInfo, order);
 	curCheckpoint = position.current;
 	deletedGap = position.gap;
 	return saveCheckpointFile();
@@ -363,15 +384,18 @@ void CheckpointPlugin::menuSendShots(const ShotSelection& selection, const std::
 			return;
 		}
 		target.locks.resize(target.shots.size());
+		target.info.resize(target.shots.size());
 		for (size_t i = 0; i < selected.size(); i++) {
 			if (selected[i]) {
 				target.shots.push_back(checkpoints[i]);
 				target.dodge.push_back(i < checkpointDodge.size() ? checkpointDodge[i] : DodgeHistoryState{});
 				target.locks.push_back(i < locks.size() && locks[i]);
+				target.info.push_back(shotInfo[i]);
 			}
 		}
+		backupPreset(path, true);
 		std::string warning;
-		if (!writePresetFile(path, target.shots, target.dodge, target.locks, warning)) {
+		if (!writePresetFile(path, target.shots, target.dodge, target.locks, target.info, warning)) {
 			report("could not save that preset, so nothing was done");
 			return;
 		}
@@ -379,10 +403,6 @@ void CheckpointPlugin::menuSendShots(const ShotSelection& selection, const std::
 			report((keep ? "copied " : "moved ") + countShots(selection.shots.size()) + " to " + preset);
 		}
 	});
-}
-
-void CheckpointPlugin::menuImportPath(const std::string& path) {
-	runMenuAction([this, path] { importPresetFile(std::filesystem::u8path(path)); });
 }
 
 void CheckpointPlugin::menuBrowseImport() {

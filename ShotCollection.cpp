@@ -41,11 +41,13 @@ bool readPresetFile(const std::filesystem::path& path, ShotCollection& collectio
 		// Missing files are expected for old presets, no warning needed.
 		collection.dodge.assign(collection.shots.size(), {});
 	}
+	collection.info = ShotInfoStore::Load(path, collection.shots);
 	return true;
 }
 
 bool writePresetFile(const std::filesystem::path& path, const std::vector<GameState>& shots,
-	const std::vector<DodgeHistoryState>& dodge, const std::vector<bool>& locks, std::string& warning) {
+	const std::vector<DodgeHistoryState>& dodge, const std::vector<bool>& locks,
+	const std::vector<ShotInfo>& info, std::string& warning) {
 	auto temp = path;
 	temp += ".tmp";
 	std::error_code ec;
@@ -77,6 +79,9 @@ bool writePresetFile(const std::filesystem::path& path, const std::vector<GameSt
 	}
 	if (!DodgeCheckpointStore::Save(path, shots, dodge)) {
 		warning = "dodge data could not be saved; the shots themselves are safe";
+	}
+	if (!ShotInfoStore::Save(path, shots, info)) {
+		warning = "shot names and scores could not be saved; the shots themselves are safe";
 	}
 	return true;
 }
