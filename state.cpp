@@ -134,6 +134,9 @@ CarState::CarState(CarState lh, CarState rh, float percent) {
 		lastJumped = lh.lastJumped * percent + rh.lastJumped * rhPercent;
 		hasDodge = lastJumped < MAX_DODGE_TIME;
 	}
+	if (!lh.hasDodge && !rh.hasDodge) {
+		hasDodge = false; // Already used, even if the jump was recent.
+	}
 	boosting = lh.boosting;
 }
 

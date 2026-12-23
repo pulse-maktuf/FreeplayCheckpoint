@@ -11,8 +11,8 @@
 #include "bakkesmod/wrappers/GameObject/CameraWrapper.h"
 #include <cmath>
 
-// Practice modes, countdown, scores and ghost. Everything here is off by
-// default and does nothing while it is off.
+// Practice modes, countdown, scores and ghost. Everything here does
+// nothing while it is off. Only counting goals is on by default.
 
 namespace {
 	constexpr int GHOST_INTERVAL = 8;       // Physics ticks between points: 15 per second.
@@ -32,7 +32,7 @@ void CheckpointPlugin::registerPracticeCVars() {
 	intvar("cpt_practice_mode", "Which shot loads next: 0 = same, 1 = in order, 2 = random, 3 = shots you miss more often", &practiceMode, 0, 0, 3);
 	intvar("cpt_tries_per_shot", "Tries before the practice mode picks another shot", &triesPerShot, 1, 1, 20);
 	intvar("cpt_countdown", "Seconds to count down before a shot starts, 0 = off", &countdownSeconds, 0, 0, 5);
-	boolvar("cpt_track_goals", "Count tries and goals for each saved checkpoint in Freeplay", &trackGoals);
+	boolvar("cpt_track_goals", "Count tries and goals for each saved checkpoint in Freeplay", &trackGoals, true);
 	boolvar("cpt_show_ghost", "Show the path of your fastest goal for each checkpoint", &showGhost);
 	cvarManager->registerCvar("cpt_favorites", "", "Favorite presets, separated by |");
 }

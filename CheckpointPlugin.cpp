@@ -8,6 +8,7 @@
 
 #include "pch.h"
 #include "CheckpointPlugin.h"
+#include "FlipStatus.h"
 #include "SettingsMenu.h"
 #include <chrono>
 #include <cmath>
@@ -109,7 +110,7 @@ void CheckpointPlugin::onLoad()
 {
 	boolvar("cpt_clean_history", "If set, deletes history after the current point when exiting rewind mode", &deleteFutureHistory);
 
-	boolvar("cpt_reset_on_goal", "If set, restore last resumed checkpoint when scoring a goal", &resetOnGoal);
+	boolvar("cpt_reset_on_goal", "If set, restore last resumed checkpoint when scoring a goal", &resetOnGoal, true);
 	boolvar("cpt_reset_on_ball_ground", "If set, restore last resumed checkpoint when ball touches ground", &resetOnBallGround);
 	boolvar("cpt_next_instead_of_reset", "If set, load next checkpoint instead of resetting", &nextInsteadOfReset);
 
@@ -126,7 +127,7 @@ void CheckpointPlugin::onLoad()
 	boolvar("cpt_respawn_boost_on_checkpoint", "Respawn all field boost pads when loading a checkpoint in Freeplay", &respawnBoostOnCheckpoint);
     boolvar("cpt_restore_active_dodge",
         "Resume at nearest recorded physics frame and restore active dodge component (0=legacy)",
-        &restoreActiveDodge);
+        &restoreActiveDodge, true);
     boolvar("cpt_dodge_restore_debug",
         "log dodge/velocity values at enhanced resume", &debugDodgeResume);
 
@@ -1390,6 +1391,36 @@ static void showMessage(CanvasWrapper canvas, const std::string& text, float pro
 	canvas.DrawString(text, scale, scale);
 }
 
+// A small mark in the corner: do you have a flip if you start driving now?
+void CheckpointPlugin::renderFlipStatus(CanvasWrapper canvas, Vector2 at, float scale) {
+	const CarState* car = &latest.car;
+	if (restoreActiveDodge && !history.empty() && !rewindState.showingCheckpoint()) {
+		// Playing starts from the nearest recorded moment, not the blended one on screen.
+		const double target = std::clamp(
+			history.back().timestamp + static_cast<double>(rewindState.virtualTimeOffset),
+			history.front().timestamp, history.back().timestamp);
+		const auto i = ShotHistory::ResumeIndex(history, target);
+		if (history[i].dodge.valid) {
+			car = &history[i].state.car;
+		}
+	}
+	const int size = static_cast<int>(7 * scale);
+	const int middle = static_cast<int>(canvas.GetStringSize("Flip", scale, scale).Y / 2);
+	if (car->hasDodge) {
+		canvas.SetColor('\x6e', '\xe6', '\x82', '\xc8');
+	} else {
+		canvas.SetColor('\xb4', '\xb4', '\xb4', '\x96');
+	}
+	canvas.SetPosition(at + Vector2{ 0, middle - size / 2 });
+	if (car->hasDodge) {
+		canvas.FillBox(Vector2{ size, size });
+	} else {
+		canvas.DrawBox(Vector2{ size, size });
+	}
+	canvas.SetPosition(at + Vector2{ size * 2, 0 });
+	canvas.DrawString(FlipStatus::Label(car->hasDodge, car->lastJumped, MAX_DODGE_TIME), scale, scale);
+}
+
 void CheckpointPlugin::Render(CanvasWrapper canvas) {
 	if (!enabled()) {
 		return;
@@ -1426,6 +1457,10 @@ void CheckpointPlugin::Render(CanvasWrapper canvas) {
 	} else if (!notice.empty() && now < noticeUntil) {
 		showMessage(canvas, notice);
 	}
+	const Vector2 screen = canvas.GetSize();
+	const float smallText = 1.6f * screen.Y / 1080.0f;
+	const Vector2 flipAt = { static_cast<int>(screen.X * 0.80), static_cast<int>(screen.Y * 0.08) + 95 };
+	renderFlipStatus(canvas, flipAt, smallText);
 	if (rewindState.atCheckpoint) {
 		auto screenSize = canvas.GetSize();
 		std::string l = "";
@@ -1452,7 +1487,8 @@ void CheckpointPlugin::Render(CanvasWrapper canvas) {
 			const float scale = 2.0f * screenSize.Y / 1080.0f;
 			const float width = canvas.GetStringSize(text, scale, scale).X;
 			const int x = std::min(loc.X, static_cast<int>(screenSize.X * 0.98f - width));
-			canvas.SetPosition(Vector2{ x, loc.Y + 95 });
+			canvas.SetColor('\xff', '\xff', '\xff', '\xdc');
+			canvas.SetPosition(Vector2{ x, flipAt.Y + static_cast<int>(20 * smallText) });
 			canvas.DrawString(text, scale, scale);
 		}
 	}

@@ -43,6 +43,9 @@ Note: assumes default bindings from above.
    Press it again before moving on to undo.
 8. Press left/right on the dpad to navigate between multiple saved checkpoints.
 
+While frozen, a small mark in the corner shows whether you have a flip from that moment. A time next to
+it means the flip runs out, and no time means nothing limits it, like after a flip reset.
+
 **Command Reference:**
 
 - `cpt_freeze`: activates rewind mode in Freeplay or Custom Training
@@ -101,7 +104,7 @@ Point at the `(?)` next to a setting to see what it does.
     interfering with bakkesmod default commands.
   - **Never delete a shot with the save button**: `cpt_do_checkpoint` no longer deletes
     a frozen checkpoint when held.
-- **Training** (everything is off by default):
+- **Training** (on by default: loading the next try after a goal, and counting goals):
   - **Next shot** (`cpt_practice_mode`): play the same shot, the next one, a random one, or the ones
     you miss more often. **Tries per shot** sets how often you play a shot before it changes.
   - Load the next try after a goal or when the ball lands, with an optional **countdown**.
@@ -133,4 +136,4 @@ Feel free to submit feature requests or bugs on Github, or contact me on Discord
 
 ## Experimental active-dodge checkpoint persistence
 
-This fork supports optional active-dodge continuation from recorded history and **newly saved checkpoints** when `cpt_restore_active_dodge 1` is set. It stores extra dodge data in a versioned `*.dodge` companion file next to the original, fully compatible `*.data` file. Old checkpoint files and `cpv1` clipboard data load normally, without dodge metadata. For setup, exact behavior, sharing both files, and validation, see [DODGE_CHECKPOINT_COMPATIBILITY.md](DODGE_CHECKPOINT_COMPATIBILITY.md).
+This fork supports optional active-dodge continuation from recorded history and **newly saved checkpoints** while `cpt_restore_active_dodge` is `1` (the default). It stores extra dodge data in a versioned `*.dodge` companion file next to the original, fully compatible `*.data` file. Old checkpoint files and `cpv1` clipboard data load normally, without dodge metadata. For setup, exact behavior, sharing both files, and validation, see [DODGE_CHECKPOINT_COMPATIBILITY.md](DODGE_CHECKPOINT_COMPATIBILITY.md).

@@ -104,6 +104,9 @@
     <ClInclude Include="Practice.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="FlipStatus.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="DeleteConfirm.h">
       <Filter>Header Files</Filter>
     </ClInclude>

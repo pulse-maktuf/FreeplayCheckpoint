@@ -1,5 +1,6 @@
 #undef NDEBUG
 #include "Practice.h"
+#include "FlipStatus.h"
 #include "PresetPack.h"
 #include <cassert>
 #include <iostream>
@@ -10,6 +11,10 @@ struct State {
 };
 
 int main() {
+    if (FlipStatus::Label(false, 0.3f, 1.2f) != "No flip" || FlipStatus::Label(true, -1.0f, 1.2f) != "Flip" ||
+        FlipStatus::Label(true, 0.4f, 1.2f) != "Flip 0.8 s" || FlipStatus::Label(true, 1.3f, 1.2f) != "Flip 0.0 s") {
+        return 1;
+    }
     using namespace Practice;
     // Tries.
     Attempt a;

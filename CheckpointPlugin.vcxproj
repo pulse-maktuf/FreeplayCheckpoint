@@ -147,6 +147,7 @@
     <ClInclude Include="ShotInfo.h" />
     <ClInclude Include="PresetPack.h" />
     <ClInclude Include="Practice.h" />
+    <ClInclude Include="FlipStatus.h" />
     <ClInclude Include="PhysicsInputPairing.h" />
     <ClInclude Include="HistoryTimeline.h" />
     <ClInclude Include="DodgeHistory.h" />

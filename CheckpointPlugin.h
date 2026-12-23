@@ -189,7 +189,7 @@ private:
 	bool showBoost = false;
 	bool respawnBoostOnCheckpoint = false;
 	bool disableDeleteOnDpadDown = false;
-    bool restoreActiveDodge = true; // Experimental, opt-in; legacy path unchanged by default.
+    bool restoreActiveDodge = true; // Experimental; 0 keeps the legacy path.
     bool debugDodgeResume = false;
 
 	void addBind(std::string key, std::string cmd);
@@ -262,6 +262,7 @@ private:
 	void trackAttempt(ServerWrapper sw, const GameState& state);
 	void flushShotInfo();
 	void renderGhost(CanvasWrapper canvas);
+	void renderFlipStatus(CanvasWrapper canvas, Vector2 at, float scale);
 
 	ImGui::FileBrowser presetFileDialog{
 		ImGuiFileBrowserFlags_CloseOnEsc |

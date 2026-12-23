@@ -16,8 +16,8 @@ The metadata includes: dodge active, activity timer, direction, torque, air-cont
 
 ## Precise behavior
 
-- `cpt_restore_active_dodge 0` (default): original restore path, unchanged. New checkpoints saved with this switch off keep their legacy state and do **not** automatically gain dodge data.
-- `cpt_restore_active_dodge 1`: when a matching dodge sample is available from live history, a newly saved checkpoint, or the in-session quick checkpoint, the plugin restores the exact physics state and available dodge fields at resume.
+- `cpt_restore_active_dodge 0`: original restore path, unchanged. New checkpoints saved with this switch off keep their legacy state and do **not** automatically gain dodge data.
+- `cpt_restore_active_dodge 1` (default): when a matching dodge sample is available from live history, a newly saved checkpoint, or the in-session quick checkpoint, the plugin restores the exact physics state and available dodge fields at resume.
 - Old `.data` preset without `.dodge`: **full legacy fallback** (no extra GameState apply and no DodgeComponent setters at resume).
 - New `.data` whose `.dodge` is missing/mismatched/corrupt: same legacy fallback.
 - A new checkpoint may be saved from a valid enhanced quick checkpoint, preserving its dodge state. `cpv1` paste has no dodge data, so it uses legacy behavior.
