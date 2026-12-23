@@ -46,8 +46,8 @@ Note: assumes default bindings from above.
 While frozen, a small mark in the corner shows whether you have a flip from that moment. A time next to
 it means the flip runs out, and no time means nothing limits it, like after a flip reset.
 
-**Quick menu:** press the freeze button again while frozen to change the preset, the practice options or
-start your practice plan without opening the plugin menu. Up/down picks a line, left/right changes it.
+**Quick menu:** press the freeze button again while frozen to change the preset, which shot comes
+next, random mirroring, how much each try changes, and whether a landing ball loads the next try, or to start your practice plan without opening the plugin menu. Up/down picks a line, left/right changes it.
 Drive to close it and play. Nothing is saved or deleted while it is open.
 
 **Command Reference:**

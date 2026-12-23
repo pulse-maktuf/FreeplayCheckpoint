@@ -1314,53 +1314,28 @@ int SettingsMenu::combo(const char* label, const std::vector<const char*>& optio
 	return picked;
 }
 
-// One choice that sets all the variation settings. Zero in cpt_variance_tot
-// turns everything off, and it limits the sum of all the changes.
+// One choice that sets all the variation settings.
 void SettingsMenu::variationSection(SettingsMenuHost& host) {
-	struct Level {
-		int ballDirection, ballSpeed, carDirection, carSpeed;
-	};
-	static const Level levels[] = {{2, 4, 1, 3}, {4, 8, 2, 6}, {8, 15, 4, 10}};
-	static const char* names[] = {"cpt_variance_ball_dir", "cpt_variance_ball_spd", "cpt_variance_car_dir", "cpt_variance_car_spd"};
-	enum { Off, Small, Medium, Large, Custom };
-
-	auto apply = [&host](const Level& level) {
-		const int values[] = {level.ballDirection, level.ballSpeed, level.carDirection, level.carSpeed};
-		for (int i = 0; i < 4; i++) {
-			host.menuSet(names[i], std::to_string(values[i]));
-		}
-		host.menuSet("cpt_variance_ball_rot", "0");
-		host.menuSet("cpt_variance_car_rot", "0");
-	};
-	int values[4];
+	using namespace Variation;
+	Settings now;
 	bool any = false;
-	for (int i = 0; i < 4; i++) {
-		values[i] = toInt(host.menuGet(names[i]));
-		any |= values[i] != 0;
+	for (size_t i = 0; i < NAMES.size(); i++) {
+		now[i] = host.menuGet(NAMES[i]);
+		any |= i < 4 && toInt(now[i]) != 0;
 	}
-	bool spin = false;
-	for (const char* cvar : {"cpt_variance_ball_rot", "cpt_variance_car_rot"}) {
-		const std::string text = host.menuGet(cvar);
-		spin |= text.find_first_of("123456789") != std::string::npos;
-	}
-	const int total = toInt(host.menuGet("cpt_variance_tot"));
-	int current = Custom;
-	if (total == 0) {
-		current = Off;
-	} else if (!customVariation && !spin && total == 50) {
-		for (int i = 0; i < 3; i++) {
-			const Level& l = levels[i];
-			if (values[0] == l.ballDirection && values[1] == l.ballSpeed && values[2] == l.carDirection && values[3] == l.carSpeed) {
-				current = Small + i;
-			}
-		}
+	int current = Find(now);
+	if (customVariation && current != Off) {
+		current = Custom;
 	}
 	const int picked = combo("Change each try", {"Off", "Small", "Medium", "Large", "Custom"}, current,
 		"Changes the direction and speed of the ball and your car a little every time,\nso you learn the shot and not just one exact hit.");
 	if (picked >= 0) {
 		customVariation = picked == Custom;
-		if (picked == Custom ? !any && !spin : picked != Off) {
-			apply(levels[picked == Custom ? 0 : picked - Small]);
+		if (picked == Custom ? !any && !Spins(now) : picked != Off) {
+			const Settings next = Of(picked == Custom ? Small : static_cast<Amount>(picked));
+			for (size_t i = 0; i + 1 < NAMES.size(); i++) {
+				host.menuSet(NAMES[i], next[i]);
+			}
 		}
 		host.menuSet("cpt_variance_tot", picked == Off ? "0" : "50");
 	}

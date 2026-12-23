@@ -10,6 +10,7 @@
 
 #include "ShotPacks.h"
 #include "Trainer.h"
+#include "Variation.h"
 #include <map>
 #include <memory>
 #include <string>

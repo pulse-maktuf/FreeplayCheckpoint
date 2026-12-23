@@ -12,11 +12,24 @@
 // A small menu for the controller. Pressing the freeze button while frozen
 // opens it. It reuses the buttons that work on shots, so nothing new to set up.
 
+Variation::Settings CheckpointPlugin::variationSettings() {
+	Variation::Settings now;
+	for (size_t i = 0; i < now.size(); i++) {
+		now[i] = cvarManager->getCvar(Variation::NAMES[i]).getStringValue();
+	}
+	return now;
+}
+
 void CheckpointPlugin::openQuickMenu() {
 	quickMenu.open = true;
 	quickMenu.row = 0;
 	quickMenu.browse = rewindState.atCheckpoint;
 	rewindState.deletion.cancel();
+	const auto variation = variationSettings();
+	quickMenu.variation = Variation::Find(variation);
+	if (quickMenu.variation == Variation::Custom) {
+		quickMenu.custom = variation;
+	}
 	// Favorites first. Read once, not every frame.
 	quickMenu.presets = getPresetFiles();
 	const std::string favorites = "|" + cvarManager->getCvar("cpt_favorites").getStringValue() + "|";
@@ -39,7 +52,10 @@ std::vector<CheckpointPlugin::QuickMenuRow> CheckpointPlugin::quickMenuRows() {
 		rows.push_back({QuickMenuItem::Skip, "Practice this shot", shotInfo[curCheckpoint].skip ? "No, skip it" : "Yes"});
 		rows.push_back({QuickMenuItem::Type, "This one is a", shotInfo[curCheckpoint].save ? "Save" : "Shot"});
 	}
-	rows.push_back({QuickMenuItem::Countdown, "Countdown", countdownSeconds == 0 ? "Off" : std::to_string(countdownSeconds) + " seconds"});
+	static const char* amounts[] = {"Off", "Small", "Medium", "Large", "Custom"};
+	rows.push_back({QuickMenuItem::Mirror, "Randomly mirror", mirrorLoads ? "On" : "Off"});
+	rows.push_back({QuickMenuItem::Variation, "Change each try", amounts[quickMenu.variation]});
+	rows.push_back({QuickMenuItem::BallLands, "When ball lands", resetOnBallGround ? "Load next try" : "Keep playing"});
 	if (planRun.running()) {
 		rows.push_back({QuickMenuItem::SkipStep, "Skip this step", "Step " + std::to_string(planRun.step() + 1) + " of " +
 			std::to_string(planSteps().size())});
@@ -91,8 +107,21 @@ void CheckpointPlugin::quickMenuChange(int by) {
 		shotInfo[curCheckpoint].setSave(!shotInfo[curCheckpoint].save);
 		infoRevision++;
 		infoChanged = true;
-	} else if (item == QuickMenuItem::Countdown) {
-		set("cpt_countdown", std::min(std::max(countdownSeconds + by, 0), 5));
+	} else if (item == QuickMenuItem::Mirror) {
+		set("cpt_mirror_loads", !mirrorLoads);
+	} else if (item == QuickMenuItem::BallLands) {
+		set("cpt_reset_on_ball_ground", !resetOnBallGround);
+	} else if (item == QuickMenuItem::Variation) {
+		const int count = quickMenu.custom[0].empty() ? 4 : 5;
+		quickMenu.variation = static_cast<Variation::Amount>((quickMenu.variation + by + count) % count);
+		if (quickMenu.variation == Variation::Off) {
+			set("cpt_variance_tot", 0);
+			return;
+		}
+		const auto next = quickMenu.variation == Variation::Custom ? quickMenu.custom : Variation::Of(quickMenu.variation);
+		for (size_t i = 0; i < next.size(); i++) {
+			cvarManager->getCvar(Variation::NAMES[i]).setValue(next[i]);
+		}
 	} else if (item == QuickMenuItem::PlanName) {
 		size_t next = trainer.plan;
 		do { // Empty plans can't be played.

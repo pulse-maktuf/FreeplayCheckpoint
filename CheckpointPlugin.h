@@ -21,6 +21,7 @@
 #include "ShotCollection.h"
 #include "ShotOrder.h"
 #include "Practice.h"
+#include "Variation.h"
 #include "PresetPack.h"
 #include "DodgeHistory.h"
 #include "DodgeCheckpointStore.h"
@@ -310,7 +311,7 @@ private:
 	void renamePlanPreset(const std::string& from, const std::string& to);
 
 	// Quick menu
-	enum class QuickMenuItem { Preset, NextShot, Tries, Skip, Type, PlanName, SkipStep, Countdown, Plan };
+	enum class QuickMenuItem { Preset, NextShot, Tries, Skip, Type, PlanName, SkipStep, Mirror, Variation, BallLands, Plan };
 	struct QuickMenuRow {
 		QuickMenuItem item;
 		std::string label;
@@ -321,8 +322,11 @@ private:
 		int row = 0;
 		bool browse = false; // Whether a saved shot was on screen.
 		std::vector<std::string> presets;
+		::Variation::Amount variation = ::Variation::Off;
+		::Variation::Settings custom; // Your own amounts, to come back to. Empty if there are none.
 	} quickMenu;
 	void openQuickMenu();
+	::Variation::Settings variationSettings();
 	std::vector<QuickMenuRow> quickMenuRows();
 	void quickMenuMove(int by);
 	void quickMenuChange(int by);
