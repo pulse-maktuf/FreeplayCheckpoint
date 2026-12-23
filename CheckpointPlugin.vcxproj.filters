@@ -80,6 +80,9 @@
     <ClInclude Include="SettingsMenu.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="CheckpointCursor.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="HistoryTimeline.h">
       <Filter>Header Files</Filter>
     </ClInclude>

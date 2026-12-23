@@ -16,6 +16,7 @@
 #include "TrainingCheckpointStore.h"
 #include "HistoryTimeline.h"
 #include "ResumeFrameSelection.h"
+#include "CheckpointCursor.h"
 #include "DodgeHistory.h"
 #include "DodgeCheckpointStore.h"
 #include "OverlayInputProtocol.h"
@@ -71,6 +72,12 @@ struct RewindState {
 	float holdingFor = 0;
 	bool deleting = false;
 	int buttonsDown = 0x7f;
+
+	// The frozen state came from a checkpoint instead of the recorded history.
+	// This includes one that was just deleted: it stays on screen.
+	bool showingCheckpoint() const {
+		return atCheckpoint || justLoadedQuickCheckpoint || justDeletedCheckpoint;
+	}
 };
 
 // Runtime rewind frames are deliberately separate from saved checkpoint files.
@@ -130,6 +137,7 @@ private:
     std::vector<DodgeHistoryState> checkpointDodge; // Index-aligned with v1 checkpoints.
 	std::vector<bool> locks;
 	size_t curCheckpoint = 0;
+	size_t deletedGap = CheckpointCursor::NO_GAP; // Where the last deleted checkpoint was.
 	bool rewindMode = false;
 	bool freezeBall = false;
 	float dodgeExpiration = 0;
@@ -238,6 +246,7 @@ private:
     std::size_t publishedIndex = static_cast<std::size_t>(-1);
 	void loadLatestCheckpoint();
 	void loadCurCheckpoint();
+	void detachFromCheckpoint();
 	void loadRandomCheckpoint();
 	void loadCheckpointState(const GameState&, const DodgeHistoryState* dodge = nullptr);
 	void loadGameState(const GameState&, const DodgeHistoryState* dodge = nullptr);
