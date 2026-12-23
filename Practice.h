@@ -12,7 +12,6 @@ class Attempt {
 public:
     enum class Result { None, Miss, Goal };
     static constexpr double MIN_SECONDS = 1.0; // Shorter misses are loads by accident.
-    static constexpr double MIN_SAVE_SECONDS = 1.9; // Just under SaveTimer::SECONDS, so an instant touch counts.
 
     void start(std::uint64_t id, double now) {
         shot = id;

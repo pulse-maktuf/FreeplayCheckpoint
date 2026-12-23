@@ -117,7 +117,7 @@ int main() {
         for (int i = 0; i < 40; ++i) s.add(true);
         s.setSave(true); assert(s.goals == 4 && s.recentGoals() == 0 && s.streak == 0);
         Attempt a2; a2.start(1, 0);
-        assert(a2.finish(1.5, Attempt::MIN_SAVE_SECONDS) == Attempt::Result::None);
+        assert(a2.finish(1.5, 1.9) == Attempt::Result::None);
     }
     { // Everything about a shot survives saving. Sharing leaves the scores out.
         const auto d = std::filesystem::temp_directory_path() / "fpc_practice_test2";

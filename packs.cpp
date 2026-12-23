@@ -190,7 +190,7 @@ void CheckpointPlugin::menuAddPack(const std::string& file) {
 					pack.added |= pack.pack.file == file;
 				}
 				setPacks(packs, "Added " + std::to_string(count) + (count == 1 ? " preset" : " presets") + ". You can find it in your presets." +
-					std::string(planAdded.empty() ? "" : " Its plan is on the Personal trainer tab."));
+					std::string(planAdded.empty() ? "" : " Its plan is on the Training tab."));
 			});
 		});
 	}));

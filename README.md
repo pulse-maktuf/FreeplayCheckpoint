@@ -82,55 +82,36 @@ Point at the `(?)` next to a setting to see what it does.
 
 - **Start here**: how it works, your controls and the preset to practice.
   - **Use recommended controls**: sets and turns on the default bindings listed above.
-  - **Show boost while rewinding** (default on): shows the boost flame if the player was
-    boosting while recording. Does not affect checkpoints.
-  - **Refill boost pads when loading a shot**: respawns field boost pads in Freeplay.
-    The car's recorded boost amount is still restored (`cpt_respawn_boost_on_checkpoint`).
-  - **Use saved shots in Custom Training**: allows saving and loading in training packs.
-- **Presets**: separate collections of shots for different types of training.
-  - Click a preset to use it, or its `*` to keep it at the top of the list.
-  - **Import** takes one or more `.data` or `.fpc` files, or a folder. It never overwrites a preset.
-  - **Share** saves a preset with its names, notes and tags as one `.fpc` file, without your scores.
-    **Copy as text** does the same for pasting in a chat, and **Import** > **Paste copied preset** adds it.
-  - **Save all to one file** keeps every preset with its scores, for moving to another PC.
-  - **Shot packs** adds starter shots, or presets published online (see below).
-  - **Backups** are made before a preset changes for the first time in a session, and before deleting
-    several shots or a preset. The last 5 of each preset are kept. Restoring adds a new preset.
+- **Shots**: your presets (collections of shots) and the shots in them.
+  - Open the preset list to pick, search, or click a `*` to keep a preset at the top.
+  - **Add shots**: one or more `.data` or `.fpc` files, a folder, or copied text. It never overwrites a
+    preset. Starter shots and presets published online (see below) are here too.
+  - **Preset options**: rename, duplicate, copy, reset or delete the preset.
+    - **Share as a file** saves it with its names, notes and tags as one `.fpc` file, without your scores.
+      **Copy as text** does the same for pasting in a chat.
+    - **Backups** are made before a preset changes for the first time in a session, and before deleting
+      several shots or a preset. The last 5 of each preset are kept. Restoring adds a new preset.
+    - **Save all presets to one file** keeps every preset with its scores, for moving to another PC.
   - Quick checkpoints (*freezes*) stay available when switching presets, so you can
     freeze a shot, switch to another preset and save it there.
-- **Shots**: tick shots to reorder, lock, copy or move to another preset, or delete them together.
-  Point at a shot's name to see where it starts.
-  - **Details**: a name, a note that shows on screen while the shot is frozen, and tags to filter the list.
-  - **Edit**: change the type, boost and flip of all ticked shots at once, or mirror them left to right.
+  - Tick shots to edit, reorder, lock, copy, move or delete them together. Point at a shot's name to see
+    where it starts.
+  - **Edit**: name, a note that shows on screen while the shot is frozen, tags to filter the list, type,
+    boost and flip, or mirror left to right.
   - **Practice**: play only some of the shots, or skip some.
-  - **Type**: click it to switch between Shot and Save. For a save, a goal counts as a miss, and a try
-    of at least 2 seconds without a goal counts as a save.
+  - **Type**: click it to switch between Shot and Save. A save counts when the ball stays out for 2 seconds
+    after your first touch. A goal counts as a miss. Without a touch or a goal, the try doesn't count.
   - Locked shots are never deleted here. **Undo delete** works until the list changes again.
   - **Boost** sets how much boost you start the shot with. It only matters with limited boost.
   - **Flip** sets whether you start with a flip, like after a flip reset.
   - **Go to** loads a shot, so you can check which one it is.
-- **Controls**:
-  - In Freeplay, click "Change" and press the controller button or keyboard key to use.
-  - Recommended: do *not* use the same button as "reset shot" to save or load shots.
-  - **Previous, next and freeze ball only work while frozen** (default on): avoids
-    interfering with bakkesmod default commands.
-  - **Never delete a shot with the save button**: `cpt_do_checkpoint` no longer deletes
-    a frozen checkpoint when held.
-- **Practice** (on by default: loading the next try after a goal):
-  - **Next shot** (`cpt_practice_mode`): play the same shot, the next one, a random one, or the ones
-    you miss more often. **Tries per shot** sets how often you play a shot before it changes.
-  - Load the next try after a goal or a save, or when the ball lands, with an optional **countdown**.
-    A save ends 2 seconds after your first touch, or right away if the ball goes in.
-  - **Change each try**: varies the ball and car a little when the shot starts.
-  - **Reset Shot loads my last shot**: if a shot was loaded within this many seconds,
-    the reset shot button loads it again instead of resetting training.
-- **Personal trainer**:
+- **Training**:
   - **Practice plan**: plays presets one after another, each for the minutes you pick. Only time spent
     practicing counts. Pick a ready-made plan or build your own, and keep up to 20.
   - **Finisher**: a step that brings back the shots you missed since you opened the game, from every preset
     you played, until you make each one twice in a row.
   - **Program**: several plans to do in order. When a plan was done as often as asked, the next one is picked.
-  - **Details**: a message for whoever does the plan, and how often to do it.
+  - **Plan options**: a name, a message for whoever does the plan, and how often to do it.
   - **Share** saves plans as one `.fpc` file (or as text) with every shot they need, without your scores.
     Others add it with **Import plan**. Sending it again updates it: no copies, and progress stays.
   - **Learn your shots** (`cpt_mastery`, 6 by default): a shot is learned after this many goals or saves in
@@ -138,15 +119,32 @@ Point at the `(?)` next to a setting to see what it does.
     learned too. While this is on, scores show your last 10 tries. Messages about learned shots and new
     bests (your fastest goal, from the start of the shot) only appear during a plan.
   - **Reset progress**: scores and personal bests of the presets you pick, and your daily history if you
-    want. **Undo reset** works until you close the game. For single shots, use **More** on the Shots tab.
+    want. **Undo reset** works until you close the game. For single shots, use **More** on the Shots tab after ticking them.
   - Your progress per day, and your fastest goal, hardest shot and longest streak.
   - **Count my goals** (`cpt_track_goals`): tries and goals per shot, in Freeplay. A try that ends
     within a second doesn't count, and neither does one where you go back in time.
   - **Show my best try** (`cpt_show_ghost`): draws the path of your fastest goal on each shot.
-- **Advanced**:
-  - What the corner text shows while frozen, its size and its place.
-  - Rewind length and recording detail, active-dodge restore, debugging tools, and
-    deleting every shot in a preset (including locked ones).
+  - **Next shot** (`cpt_practice_mode`), without a plan: play the same shot, the next one, a random one, or
+    the ones you miss more often. **Tries per shot** sets how often you play a shot before it changes.
+  - **Every try**: load the next try after a goal or a save, or when the ball lands, with an optional
+    **countdown**. A save ends 2 seconds after your first touch, or right away if the ball goes in.
+  - **Change each try**: varies the ball and car a little when the shot starts.
+- **Controls**:
+  - In Freeplay, click "Change" and press the controller button or keyboard key to use.
+  - Recommended: do *not* use the same button as "reset shot" to save or load shots.
+  - **Previous, next and freeze ball only work while frozen** (default on): avoids
+    interfering with bakkesmod default commands.
+  - **Never delete a shot with the save button**: `cpt_do_checkpoint` no longer deletes
+    a frozen checkpoint when held.
+  - How to save shots from a replay.
+- **Settings**:
+  - **Show boost while rewinding** (default on): shows the boost flame if the player was
+    boosting while recording. Does not affect checkpoints.
+  - **Refill boost pads when loading a shot**: respawns field boost pads in Freeplay.
+    The car's recorded boost amount is still restored (`cpt_respawn_boost_on_checkpoint`).
+  - **Use saved shots in Custom Training**: allows saving and loading in training packs.
+  - Rewind length, and what the corner text shows while frozen, its size and its place.
+  - **Advanced**: recording detail, active-dodge restore and debugging tools.
 
 **Other CVars**
 - `cpt_car_frozen`/`cpt_ball_frozen`:
@@ -156,7 +154,7 @@ Point at the `(?)` next to a setting to see what it does.
 
 The **Shot packs** list is read from the `packs` branch of this fork when a player opens it.
 
-1. Put the shots in one preset and click **Share**.
+1. Put the shots in one preset and click **Preset options** > **Share as a file**.
 2. Upload the `.fpc` file to the `packs` branch. Use only letters, numbers, `-` and `_` in its name.
 3. Add a line to `index.txt` on that branch: `file.fpc|2026-12-31|Title|https://youtu.be/...`
    The video link is optional and must be a YouTube link.

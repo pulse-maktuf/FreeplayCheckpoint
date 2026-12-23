@@ -95,13 +95,13 @@ void CheckpointPlugin::addSharedPlans(const std::string& text, const std::map<st
 	planRun.stop();
 	const size_t first = Trainer::AddPlans(trainer.plans, shared);
 	if (first >= trainer.plans.size()) {
-		report("you have too many plans. Delete one first, on the Personal trainer tab");
+		report("you have too many plans. Delete one first, on the Training tab");
 		return;
 	}
 	trainer.plan = first;
 	saveTrainer();
 	const auto& plan = trainer.plans[first];
-	planAdded = "added \"" + (plan.program.empty() ? plan.name : plan.program) + "\". It's ready on the Personal trainer tab";
+	planAdded = "added \"" + (plan.program.empty() ? plan.name : plan.program) + "\". It's ready on the Training tab";
 	report(planAdded);
 }
 

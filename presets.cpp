@@ -618,7 +618,7 @@ void CheckpointPlugin::deletePreset(
 	// the replacement preset. It must NOT clear the global quick checkpoint.
 	cvarManager->getCvar("cpt_filename").setValue(replacementFilename);
 
-	report("deleted " + std::filesystem::path(currentFilename).stem().string() + ". You can bring it back with Backups on the Presets tab");
+	report("deleted " + std::filesystem::path(currentFilename).stem().string() + ". You can bring it back on the Shots tab, with Preset options > Backups");
 }
 
 bool CheckpointPlugin::importPresetFile(

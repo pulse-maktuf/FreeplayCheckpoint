@@ -119,7 +119,14 @@ void CheckpointPlugin::finishAttempt() {
 	const double seconds = attempt.elapsed(now);
 	const auto played = std::find_if(shotInfo.begin(), shotInfo.end(), [id](const ShotInfo& info) { return info.id == id; });
 	const bool save = played != shotInfo.end() && played->save;
-	const auto result = attempt.finish(now, save ? Practice::Attempt::MIN_SAVE_SECONDS : Practice::Attempt::MIN_SECONDS);
+	if (save && !attempt.scored()) { // Only a save if you touched it and it stayed out for a moment.
+		auto server = gameWrapper->GetGameEventAsServer();
+		if (!server || !saveTimer.done(server.GetSecondsElapsed())) {
+			attempt.cancel();
+			return;
+		}
+	}
+	const auto result = attempt.finish(now, save ? 0.0 : Practice::Attempt::MIN_SECONDS);
 	if (result == Practice::Attempt::Result::None) {
 		return;
 	}

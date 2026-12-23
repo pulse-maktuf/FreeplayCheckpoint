@@ -1,5 +1,5 @@
 #pragma once
-// The practice plan and the daily history of the Personal trainer tab.
+// The practice plan and the daily history of the Training tab.
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>

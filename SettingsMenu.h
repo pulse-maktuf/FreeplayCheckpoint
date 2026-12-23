@@ -171,16 +171,16 @@ public:
 
 private:
 	void startTab(SettingsMenuHost& host);
-	void presetsTab(SettingsMenuHost& host);
 	void shotsTab(SettingsMenuHost& host);
 	void controlsTab(SettingsMenuHost& host);
 	void trainingTab(SettingsMenuHost& host);
-	void trainerTab(SettingsMenuHost& host);
 	void planSection(SettingsMenuHost& host);
 	void planRunning(SettingsMenuHost& host);
 	bool planTemplates(SettingsMenuHost& host);
 	bool planSteps(std::vector<Trainer::Step>& steps);
 	void resetButton(SettingsMenuHost& host);
+	void resetPopup(SettingsMenuHost& host);
+	void importPopup(SettingsMenuHost& host);
 	void importButton(SettingsMenuHost& host, const char* label);
 	void sharePlansPopup(SettingsMenuHost& host);
 	void programSection(SettingsMenuHost& host);
@@ -188,11 +188,11 @@ private:
 	void packsPopup(SettingsMenuHost& host);
 	std::vector<size_t> visibleShots();
 	int practiceMode(SettingsMenuHost& host);
-	void advancedTab(SettingsMenuHost& host);
+	void settingsTab(SettingsMenuHost& host);
 
 	void presetPicker(SettingsMenuHost& host);
-	void presetList(SettingsMenuHost& host);
-	void presetButtons(SettingsMenuHost& host);
+	bool presetList(SettingsMenuHost& host);
+	void presetBar(SettingsMenuHost& host);
 	void backupsPopup(SettingsMenuHost& host);
 	void variationSection(SettingsMenuHost& host);
 	int combo(const char* label, const std::vector<const char*>& options, int current, const char* help);
@@ -237,6 +237,7 @@ private:
 	char shotName[61] = "";
 	char shotNote[121] = "";
 	char shotTags[61] = "";
+	std::string tagsBefore;
 	std::string tagFilter; // Only show shots with this tag, "" for all.
 	int sortShots = 0; // 0 = the order in the preset.
 	bool customVariation = false; // Picked "Custom" in the menu.
