@@ -12,6 +12,9 @@
 #include <string>
 #include <vector>
 
+// Name of a key as players know it, for example "D-pad Down".
+std::string friendlyKey(const std::string& key);
+
 struct SettingsMenuBinding {
 	std::string key;      // Key configured for the command, "" for none.
 	bool applied = false; // Whether that key currently runs the command.

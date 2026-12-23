@@ -138,6 +138,7 @@
     <ClInclude Include="HistoryRing.h" />
     <ClInclude Include="SettingsMenu.h" />
     <ClInclude Include="CheckpointCursor.h" />
+    <ClInclude Include="DeleteConfirm.h" />
     <ClInclude Include="PhysicsInputPairing.h" />
     <ClInclude Include="HistoryTimeline.h" />
     <ClInclude Include="DodgeHistory.h" />

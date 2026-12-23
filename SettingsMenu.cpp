@@ -15,6 +15,25 @@
 #include <cstdio>
 #include <cstdlib>
 
+std::string friendlyKey(const std::string& key) {
+	static const std::map<std::string, std::string> names = {
+		{"XboxTypeS_A", "A / Cross"}, {"XboxTypeS_B", "B / Circle"},
+		{"XboxTypeS_X", "X / Square"}, {"XboxTypeS_Y", "Y / Triangle"},
+		{"XboxTypeS_LeftShoulder", "LB / L1"}, {"XboxTypeS_RightShoulder", "RB / R1"},
+		{"XboxTypeS_LeftTrigger", "LT / L2"}, {"XboxTypeS_RightTrigger", "RT / R2"},
+		{"XboxTypeS_LeftThumbStick", "L3 (press left stick)"},
+		{"XboxTypeS_RightThumbStick", "R3 (press right stick)"},
+		{"XboxTypeS_Start", "Start / Options"}, {"XboxTypeS_Back", "Back / Share"},
+		{"XboxTypeS_DPad_Up", "D-pad Up"}, {"XboxTypeS_DPad_Down", "D-pad Down"},
+		{"XboxTypeS_DPad_Left", "D-pad Left"}, {"XboxTypeS_DPad_Right", "D-pad Right"},
+	};
+	if (key.empty()) {
+		return "No button";
+	}
+	auto it = names.find(key);
+	return it != names.end() ? it->second : key + " (keyboard)";
+}
+
 namespace {
 	const ImVec4 GOOD(0.45f, 0.85f, 0.45f, 1.0f);
 	const ImVec4 WARN(1.0f, 0.75f, 0.30f, 1.0f);
@@ -33,7 +52,7 @@ namespace {
 		{"cpt_freeze", "Freeze / rewind", "XboxTypeS_RightThumbStick",
 			"Freezes the game so you can go back in time.\nDrive to carry on from the moment you picked."},
 		{"cpt_do_checkpoint", "Save or load shot", "XboxTypeS_DPad_Down",
-			"While frozen: saves this moment as a shot.\nWhile playing: loads your last shot.\nPress twice on a saved shot to delete it."},
+			"While frozen: saves this moment as a shot.\nWhile playing: loads your last shot.\nHold it on a saved shot to delete the shot. Press again to undo."},
 		{"cpt_prev_checkpoint", "Previous shot", "XboxTypeS_DPad_Left", "Goes to the previous saved shot in this preset."},
 		{"cpt_next_checkpoint", "Next shot", "XboxTypeS_DPad_Right", "Goes to the next saved shot in this preset."},
 		{"cpt_mirror_state", "Mirror shot", "XboxTypeS_DPad_Up", "While frozen: flips the shot to the other side of the field."},
@@ -42,25 +61,6 @@ namespace {
 		{"cpt_freeze_ball", "Freeze only the ball", "",
 			"Stops the ball while you can still drive.\nNo button is set for this by default."},
 	};
-
-	std::string friendlyKey(const std::string& key) {
-		static const std::map<std::string, std::string> names = {
-			{"XboxTypeS_A", "A / Cross"}, {"XboxTypeS_B", "B / Circle"},
-			{"XboxTypeS_X", "X / Square"}, {"XboxTypeS_Y", "Y / Triangle"},
-			{"XboxTypeS_LeftShoulder", "LB / L1"}, {"XboxTypeS_RightShoulder", "RB / R1"},
-			{"XboxTypeS_LeftTrigger", "LT / L2"}, {"XboxTypeS_RightTrigger", "RT / R2"},
-			{"XboxTypeS_LeftThumbStick", "L3 (press left stick)"},
-			{"XboxTypeS_RightThumbStick", "R3 (press right stick)"},
-			{"XboxTypeS_Start", "Start / Options"}, {"XboxTypeS_Back", "Back / Share"},
-			{"XboxTypeS_DPad_Up", "D-pad Up"}, {"XboxTypeS_DPad_Down", "D-pad Down"},
-			{"XboxTypeS_DPad_Left", "D-pad Left"}, {"XboxTypeS_DPad_Right", "D-pad Right"},
-		};
-		if (key.empty()) {
-			return "No button";
-		}
-		auto it = names.find(key);
-		return it != names.end() ? it->second : key + " (keyboard)";
-	}
 
 	// Name the game uses for the keyboard key pressed this frame, or "".
 	std::string pressedKeyboardKey() {
@@ -497,7 +497,7 @@ void SettingsMenu::controlsTab(SettingsMenuHost& host) {
 	}
 	helpMarker("Recommended. Stops these buttons from interrupting you while you are driving.");
 	checkbox(host, "Never delete a shot with the save button", "cpt_disable_delete_on_dpad_down",
-		"Normally, pressing the save button twice on a saved shot deletes it.");
+		"Normally, holding the save button for a second on a saved shot deletes it.");
 	checkbox(host, "Turn off in Custom Training", "cpt_disable_training", "The plugin's buttons do nothing in training packs.");
 	checkbox(host, "Turn off in workshop maps", "cpt_disable_workshop", "The plugin's buttons do nothing in workshop maps.");
 }

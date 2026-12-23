@@ -8,6 +8,7 @@
 
 #include "pch.h"
 #include "CheckpointPlugin.h"
+#include "SettingsMenu.h"
 #include <chrono>
 #include <cmath>
 #include <cstdint>
@@ -515,7 +516,7 @@ void CheckpointPlugin::lockCheckpoint(std::vector<std::string> command) {
 	if (!enabledLoads() || !rewindMode || !rewindState.atCheckpoint) {
 		return;
 	}
-	rewindState.deleting = false;
+	rewindState.deletion.cancel();
 	if (locks.size() <= curCheckpoint) {
 		locks.resize(curCheckpoint + 1);
 	}
@@ -526,6 +527,108 @@ void CheckpointPlugin::lockCheckpoint(std::vector<std::string> command) {
 	}
 	locks[curCheckpoint] = !locks[curCheckpoint];
 	saveCheckpointFile();
+}
+
+static double steadySeconds() {
+	return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
+}
+
+void CheckpointPlugin::showNotice(const std::string& text) {
+	notice = text;
+	noticeUntil = steadySeconds() + 2.0;
+}
+
+// Whether a button that runs cpt_do_checkpoint is down.
+bool CheckpointPlugin::checkpointButtonHeld() {
+	const auto held = [this](const std::string& key) {
+		return isBound(key, "cpt_do_checkpoint") &&
+			gameWrapper->IsKeyPressed(gameWrapper->GetFNameIndexByString(key));
+	};
+	const std::string configured = cvarManager->getCvar("cpt_do_checkpoint_key").getStringValue();
+	if (held(configured)) {
+		checkpointButton = configured;
+		return true;
+	}
+	// The user may have bound another controller button by hand.
+	const std::string pressed = pressedControllerButton();
+	if (held(pressed)) {
+		checkpointButton = pressed;
+		return true;
+	}
+	return false;
+}
+
+std::string CheckpointPlugin::checkpointButtonName() {
+	return checkpointButton.empty() ? "the save button" : friendlyKey(checkpointButton);
+}
+
+void CheckpointPlugin::deleteCurCheckpoint() {
+	if (curCheckpoint >= checkpoints.size()) {
+		return;
+	}
+	log("at cpt; removing: " + std::to_string(curCheckpoint + 1));
+	deletedCheckpoint = checkpoints[curCheckpoint];
+	deletedCheckpointDodge = curCheckpoint < checkpointDodge.size() ? checkpointDodge[curCheckpoint] : DodgeHistoryState{};
+	checkpoints.erase(checkpoints.begin() + curCheckpoint);
+	if (curCheckpoint < checkpointDodge.size()) {
+		checkpointDodge.erase(checkpointDodge.begin() + curCheckpoint);
+	}
+	if (locks.size() > curCheckpoint) {
+		locks.erase(locks.begin() + curCheckpoint);
+	}
+	deletedGap = curCheckpoint;
+	curCheckpoint = checkpoints.empty() ? 0 : std::min(curCheckpoint, checkpoints.size() - 1);
+	rewindState.atCheckpoint = false;
+	rewindState.justDeletedCheckpoint = true;
+	notice.clear();
+	ignoreUntilReleased = checkpointButtonHeld();
+	saveCheckpointFile();
+}
+
+// Puts the checkpoint that was just deleted back in its old place.
+void CheckpointPlugin::undoDelete() {
+	const size_t index = std::min(deletedGap, checkpoints.size());
+	checkpoints.insert(checkpoints.begin() + index, deletedCheckpoint);
+	if (index <= checkpointDodge.size()) {
+		checkpointDodge.insert(checkpointDodge.begin() + index, deletedCheckpointDodge);
+	}
+	if (index < locks.size()) {
+		locks.insert(locks.begin() + index, false); // Locked checkpoints can't be deleted.
+	}
+	curCheckpoint = index;
+	deletedGap = CheckpointCursor::NO_GAP;
+	rewindState.justDeletedCheckpoint = false;
+	rewindState.atCheckpoint = true;
+	ignoreUntilReleased = checkpointButtonHeld(); // This press must not start a new deletion.
+	saveCheckpointFile();
+	showNotice("Shot " + std::to_string(index + 1) + " restored");
+}
+
+// Follows the button while the user holds it to delete a checkpoint.
+void CheckpointPlugin::updateDelete() {
+	if (ignoreUntilReleased && !checkpointButtonHeld()) {
+		ignoreUntilReleased = false;
+	}
+	if (!rewindState.deletion.active()) {
+		return;
+	}
+	if (!rewindMode || !rewindState.atCheckpoint) {
+		rewindState.deletion.cancel();
+		return;
+	}
+	const bool wasHolding = rewindState.deletion.holding();
+	switch (rewindState.deletion.update(checkpointButtonHeld(), steadySeconds())) {
+	case DeleteConfirm::Result::Delete:
+		deleteCurCheckpoint();
+		break;
+	case DeleteConfirm::Result::Cancelled:
+		if (wasHolding) {
+			showNotice("Hold " + checkpointButtonName() + " to delete this shot");
+		}
+		break;
+	case DeleteConfirm::Result::None:
+		break;
+	}
 }
 
 void CheckpointPlugin::doCheckpoint(std::vector<std::string> command) {
@@ -563,31 +666,27 @@ void CheckpointPlugin::doCheckpoint(std::vector<std::string> command) {
 		if (rewindState.atCheckpoint) { // Delete the current checkpoint we are at.
 			if (disableDeleteOnDpadDown) {
 				// Deleting via the checkpoint binding (cpt_do_checkpoint) is disabled.
-				rewindState.deleting = false;
+				rewindState.deletion.cancel();
 				log("at cpt; delete disabled by cpt_disable_delete_on_dpad_down");
 				return;
 			}
 			if (locks.size() > curCheckpoint && locks[curCheckpoint]) {
+				showNotice("Shot " + std::to_string(curCheckpoint + 1) + " is locked");
 				log("at cpt but locked: " + std::to_string(curCheckpoint + 1));
 				return;
 			}
-			if (!rewindState.deleting) {
-				rewindState.deleting = true;
+			if (ignoreUntilReleased) {
 				return;
 			}
-			rewindState.deleting = false;
-			log("at cpt; removing: " + std::to_string(curCheckpoint + 1));
-			checkpoints.erase(checkpoints.begin() + curCheckpoint);
-            if (curCheckpoint < checkpointDodge.size())
-                checkpointDodge.erase(checkpointDodge.begin() + curCheckpoint);
-			if (locks.size() > curCheckpoint) {
-				locks.erase(locks.begin() + curCheckpoint);
+			if (rewindState.deletion.press(steadySeconds()) == DeleteConfirm::Result::Delete) {
+				deleteCurCheckpoint();
 			}
-			deletedGap = curCheckpoint;
-			curCheckpoint = checkpoints.empty() ? 0 : std::min(curCheckpoint, checkpoints.size() - 1);
-			rewindState.atCheckpoint = false;
-			rewindState.justDeletedCheckpoint = true;
-			saveCheckpointFile();
+			return;
+		}
+		if (rewindState.justDeletedCheckpoint) {
+			if (!ignoreUntilReleased) {
+				undoDelete();
+			}
 			return;
 		}
 		// Add a new checkpoint here.
@@ -606,7 +705,7 @@ void CheckpointPlugin::doCheckpoint(std::vector<std::string> command) {
         } else if (restoreActiveDodge && !history.empty() &&
             ResumeFrameSelection::Eligible(rewindState.atCheckpoint,
                 rewindState.justLoadedQuickCheckpoint,
-                rewindState.justDeletedCheckpoint, rewindState.deleting)) {
+                rewindState.justDeletedCheckpoint, rewindState.deletion.active())) {
             const double target = std::clamp(
                 history.back().timestamp + static_cast<double>(rewindState.virtualTimeOffset),
                 history.front().timestamp, history.back().timestamp);
@@ -677,7 +776,7 @@ void CheckpointPlugin::detachFromCheckpoint() {
 	}
 	rewindState.atCheckpoint = false;
 	rewindState.justDeletedCheckpoint = false;
-	rewindState.deleting = false;
+	rewindState.deletion.cancel();
 	deletedGap = CheckpointCursor::NO_GAP;
 }
 
@@ -726,7 +825,8 @@ void CheckpointPlugin::loadGameState(const GameState& state, const DodgeHistoryS
 	hasQuickCheckpoint = false;
 	rewindState.justDeletedCheckpoint = false;
 	rewindState.justLoadedQuickCheckpoint = false;
-	rewindState.deleting = false;
+	rewindState.deletion.cancel();
+	notice.clear();
 	rewindState.buttonsDown = 0x7f;
 	playingFromCheckpoint = true; // not playing yet but must resume eventually.
 }
@@ -764,6 +864,7 @@ void CheckpointPlugin::OnPreAsync(std::string funcName)
 		return;
 	}
 
+	updateDelete();
 	if (rewindMode) {
 		if (rewind(sw)) {
 			applyVariance(latest).apply(gameWrapper, showBoost);
@@ -884,7 +985,7 @@ bool CheckpointPlugin::rewind(ServerWrapper sw) {
                         ? quickCheckpointDodge : selectedCheckpointDodge;
                 } else if (ResumeFrameSelection::Eligible(
                                rewindState.atCheckpoint, rewindState.justLoadedQuickCheckpoint,
-                               rewindState.justDeletedCheckpoint, rewindState.deleting) &&
+                               rewindState.justDeletedCheckpoint, rewindState.deletion.active()) &&
                            !history.empty()) {
                     const double target = std::clamp(
                         history.back().timestamp + static_cast<double>(rewindState.virtualTimeOffset),
@@ -955,7 +1056,7 @@ bool CheckpointPlugin::rewind(ServerWrapper sw) {
     rewindState.buttonsDown = buttonsDown;
 
     if (abs(ci.Steer) >= .05f) {
-        rewindState.deleting = false;
+        rewindState.deletion.cancel();
         rewindState.atCheckpoint = false;
         rewindState.justLoadedQuickCheckpoint = false;
         rewindState.justDeletedCheckpoint = false;
@@ -1176,6 +1277,28 @@ void show(CanvasWrapper canvas, Vector2 *loc, std::string s) {
 	loc->Y += 20;
 }
 
+// Draws a message near the top of the screen, with an optional progress bar.
+static void showMessage(CanvasWrapper canvas, const std::string& text, float progress = -1.0f) {
+	const Vector2 screen = canvas.GetSize();
+	const float scale = 2.5f * screen.Y / 1080.0f;
+	const Vector2F size = canvas.GetStringSize(text, scale, scale);
+	const int pad = static_cast<int>(8 * scale);
+	const int bar = progress >= 0.0f ? static_cast<int>(6 * scale) : 0;
+	const Vector2 box = { static_cast<int>(size.X) + 2 * pad, static_cast<int>(size.Y) + 2 * pad + bar };
+	const Vector2 corner = { (screen.X - box.X) / 2, static_cast<int>(screen.Y * 0.16f) };
+	canvas.SetPosition(corner);
+	canvas.SetColor(0, 0, 0, '\xb4');
+	canvas.FillBox(box);
+	if (bar > 0) {
+		canvas.SetPosition(corner + Vector2{ 0, box.Y - bar });
+		canvas.SetColor('\xff', '\x50', '\x3c', '\xff');
+		canvas.FillBox(Vector2{ static_cast<int>(box.X * progress), bar });
+	}
+	canvas.SetPosition(corner + Vector2{ pad, pad });
+	canvas.SetColor('\xff', '\xff', '\xff', '\xff');
+	canvas.DrawString(text, scale, scale);
+}
+
 void CheckpointPlugin::Render(CanvasWrapper canvas) {
 	if (!enabled()) {
 		return;
@@ -1197,23 +1320,15 @@ void CheckpointPlugin::Render(CanvasWrapper canvas) {
 	if (!rewindMode) {
 		return;
 	}
-	if (rewindState.deleting) {
-		auto screenSize = canvas.GetSize();
-		Vector2 loc = { (int)(screenSize.X * 0.80), (int)(screenSize.Y * 0.08) };
-		loc.X = int(screenSize.X * .70);
-		canvas.SetPosition(loc);
-		canvas.SetColor('\xff', '\xff', '\xff', '\xdc');
-		canvas.DrawString("Press again to delete...", 5, 5);
-		return;
-	}
-	if (rewindState.justDeletedCheckpoint) {
-		auto screenSize = canvas.GetSize();
-		Vector2 loc = { (int)(screenSize.X * 0.80), (int)(screenSize.Y * 0.08) };
-		loc.X = int(screenSize.X * .70);
-		canvas.SetPosition(loc);
-		canvas.SetColor('\xff', '\xff', '\xff', '\xdc');
-		canvas.DrawString("Checkpoint deleted!", 5, 5);
-		return;
+	const double now = steadySeconds();
+	if (rewindState.deletion.holding()) {
+		showMessage(canvas, "Keep holding to delete shot " + std::to_string(curCheckpoint + 1), rewindState.deletion.progress(now));
+	} else if (rewindState.deletion.pressAgain()) {
+		showMessage(canvas, "Press again to delete shot " + std::to_string(curCheckpoint + 1));
+	} else if (rewindState.justDeletedCheckpoint) {
+		showMessage(canvas, "Shot " + std::to_string(deletedGap + 1) + " deleted. Press " + checkpointButtonName() + " to undo");
+	} else if (!notice.empty() && now < noticeUntil) {
+		showMessage(canvas, notice);
 	}
 	if (rewindState.atCheckpoint) {
 		auto screenSize = canvas.GetSize();

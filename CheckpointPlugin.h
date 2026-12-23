@@ -17,6 +17,7 @@
 #include "HistoryTimeline.h"
 #include "ResumeFrameSelection.h"
 #include "CheckpointCursor.h"
+#include "DeleteConfirm.h"
 #include "DodgeHistory.h"
 #include "DodgeCheckpointStore.h"
 #include "OverlayInputProtocol.h"
@@ -70,7 +71,7 @@ struct RewindState {
 	bool justDeletedCheckpoint = false;
 	bool justLoadedQuickCheckpoint = false;
 	float holdingFor = 0;
-	bool deleting = false;
+	DeleteConfirm deletion;
 	int buttonsDown = 0x7f;
 
 	// The frozen state came from a checkpoint instead of the recorded history.
@@ -138,6 +139,12 @@ private:
 	std::vector<bool> locks;
 	size_t curCheckpoint = 0;
 	size_t deletedGap = CheckpointCursor::NO_GAP; // Where the last deleted checkpoint was.
+	GameState deletedCheckpoint; // For undo, while justDeletedCheckpoint is set.
+	DodgeHistoryState deletedCheckpointDodge{};
+	bool ignoreUntilReleased = false; // The button that deleted a checkpoint is still down.
+	std::string checkpointButton; // Last button seen running cpt_do_checkpoint.
+	std::string notice; // Short message on screen until noticeUntil.
+	double noticeUntil = 0;
 	bool rewindMode = false;
 	bool freezeBall = false;
 	float dodgeExpiration = 0;
@@ -247,6 +254,12 @@ private:
 	void loadLatestCheckpoint();
 	void loadCurCheckpoint();
 	void detachFromCheckpoint();
+	void deleteCurCheckpoint();
+	void undoDelete();
+	void updateDelete();
+	bool checkpointButtonHeld();
+	std::string checkpointButtonName();
+	void showNotice(const std::string& text);
 	void loadRandomCheckpoint();
 	void loadCheckpointState(const GameState&, const DodgeHistoryState* dodge = nullptr);
 	void loadGameState(const GameState&, const DodgeHistoryState* dodge = nullptr);

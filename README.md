@@ -39,7 +39,8 @@ Note: assumes default bindings from above.
 4. When you find a point in time to save, press down on the dpad.
 5. Resume driving.
 6. Press down on the dpad again to return to that checkpoint.
-7. Press down on the dpad (twice) on a currently frozen checkpoint to delete it.
+7. Hold down on the dpad for a second on a currently frozen checkpoint to delete it.
+   Press it again before moving on to undo.
 8. Press left/right on the dpad to navigate between multiple saved checkpoints.
 
 **Command Reference:**
@@ -47,7 +48,9 @@ Note: assumes default bindings from above.
 - `cpt_freeze`: activates rewind mode in Freeplay or Custom Training
 - `cpt_do_checkpoint`:
   - In rewind mode, not at a saved checkpoint: saves the current state as a checkpoint
-  - In rewind mode, at a saved checkpoint: deletes the current checkpoint (press twice)
+  - In rewind mode, at a saved checkpoint: deletes the current checkpoint (hold for a second).
+    If the plugin can't tell which button is held, it asks for a second press instead.
+  - In rewind mode, right after deleting a checkpoint: puts it back
   - While playing: loads the latest checkpoint
   - In a replay, saves the currently selected car & ball as a checkpoint
   - If **Disable delete on checkpoint button** is checked, this command never deletes checkpoints
@@ -89,7 +92,7 @@ Point at the `(?)` next to a setting to see what it does.
   - **Previous, next and freeze ball only work while frozen** (default on): avoids
     interfering with bakkesmod default commands.
   - **Never delete a shot with the save button**: `cpt_do_checkpoint` no longer deletes
-    a frozen checkpoint when pressed twice.
+    a frozen checkpoint when held.
 - **Training**:
   - Load the shot again, or the next one, after a goal or when the ball lands.
   - **Reset Shot loads my last shot**: if a shot was loaded within this many seconds,
