@@ -1042,7 +1042,8 @@ void SettingsMenu::trainingTab(SettingsMenuHost& host) {
 		host.menuSet("cpt_randomize_loads", "0"); // Replaced by the practice mode.
 		host.menuSet("cpt_next_instead_of_reset", "0");
 	}
-	if (mode != 0) {
+	const bool oldInOrder = mode == 1 && toInt(host.menuGet("cpt_practice_mode")) == 0; // Has no tries per shot.
+	if (mode != 0 && !oldInOrder) {
 		slider(host, "Tries per shot", "cpt_tries_per_shot", 1, 20, "%d", "How many times you play a shot before you get another one.");
 	}
 	ImGui::TextDisabled("A try ends when you press %s, or automatically with these:", load.c_str());
