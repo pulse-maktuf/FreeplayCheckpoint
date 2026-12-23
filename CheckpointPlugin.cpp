@@ -1543,7 +1543,9 @@ void CheckpointPlugin::renderCorner(CanvasWrapper canvas) {
 	const auto& info = shotInfo[curCheckpoint];
 	std::string title = info.name;
 	if (info.tries > 0 && countsGoals()) {
-		title += (title.empty() ? "" : "   ") + std::to_string(info.goals) + "/" + std::to_string(info.tries) + info.word();
+		title += (title.empty() ? "" : "   ") + (masteryGoals > 0 ?
+			std::to_string(info.recentGoals()) + "/" + std::to_string(std::min(info.tries, 10)) : // How it goes lately.
+			std::to_string(info.goals) + "/" + std::to_string(info.tries)) + info.word();
 	}
 	if (!title.empty()) {
 		text(title, smallText * 1.25f);

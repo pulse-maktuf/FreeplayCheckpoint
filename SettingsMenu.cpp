@@ -1092,7 +1092,7 @@ void SettingsMenu::shotsTab(SettingsMenuHost& host) {
 	if (scores) {
 		cell(6);
 		ImGui::TextDisabled("Score");
-		tooltip("Goals out of tries, or saves out of tries.");
+		tooltip(mastery > 0 ? "Your last 10 tries. Point at a score to see all of them." : "Goals out of tries, or saves out of tries.");
 	}
 	ImGui::Separator();
 	bool boostRowVisible = false;
@@ -1163,7 +1163,9 @@ void SettingsMenu::shotsTab(SettingsMenuHost& host) {
 			}
 			if (scores && shot.tries > 0) {
 				cell(6);
-				ImGui::Text("%d/%d %s", shot.goals, shot.tries, shot.save ? "saves" : "goals");
+				const char* word = shot.save ? "saves" : "goals";
+				ImGui::Text("%d/%d %s", mastery > 0 ? shot.recentGoals : shot.goals, mastery > 0 ? std::min(shot.tries, 10) : shot.tries, word);
+				tooltip(("In total: " + std::to_string(shot.goals) + " " + word + " in " + std::to_string(shot.tries) + " tries").c_str());
 			}
 			cell(7);
 			if (ImGui::Button("Go to")) {
@@ -2036,7 +2038,7 @@ void SettingsMenu::trainerTab(SettingsMenuHost& host) {
 	heading("Learn your shots");
 	const int mastery = toInt(host.menuGet("cpt_mastery"));
 	slider(host, "Goals or saves to learn a shot", "cpt_mastery", 0, 10, "%d of the last 10 tries",
-		"When you reach this, the shot counts as learned. You move on, and learned shots stop coming up until the rest are learned too.", true);
+		"During a practice plan, you move on when you learn a shot, and it stops coming up until the rest are learned too.\nOutside a plan nothing changes, and you get no messages about it.", true);
 	if (mastery > 0 && state.shots && !state.shots->empty()) {
 		const auto learned = std::count_if(state.shots->begin(), state.shots->end(),
 			[mastery](const SettingsMenuShot& s) { return s.recentGoals >= mastery; });

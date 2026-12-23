@@ -261,6 +261,7 @@ private:
 	bool countsGoals() const;
 	void startAttempt();
 	void touchBall(float now);
+	int planMastery() const;
 	void finishAttempt();
 	void trackAttempt(ServerWrapper sw, const GameState& state);
 	void flushShotInfo();

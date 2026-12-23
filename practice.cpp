@@ -59,20 +59,20 @@ void CheckpointPlugin::loadForPlay() {
 	const auto mode = learnedShot && currentPracticeMode() == Practice::SameShot ? Practice::InOrder : currentPracticeMode();
 	bool pick = triesAtShot >= triesPerShot || learnedShot;
 	if (!pick && triesAtShot == 0 && curCheckpoint < shotInfo.size()) { // Don't start on a skipped shot.
-		pick = !Practice::Eligible(shotInfo, masteryGoals)[curCheckpoint];
+		pick = !Practice::Eligible(shotInfo, planMastery())[curCheckpoint];
 	}
 	if (finisher) {
 		triesAtShot = 0;
 	} else if (!hasQuickCheckpoint && !checkpoints.empty() && mode != Practice::SameShot && pick) {
 		const size_t from = deletedGap != CheckpointCursor::NO_GAP && mode == Practice::InOrder
 			? (deletedGap == 0 ? checkpoints.size() - 1 : deletedGap - 1) : curCheckpoint;
-		curCheckpoint = Practice::Pick(mode, from, shotInfo, rand() / (RAND_MAX + 1.0), masteryGoals);
+		curCheckpoint = Practice::Pick(mode, from, shotInfo, rand() / (RAND_MAX + 1.0), planMastery());
 		triesAtShot = 0;
 	}
 	const int tries = triesAtShot;
 	loadLatestCheckpoint();
 	triesAtShot = tries;
-	if (!shotMessage.empty()) {
+	if (!shotMessage.empty()) { // Only a practice plan sets one.
 		showNotice(shotMessage);
 		noticeUntil += 1.0;
 		shotMessage.clear();
@@ -104,6 +104,11 @@ void CheckpointPlugin::touchBall(float now) {
 	}
 }
 
+// Learned shots only make way for others during a practice plan.
+int CheckpointPlugin::planMastery() const {
+	return planRun.running() ? masteryGoals : 0;
+}
+
 bool CheckpointPlugin::countsGoals() const {
 	return trackGoals || masteryGoals > 0 || planRun.running() || currentPracticeMode() == Practice::WeakShots;
 }
@@ -127,9 +132,11 @@ void CheckpointPlugin::finishAttempt() {
 				info.add(success);
 				if (goal && (info.bestSeconds <= 0 || seconds < info.bestSeconds)) {
 					if (info.bestSeconds > 0) {
-						char text[48];
-						std::snprintf(text, sizeof(text), "New best: %.1f seconds", seconds);
-						shotMessage = text;
+						if (planRun.running()) {
+							char text[48];
+							std::snprintf(text, sizeof(text), "New best: %.1f seconds", seconds);
+							shotMessage = text;
+						}
 						session.bests++;
 					}
 					info.bestSeconds = static_cast<float>(seconds);
@@ -138,9 +145,11 @@ void CheckpointPlugin::finishAttempt() {
 					info.bestSpeed = goalSpeed;
 				}
 				if (!learned && Practice::Learned(info, masteryGoals)) {
-					learnedShot = true;
 					session.learned++;
-					shotMessage = "You learned " + (info.name.empty() ? "shot " + std::to_string(&info - shotInfo.data() + 1) : info.name) + "!";
+					if (planRun.running()) {
+						learnedShot = true;
+						shotMessage = "You learned " + (info.name.empty() ? "shot " + std::to_string(&info - shotInfo.data() + 1) : info.name) + "!";
+					}
 				}
 				const auto index = static_cast<size_t>(&info - shotInfo.data());
 				if (index < checkpoints.size()) {

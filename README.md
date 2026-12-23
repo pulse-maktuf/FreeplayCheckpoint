@@ -134,7 +134,9 @@ Point at the `(?)` next to a setting to see what it does.
   - **Share** saves plans as one `.fpc` file (or as text) with every shot they need, without your scores.
     Others add it with **Import plan**. Sending it again updates it: no copies, and progress stays.
   - **Learn your shots** (`cpt_mastery`, 6 by default): a shot is learned after this many goals or saves in
-    the last 10 tries. You then move on, and learned shots stop coming up until the rest are learned too.
+    the last 10 tries. During a plan you then move on, and learned shots stop coming up until the rest are
+    learned too. While this is on, scores show your last 10 tries. Messages about learned shots and new
+    bests (your fastest goal, from the start of the shot) only appear during a plan.
   - **Reset progress**: scores and personal bests of the presets you pick, and your daily history if you
     want. **Undo reset** works until you close the game. For single shots, use **More** on the Shots tab.
   - Your progress per day, and your fastest goal, hardest shot and longest streak.
