@@ -47,7 +47,7 @@ While frozen, a small mark in the corner shows whether you have a flip from that
 it means the flip runs out, and no time means nothing limits it, like after a flip reset.
 
 **Quick menu:** press the freeze button again while frozen to change the preset, which shot comes
-next, random mirroring, how much each try changes, and whether a landing ball loads the next try, or to start your practice plan without opening the plugin menu. Up/down picks a line, left/right changes it.
+next, random mirroring, training variance, and whether a landing ball loads the next try, or to start your practice plan without opening the plugin menu. Up/down picks a line, left/right changes it.
 Drive to close it and play. Nothing is saved or deleted while it is open.
 
 **Edit this shot** in the quick menu moves the ball (left and right are as you see them), and changes its speed, your
@@ -133,7 +133,7 @@ Point at the `(?)` next to a setting to see what it does.
     the ones you miss more often. **Tries per shot** sets how often you play a shot before it changes.
   - **Every try**: load the next try after a goal or a save, or when the ball lands, with an optional
     **countdown**. A save ends 2 seconds after your first touch, or right away if the ball goes in.
-  - **Change each try**: varies the ball and car a little when the shot starts.
+  - **Training variance**: varies the ball and car a little when the shot starts.
 - **Controls**:
   - In Freeplay, click "Change" and press the controller button or keyboard key to use.
   - Recommended: do *not* use the same button as "reset shot" to save or load shots.

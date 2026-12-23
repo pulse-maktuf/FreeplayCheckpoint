@@ -46,6 +46,7 @@ std::vector<CheckpointPlugin::QuickMenuRow> CheckpointPlugin::quickMenuRows() {
 	if (quickMenu.editing) {
 		const bool changed = editingShot();
 		const auto steps = [changed](int value) { return changed ? value : 0; };
+		rows.push_back({QuickMenuItem::Back, "Back", "Quick menu"});
 		rows.push_back({QuickMenuItem::BallRight, "Ball left / right", BallNudge::Offset(steps(shotChange.right), "left", "right")});
 		rows.push_back({QuickMenuItem::BallAway, "Ball near / far", BallNudge::Offset(steps(shotChange.away), "nearer", "further")});
 		rows.push_back({QuickMenuItem::BallUp, "Ball height", BallNudge::Offset(steps(shotChange.up), "lower", "higher")});
@@ -61,13 +62,16 @@ std::vector<CheckpointPlugin::QuickMenuRow> CheckpointPlugin::quickMenuRows() {
 		if (changed) {
 			rows.push_back({QuickMenuItem::UndoEdit, "Undo changes", "All"});
 		}
-		rows.push_back({QuickMenuItem::Back, "Back", "Quick menu"});
 		return rows;
 	}
 	rows.push_back({QuickMenuItem::Preset, "Preset", loadedPreset.stem().string()});
 	if (!planRun.running()) {
 		rows.push_back({QuickMenuItem::NextShot, "Next shot", modes[currentPracticeMode()]});
 	}
+	static const char* amounts[] = {"Off", "Small", "Medium", "Large", "Custom"};
+	rows.push_back({QuickMenuItem::Mirror, "Randomly mirror", mirrorLoads ? "On" : "Off"});
+	rows.push_back({QuickMenuItem::Variation, "Training variance", amounts[quickMenu.variation]});
+	rows.push_back({QuickMenuItem::BallLands, "When ball lands", resetOnBallGround ? "Load next try" : "Keep playing"});
 	if (currentPracticeMode() != Practice::SameShot) {
 		rows.push_back({QuickMenuItem::Tries, "Tries per shot", std::to_string(triesPerShot)});
 	}
@@ -75,11 +79,6 @@ std::vector<CheckpointPlugin::QuickMenuRow> CheckpointPlugin::quickMenuRows() {
 		rows.push_back({QuickMenuItem::Skip, "Practice this shot", shotInfo[curCheckpoint].skip ? "No, skip it" : "Yes"});
 		rows.push_back({QuickMenuItem::Type, "This one is a", shotInfo[curCheckpoint].save ? "Save" : "Shot"});
 	}
-	rows.push_back({QuickMenuItem::Edit, "Edit this shot", editingShot() ? "Not saved yet" : "Open"});
-	static const char* amounts[] = {"Off", "Small", "Medium", "Large", "Custom"};
-	rows.push_back({QuickMenuItem::Mirror, "Randomly mirror", mirrorLoads ? "On" : "Off"});
-	rows.push_back({QuickMenuItem::Variation, "Change each try", amounts[quickMenu.variation]});
-	rows.push_back({QuickMenuItem::BallLands, "When ball lands", resetOnBallGround ? "Load next try" : "Keep playing"});
 	if (planRun.running()) {
 		rows.push_back({QuickMenuItem::SkipStep, "Skip this step", "Step " + std::to_string(planRun.step() + 1) + " of " +
 			std::to_string(planSteps().size())});
@@ -90,6 +89,7 @@ std::vector<CheckpointPlugin::QuickMenuRow> CheckpointPlugin::quickMenuRows() {
 		}
 		rows.push_back({QuickMenuItem::Plan, "Practice plan", "Off"});
 	}
+	rows.push_back({QuickMenuItem::Edit, "Edit this shot", editingShot() ? "Not saved yet" : "Open"});
 	return rows;
 }
 
@@ -109,9 +109,9 @@ void CheckpointPlugin::quickMenuEdit(QuickMenuItem item, int by) {
 	case QuickMenuItem::Boost: changeShotCar(by * 10, false); break;
 	case QuickMenuItem::Flip: changeShotCar(0, true); break;
 	case QuickMenuItem::SwapSides: mirrorShotEdit(); break;
-	case QuickMenuItem::SaveEdit: saveShotEdit(); next = QuickMenuItem::BallRight; break;
-	case QuickMenuItem::SaveNew: saveShotEditAsNew(); next = QuickMenuItem::BallRight; break;
-	case QuickMenuItem::UndoEdit: undoShotEdit(); next = QuickMenuItem::BallRight; break;
+	case QuickMenuItem::SaveEdit: saveShotEdit(); next = QuickMenuItem::Back; break;
+	case QuickMenuItem::SaveNew: saveShotEditAsNew(); next = QuickMenuItem::Back; break;
+	case QuickMenuItem::UndoEdit: undoShotEdit(); next = QuickMenuItem::Back; break;
 	default:
 		quickMenu.editing = false;
 		next = QuickMenuItem::Edit;

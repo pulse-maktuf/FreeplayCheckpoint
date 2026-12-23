@@ -1386,7 +1386,7 @@ void SettingsMenu::variationSection(SettingsMenuHost& host) {
 	if (customVariation && current != Off) {
 		current = Custom;
 	}
-	const int picked = combo("Change each try", {"Off", "Small", "Medium", "Large", "Custom"}, current,
+	const int picked = combo("Training variance", {"Off", "Small", "Medium", "Large", "Custom"}, current,
 		"Changes the direction and speed of the ball and your car a little every time,\nso you learn the shot and not just one exact hit.");
 	if (picked >= 0) {
 		customVariation = picked == Custom;
