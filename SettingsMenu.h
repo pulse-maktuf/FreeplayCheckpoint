@@ -8,6 +8,8 @@
 
 #pragma once
 
+#include "ShotPacks.h"
+#include "Trainer.h"
 #include <map>
 #include <memory>
 #include <string>
@@ -30,7 +32,31 @@ struct SettingsMenuShot {
 	bool locked = false;
 	std::string name; // Given by the player, "" for none.
 	int tries = 0;
+	int goals = 0; // Or saves.
+	int recentGoals = 0; // In the last 10 tries.
+	std::string note;
+	std::string tags; // Separated by commas.
+	bool skipped = false;
+	bool save = false; // A shot to stop.
+	float bestSeconds = 0; // 0 for none, like the next one.
+	int bestSpeed = 0;
+	int bestStreak = 0;
+	float ballAt[3] = {0, 0, 0};
+	float ballMoves[3] = {0, 0, 0};
+	float carAt[3] = {0, 0, 0};
+	float carYaw = 0;
+};
+
+struct SettingsMenuPack {
+	ShotPacks::Pack pack;
+	bool added = false;
+};
+
+struct SettingsMenuSession {
+	int tries = 0;
 	int goals = 0;
+	int bests = 0;
+	int learned = 0;
 };
 
 struct SettingsMenuBackup {
@@ -58,6 +84,14 @@ struct SettingsMenuState {
 	int shotOnScreen = -1; // Index of the frozen saved shot, -1 for none.
 	bool canUndoDelete = false;
 	std::shared_ptr<const std::vector<SettingsMenuBackup>> backups; // Newest first, after menuListBackups().
+	std::shared_ptr<const std::vector<SettingsMenuPack>> packs; // After menuListPacks().
+	std::string packStatus;
+	std::vector<Trainer::Step> plan;
+	bool planRunning = false;
+	size_t planStep = 0;
+	int planMinutes = 0; // Played in this step.
+	std::vector<Trainer::Day> days; // The last ones, oldest first.
+	SettingsMenuSession session; // Since the game was opened.
 	std::map<std::string, SettingsMenuBinding> bindings; // By command name.
 	std::string message;     // Result of the last action.
 	std::string heldButton;  // Button held while waiting for a new binding.
@@ -92,7 +126,17 @@ public:
 	virtual void menuListBackups() = 0;
 	virtual void menuRestoreBackup(const std::string& file) = 0;
 	virtual void menuClearScores() = 0;
-	virtual void menuRenameShot(const ShotSelection& selection, const std::string& name) = 0;
+	virtual void menuSetShotDetails(const ShotSelection& selection, const std::string& name, const std::string& note, const std::string& tags) = 0;
+	virtual void menuSetShotType(const ShotSelection& selection, bool save) = 0;
+	virtual void menuSkipShots(const ShotSelection& selection, bool skip, bool others) = 0;
+	virtual void menuSetPlan(const std::vector<Trainer::Step>& steps) = 0;
+	virtual void menuStartPlan(bool start) = 0;
+	virtual void menuCopyText() = 0;
+	virtual void menuPasteText() = 0;
+	virtual void menuListPacks() = 0;
+	virtual void menuAddPack(const std::string& file) = 0;
+	virtual void menuOpenVideo(const std::string& link) = 0;
+	virtual void menuAddStarterShots() = 0;
 
 	virtual void menuUseRecommendedControls() = 0;
 	virtual void menuApplyControls() = 0;
@@ -112,6 +156,12 @@ private:
 	void shotsTab(SettingsMenuHost& host);
 	void controlsTab(SettingsMenuHost& host);
 	void trainingTab(SettingsMenuHost& host);
+	void trainerTab(SettingsMenuHost& host);
+	void planSection(SettingsMenuHost& host);
+	void progressSection(SettingsMenuHost& host);
+	void packsPopup(SettingsMenuHost& host);
+	std::vector<size_t> visibleShots();
+	int practiceMode(SettingsMenuHost& host);
 	void advancedTab(SettingsMenuHost& host);
 
 	void presetPicker(SettingsMenuHost& host);
@@ -149,5 +199,9 @@ private:
 	char importPath[8192] = "";
 	char presetSearch[64] = "";
 	char shotName[61] = "";
+	char shotNote[121] = "";
+	char shotTags[61] = "";
+	std::string tagFilter; // Only show shots with this tag, "" for all.
+	int sortShots = 0; // 0 = the order in the preset.
 	bool customVariation = false; // Picked "Custom" in the menu.
 };

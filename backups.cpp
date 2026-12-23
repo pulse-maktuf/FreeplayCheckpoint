@@ -29,22 +29,6 @@ namespace {
 		return text;
 	}
 
-	bool addPreset(const std::filesystem::path& path, std::vector<PresetPack::File>& files) {
-		PresetPack::File file{path.filename().string(), ""};
-		if (!isValidPresetFile(path) || !PresetPack::ReadFile(path, file.bytes)) {
-			return false;
-		}
-		files.push_back(std::move(file));
-		std::error_code ec;
-		for (const auto& extra : presetSidecars(path)) {
-			PresetPack::File more{extra.filename().string(), ""};
-			if (std::filesystem::exists(extra, ec) && PresetPack::ReadFile(extra, more.bytes)) {
-				files.push_back(std::move(more));
-			}
-		}
-		return true;
-	}
-
 	int shotsInBytes(const std::string& preset) {
 		int32_t count = 0;
 		if (preset.size() >= 8) {
@@ -52,6 +36,26 @@ namespace {
 		}
 		return count;
 	}
+}
+
+// scores: whether to include the player's own scores, or only what belongs to the shots.
+bool CheckpointPlugin::packPreset(const std::filesystem::path& path, std::vector<PresetPack::File>& files, bool scores) {
+	PresetPack::File file{path.filename().string(), ""};
+	if (!isValidPresetFile(path) || !PresetPack::ReadFile(path, file.bytes)) {
+		return false;
+	}
+	files.push_back(std::move(file));
+	std::error_code ec;
+	for (const auto& extra : presetSidecars(path)) {
+		PresetPack::File more{extra.filename().string(), ""};
+		if (std::filesystem::exists(extra, ec) && PresetPack::ReadFile(extra, more.bytes)) {
+			if (!scores && extra == ShotInfoStore::SidecarPath(path)) {
+				more.bytes = ShotInfoStore::WithoutScores(more.bytes);
+			}
+			files.push_back(std::move(more));
+		}
+	}
+	return true;
 }
 
 std::vector<std::filesystem::path> presetSidecars(const std::filesystem::path& preset) {
@@ -83,7 +87,7 @@ void CheckpointPlugin::backupPreset(const std::filesystem::path& preset, bool fo
 	}
 	std::vector<PresetPack::File> files;
 	const auto directory = getDataDirectory("backups");
-	if (!addPreset(preset, files) || !PresetPack::Write(directory / (stem + " " + timestamp() + ".fpc"), files)) {
+	if (!packPreset(preset, files, true) || !PresetPack::Write(directory / (stem + " " + timestamp() + ".fpc"), files)) {
 		cvarManager->log("Freeplay Checkpoint: could not back up " + stem);
 		return;
 	}
@@ -148,7 +152,7 @@ void CheckpointPlugin::menuExport(bool all) {
 		std::vector<PresetPack::File> files;
 		size_t count = 0;
 		for (const auto& preset : all ? getPresetFiles() : std::vector<std::string>{current}) {
-			count += addPreset(getPresetPath(preset), files) ? 1 : 0;
+			count += packPreset(getPresetPath(preset), files, all) ? 1 : 0;
 		}
 		const auto directory = getDataDirectory("exports");
 		const std::string name = (all ? "All presets " + timestamp() : std::filesystem::path(current).stem().string()) + ".fpc";
@@ -241,6 +245,7 @@ void CheckpointPlugin::menuImportPath(const std::string& text) {
 
 // cpt_favorites is a list of file names separated by '|', which names can't contain.
 void CheckpointPlugin::renameFavorite(const std::string& from, const std::string& to) {
+	renamePlanPreset(from, to);
 	auto cvar = cvarManager->getCvar("cpt_favorites");
 	std::string list = "|" + cvar.getStringValue() + "|";
 	const auto at = list.find("|" + from + "|");

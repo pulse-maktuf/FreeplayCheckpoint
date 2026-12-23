@@ -46,9 +46,13 @@ Note: assumes default bindings from above.
 While frozen, a small mark in the corner shows whether you have a flip from that moment. A time next to
 it means the flip runs out, and no time means nothing limits it, like after a flip reset.
 
+**Quick menu:** press the freeze button again while frozen to change the preset, the practice options or
+start your practice plan without opening the plugin menu. Up/down picks a line, left/right changes it.
+Drive to close it and play. Nothing is saved or deleted while it is open.
+
 **Command Reference:**
 
-- `cpt_freeze`: activates rewind mode in Freeplay or Custom Training
+- `cpt_freeze`: activates rewind mode in Freeplay or Custom Training. While frozen: opens or closes the quick menu
 - `cpt_do_checkpoint`:
   - In rewind mode, not at a saved checkpoint: saves the current state as a checkpoint
   - In rewind mode, at a saved checkpoint: deletes the current checkpoint (hold for half a second).
@@ -86,13 +90,20 @@ Point at the `(?)` next to a setting to see what it does.
 - **Presets**: separate collections of shots for different types of training.
   - Click a preset to use it, or its `*` to keep it at the top of the list.
   - **Import** takes one or more `.data` or `.fpc` files, or a folder. It never overwrites a preset.
-  - **Share** saves a preset with its names and scores as one `.fpc` file. **Save all to one file**
-    does that for every preset.
+  - **Share** saves a preset with its names, notes and tags as one `.fpc` file, without your scores.
+    **Copy as text** does the same for pasting in a chat, and **Import** > **Paste copied preset** adds it.
+  - **Save all to one file** keeps every preset with its scores, for moving to another PC.
+  - **Shot packs** adds starter shots, or presets published online (see below).
   - **Backups** are made before a preset changes for the first time in a session, and before deleting
     several shots or a preset. The last 5 of each preset are kept. Restoring adds a new preset.
   - Quick checkpoints (*freezes*) stay available when switching presets, so you can
     freeze a shot, switch to another preset and save it there.
-- **Shots**: tick shots to name, reorder, lock, copy or move to another preset, or delete them together.
+- **Shots**: tick shots to reorder, lock, copy or move to another preset, or delete them together.
+  Point at a shot's name to see where it starts.
+  - **Details**: a name, a note that shows on screen while the shot is frozen, and tags to filter the list.
+  - **Practice**: play only some of the shots, or skip some.
+  - **Type**: click it to switch between Shot and Save. For a save, a goal counts as a miss, and a try
+    of at least 2 seconds without a goal counts as a save.
   - Locked shots are never deleted here. **Undo delete** works until the list changes again.
   - **Boost** sets how much boost you start the shot with. It only matters with limited boost.
   - **Flip** sets whether you start with a flip, like after a flip reset.
@@ -104,23 +115,39 @@ Point at the `(?)` next to a setting to see what it does.
     interfering with bakkesmod default commands.
   - **Never delete a shot with the save button**: `cpt_do_checkpoint` no longer deletes
     a frozen checkpoint when held.
-- **Training** (on by default: loading the next try after a goal, and counting goals):
+- **Practice** (on by default: loading the next try after a goal):
   - **Next shot** (`cpt_practice_mode`): play the same shot, the next one, a random one, or the ones
     you miss more often. **Tries per shot** sets how often you play a shot before it changes.
   - Load the next try after a goal or when the ball lands, with an optional **countdown**.
-  - **Count my goals** (`cpt_track_goals`): tries and goals per shot, in Freeplay. A try that ends
-    within a second doesn't count, and neither does one where you go back in time.
-  - **Show my best try** (`cpt_show_ghost`): draws the path of your fastest goal on each shot.
   - **Change each try**: varies the ball and car a little when the shot starts.
   - **Reset Shot loads my last shot**: if a shot was loaded within this many seconds,
     the reset shot button loads it again instead of resetting training.
+- **Personal trainer**:
+  - **Practice plan**: plays presets one after another, each for the minutes you pick. Only time spent
+    practicing counts.
+  - **Learn your shots** (`cpt_mastery`): a shot is learned after this many goals or saves in the last 10
+    tries. Learned shots stop coming up until the rest are learned too.
+  - Your progress per day, and your fastest goal, hardest shot and longest streak.
+  - **Count my goals** (`cpt_track_goals`): tries and goals per shot, in Freeplay. A try that ends
+    within a second doesn't count, and neither does one where you go back in time.
+  - **Show my best try** (`cpt_show_ghost`): draws the path of your fastest goal on each shot.
 - **Advanced**:
+  - What the corner text shows while frozen, its size and its place.
   - Rewind length and recording detail, active-dodge restore, debugging tools, and
     deleting every shot in a preset (including locked ones).
 
 **Other CVars**
 - `cpt_car_frozen`/`cpt_ball_frozen`:
   - These are set by this plugin whenever the car or ball or both are frozen in freeplay.
+
+**Publishing a shot pack:**
+
+The **Shot packs** list is read from the `packs` branch of this fork when a player opens it.
+
+1. Put the shots in one preset and click **Share**.
+2. Upload the `.fpc` file to the `packs` branch. Use only letters, numbers, `-` and `_` in its name.
+3. Add a line to `index.txt` on that branch: `file.fpc|2026-12-31|Title|https://youtu.be/...`
+   The video link is optional and must be a YouTube link.
 
 **Uninstalling:**
 

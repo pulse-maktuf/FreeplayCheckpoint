@@ -131,6 +131,9 @@
     <ClCompile Include="ShotCollection.cpp" />
     <ClCompile Include="backups.cpp" />
     <ClCompile Include="practice.cpp" />
+    <ClCompile Include="trainer.cpp" />
+    <ClCompile Include="quickmenu.cpp" />
+    <ClCompile Include="packs.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="pch.h" />
@@ -147,6 +150,9 @@
     <ClInclude Include="ShotInfo.h" />
     <ClInclude Include="PresetPack.h" />
     <ClInclude Include="Practice.h" />
+    <ClInclude Include="Trainer.h" />
+    <ClInclude Include="ShotPacks.h" />
+    <ClInclude Include="StarterShots.h" />
     <ClInclude Include="FlipStatus.h" />
     <ClInclude Include="PhysicsInputPairing.h" />
     <ClInclude Include="HistoryTimeline.h" />

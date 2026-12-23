@@ -242,6 +242,7 @@ void CheckpointPlugin::onLoad()
 
 	migrateLegacyPresets();
 	ensureDefaultPreset();
+	loadTrainer();
 
 	loadCheckpointFile();
 
@@ -287,7 +288,9 @@ void CheckpointPlugin::onLoad()
 			if (!gameWrapper->IsInFreeplay() || rewindMode || !playingFromCheckpoint) {
 				return;
 			}
-			attempt.goal(steadySeconds());
+			if (!history.empty()) {
+				scoreAttempt(history.back().state.ball);
+			}
 			if (resetOnGoal) {
 				loadForPlay();
 			}
@@ -302,11 +305,21 @@ void CheckpointPlugin::onLoad()
 
 	// Enter rewind mode.
 	cvarManager->registerNotifier("cpt_freeze", [this](std::vector<std::string> command) {
-		countdownEnd = 0; // While counting down: stay frozen on the shot.
+		if (rewindMode && enabledLoads()) {
+			if (countdownEnd > 0) { // Stay frozen on the shot.
+				countdownEnd = 0;
+			} else if (quickMenu.open) {
+				quickMenu.open = false;
+			} else {
+				openQuickMenu();
+			}
+			return;
+		}
 		if (!enabled() || history.size() == 0 || rewindMode || gameWrapper->IsInReplay()) {
 			return;
 		}
 		attempt.cancel(); // Going back in time is not a fair try.
+		quickMenu.open = false;
 		latest = history.back().state;
 		loadGameState(latest);
         selectHistoryFrame();
@@ -398,25 +411,10 @@ void CheckpointPlugin::copyShot(std::vector<std::string> command) {
 		return;
 	}
 	output = "cpv1" + output + ".";
-	OpenClipboard(nullptr);
-	EmptyClipboard();
-	HGLOBAL hg = GlobalAlloc(GMEM_MOVEABLE, output.size() + 1);
-	if (hg == nullptr) {
+	if (!writeClipboard(output)) {
 		cvarManager->log("Error copying to clipboard!");
-		CloseClipboard();
 		return;
 	}
-	LPVOID lptstrCopy = GlobalLock(hg);
-	if (lptstrCopy == nullptr) {
-		cvarManager->log("Error copying to clipboard!");
-		CloseClipboard();
-		return;
-	}
-	memcpy(lptstrCopy, output.c_str(), output.size() + 1);
-	GlobalUnlock(hg);
-	SetClipboardData(CF_TEXT, hg);
-	CloseClipboard();
-	GlobalFree(hg);
 	cvarManager->log("Data copied to clipboard!");
 	log("Written to clipboard: " + output);
 }
@@ -482,6 +480,10 @@ void CheckpointPlugin::mirrorState(std::vector<std::string> command) {
 	if (!enabledLoads() || !rewindMode) {
 		return;
 	}
+	if (quickMenu.open) {
+		quickMenuMove(-1);
+		return;
+	}
 	rewindState.atCheckpoint = false;
 	hasQuickCheckpoint = true;
 	quickCheckpoint = latest.mirror();
@@ -512,6 +514,10 @@ void CheckpointPlugin::randCheckpoint(std::vector<std::string> command) {
 }
 
 void CheckpointPlugin::prevCheckpoint(std::vector<std::string> command) {
+	if (quickMenu.open && rewindMode && enabledLoads()) {
+		quickMenuChange(-1);
+		return;
+	}
 	if (!enabledLoads() || checkpoints.size() == 0) {
 		return;
 	}
@@ -523,6 +529,10 @@ void CheckpointPlugin::prevCheckpoint(std::vector<std::string> command) {
 }
 
 void CheckpointPlugin::nextCheckpoint(std::vector<std::string> command) {
+	if (quickMenu.open && rewindMode && enabledLoads()) {
+		quickMenuChange(1);
+		return;
+	}
 	if (!enabledLoads() || checkpoints.size() == 0) {
 		return;
 	}
@@ -713,6 +723,10 @@ void CheckpointPlugin::doCheckpoint(std::vector<std::string> command) {
 			loadForPlay();
 			return;
 		}
+		if (quickMenu.open) {
+			quickMenuMove(1);
+			return;
+		}
 		if (countdownEnd > 0) { // Stop the countdown and stay on the shot.
 			countdownEnd = 0;
 			return;
@@ -790,6 +804,7 @@ void CheckpointPlugin::registerVarianceCVars() {
 }
 
 void CheckpointPlugin::onUnload() {
+    pluginAlive.reset();
     attempt.cancel();
     flushShotInfo();
     clearOverlayInput();
@@ -914,6 +929,7 @@ void CheckpointPlugin::OnPreAsync(std::string funcName)
         flushShotInfo();
         countdownEnd = 0;
         shotLoaded = false;
+        quickMenu.open = false;
         history.clear();
         physicsInputPairer.reset();
         trackedCarAddress = 0;
@@ -1054,6 +1070,7 @@ bool CheckpointPlugin::rewind(ServerWrapper sw) {
         if (countdownDone || (buttonsDown > rewindState.buttonsDown && currentTime - lastRecordTime > .1f) ||
             currentTime - lastRecordTime > .5f) {
             log("resuming...");
+            quickMenu.open = false;
             // In legacy mode this branch remains behaviorally unchanged.
             // Enhanced mode uses one actual recorded physics frame, rather
             // than an interpolated position/velocity/dodge component.
@@ -1253,9 +1270,9 @@ void CheckpointPlugin::record(ServerWrapper sw, const ControllerInput& appliedIn
 		const bool inGoal = resetOnGoal && sw.IsInGoal(ballLoc);
 		if (inGoal || (resetOnBallGround && ballLoc.Z < ballRad + 5)) {
 			if (inGoal) {
-				attempt.goal(steadySeconds());
+				scoreAttempt(ActorState(ball));
 			}
-			if (practiceMode != Practice::SameShot || !nextInsteadOfReset) {
+			if (planRun.running() || practiceMode != Practice::SameShot || !nextInsteadOfReset) {
 				loadForPlay();
 				return;
 			}
@@ -1445,7 +1462,8 @@ void CheckpointPlugin::Render(CanvasWrapper canvas) {
 	}
 	const double now = steadySeconds();
 	if (countdownEnd > 0) {
-		showMessage(canvas, std::to_string(std::max(1, static_cast<int>(std::ceil(countdownLeft)))));
+		const std::string left = std::to_string(std::max(1, static_cast<int>(std::ceil(countdownLeft))));
+		showMessage(canvas, !notice.empty() && now < noticeUntil ? notice + "   " + left : left);
 	} else if (rewindState.deletion.holding()) {
 		showMessage(canvas, "Keep holding to delete shot " + std::to_string(curCheckpoint + 1), rewindState.deletion.progress(now));
 	} else if (rewindState.deletion.pressAgain()) {
@@ -1457,40 +1475,61 @@ void CheckpointPlugin::Render(CanvasWrapper canvas) {
 	} else if (!notice.empty() && now < noticeUntil) {
 		showMessage(canvas, notice);
 	}
+	renderCorner(canvas);
+	if (quickMenu.open) {
+		renderQuickMenu(canvas);
+	}
+}
+
+// Shot number, score, flip and note. Only while frozen.
+void CheckpointPlugin::renderCorner(CanvasWrapper canvas) {
+	if (cornerShow == 2) {
+		return;
+	}
 	const Vector2 screen = canvas.GetSize();
-	const float smallText = 1.6f * screen.Y / 1080.0f;
-	const Vector2 flipAt = { static_cast<int>(screen.X * 0.80), static_cast<int>(screen.Y * 0.08) + 95 };
-	renderFlipStatus(canvas, flipAt, smallText);
-	if (rewindState.atCheckpoint) {
-		auto screenSize = canvas.GetSize();
-		std::string l = "";
-		if (locks.size() > curCheckpoint && locks[curCheckpoint]) {
-			l = " (L)";
-		}
-		Vector2 loc = { (int)(screenSize.X * 0.80), (int)(screenSize.Y * 0.08) };
-		canvas.SetPosition(loc + Vector2{ 5,5 });
-		canvas.SetColor(0, 0, 0, 100);
-		canvas.DrawString(std::to_string(curCheckpoint + 1) +
-			" | " +
-			std::to_string(checkpoints.size()) + l, 6, 6);
-		canvas.SetPosition(loc);
-		canvas.SetColor('\xff', '\xff', '\xff', '\xdc');
-		canvas.DrawString(std::to_string(curCheckpoint + 1) +
-			" | " +
-			std::to_string(checkpoints.size()) + l, 6, 6);
-		if (curCheckpoint < shotInfo.size() && !shotInfo[curCheckpoint].empty()) {
-			const auto& info = shotInfo[curCheckpoint];
-			std::string text = info.name;
-			if (info.tries > 0 && countsGoals()) {
-				text += (text.empty() ? "" : "   ") + std::to_string(info.goals) + "/" + std::to_string(info.tries) + " goals";
-			}
-			const float scale = 2.0f * screenSize.Y / 1080.0f;
-			const float width = canvas.GetStringSize(text, scale, scale).X;
-			const int x = std::min(loc.X, static_cast<int>(screenSize.X * 0.98f - width));
-			canvas.SetColor('\xff', '\xff', '\xff', '\xdc');
-			canvas.SetPosition(Vector2{ x, flipAt.Y + static_cast<int>(20 * smallText) });
-			canvas.DrawString(text, scale, scale);
-		}
+	const float size = cornerSize / 100.0f;
+	const float big = 6 * size;
+	const float smallText = 1.6f * size * screen.Y / 1080.0f;
+	const Vector2 loc = { screen.X * cornerX / 100, screen.Y * cornerY / 100 };
+	const int line = static_cast<int>(20 * smallText);
+	int y = loc.Y + static_cast<int>(95 * size);
+	// Long text starts further left, so it stays on the screen.
+	const auto text = [&](const std::string& s, float scale) {
+		const float width = canvas.GetStringSize(s, scale, scale).X;
+		const int x = std::max(0, std::min(loc.X, static_cast<int>(screen.X * 0.98f - width)));
+		canvas.SetPosition(Vector2{ x, y });
+		canvas.DrawString(s, scale, scale);
+		y += static_cast<int>(20 * scale);
+	};
+	if (cornerShow == 0) {
+		renderFlipStatus(canvas, Vector2{ loc.X, y }, smallText);
+		y += line;
+	}
+	if (!rewindState.atCheckpoint) {
+		return;
+	}
+	const std::string number = std::to_string(curCheckpoint + 1) + " | " + std::to_string(checkpoints.size()) +
+		(locks.size() > curCheckpoint && locks[curCheckpoint] ? " (L)" : "");
+	canvas.SetPosition(loc + Vector2{ 5,5 });
+	canvas.SetColor(0, 0, 0, 100);
+	canvas.DrawString(number, big, big);
+	canvas.SetPosition(loc);
+	canvas.SetColor('\xff', '\xff', '\xff', '\xdc');
+	canvas.DrawString(number, big, big);
+	if (cornerShow != 0 || curCheckpoint >= shotInfo.size()) {
+		return;
+	}
+	const auto& info = shotInfo[curCheckpoint];
+	std::string title = info.name;
+	if (info.tries > 0 && countsGoals()) {
+		title += (title.empty() ? "" : "   ") + std::to_string(info.goals) + "/" + std::to_string(info.tries) + info.word();
+	}
+	if (!title.empty()) {
+		text(title, smallText * 1.25f);
+	}
+	if (!info.note.empty()) {
+		canvas.SetColor('\xff', '\xe1', '\x96', '\xdc');
+		text(info.note, smallText);
 	}
 }
 

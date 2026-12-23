@@ -2,6 +2,10 @@
 #include "Practice.h"
 #include "FlipStatus.h"
 #include "PresetPack.h"
+#include "ShotPacks.h"
+#include "StarterShots.h"
+#include "Trainer.h"
+#include <cmath>
 #include <cassert>
 #include <iostream>
 
@@ -86,4 +90,109 @@ int main() {
     assert((PresetPack::SplitPaths("\"C:\\a.data\"\"C:\\b.fpc\"") == V{"C:\\a.data", "C:\\b.fpc"}));
     assert((PresetPack::SplitPaths("\"C:\\a.data\" \"C:\\b.fpc\"") == V{"C:\\a.data", "C:\\b.fpc"}));
     assert(PresetPack::SplitPaths("  ").empty() && PresetPack::SplitPaths("\"\"").empty());
+
+    { // Skipped and learned shots.
+        std::vector<ShotInfo> s(4);
+        s[1].skip = true;
+        for (int i = 0; i < 7; ++i) s[2].add(true);
+        assert(Learned(s[2], 7) && !Learned(s[2], 8) && !Learned(s[2], 0) && !Learned(s[0], 1));
+        assert(Pick(InOrder, 0, s, 0, 7) == 3 && Pick(InOrder, 0, s, 0) == 2 && Pick(InOrder, 3, s, 0, 7) == 0);
+        for (int i = 0; i < 1000; ++i) {
+            assert(Pick(Random, 0, s, i / 1000.0, 7) == 3);
+            assert(Pick(WeakShots, 3, s, i / 1000.0, 7) == 0);
+        }
+        s[0].skip = s[3].skip = true; // Only a learned one is left: it comes back.
+        assert(Pick(Random, 0, s, 0.5, 7) == 2 && Pick(Random, 2, s, 0.5, 7) == 2 && Pick(InOrder, 2, s, 0, 7) == 2);
+        s[2].skip = true; // Everything skipped is the same as nothing skipped.
+        assert(Pick(InOrder, 0, s, 0, 7) == 1);
+    }
+    { // Saves count the other way around.
+        ShotInfo s;
+        for (bool goal : {true, false, false, true, false, false}) s.add(goal);
+        assert(s.goals == 2 && s.streak == 0 && s.bestStreak == 1);
+        s.setSave(true);
+        assert(s.goals == 4 && s.tries == 6 && s.recentGoals() == 4 && s.streak == 2);
+        s.setSave(true); assert(s.goals == 4);
+        s.setSave(false); assert(s.goals == 2 && s.recentGoals() == 2);
+        for (int i = 0; i < 40; ++i) s.add(true);
+        s.setSave(true); assert(s.goals == 4 && s.recentGoals() == 0 && s.streak == 0);
+        Attempt a2; a2.start(1, 0);
+        assert(a2.finish(1.5, Attempt::MIN_SAVE_SECONDS) == Attempt::Result::None);
+    }
+    { // Everything about a shot survives saving. Sharing leaves the scores out.
+        const auto d = std::filesystem::temp_directory_path() / "fpc_practice_test2";
+        std::filesystem::create_directories(d);
+        std::vector<State> st{{1}, {2}, {2}};
+        std::vector<ShotInfo> in(3);
+        in[0].name = "A b"; in[0].note = "Jump\tearly"; in[0].tags = "flick, easy"; in[0].skip = in[0].save = true;
+        in[0].add(true); in[0].bestSeconds = 2.35f; in[0].bestSpeed = 101;
+        in[2].note = "only a note"; in[1].add(false);
+        assert(ShotInfoStore::Save(d / "a.data", st, in));
+        auto r = ShotInfoStore::Load(d / "a.data", st);
+        assert(r[0].name == "A b" && r[0].note == "Jump early" && r[0].tags == "flick, easy" && r[0].skip && r[0].save);
+        assert(r[0].bestSeconds == 2.35f && r[0].bestSpeed == 101 && r[0].bestStreak == 1 && r[0].streak == 1);
+        assert(r[1].tries == 1 && r[1].note.empty() && r[2].note == "only a note" && r[2].tries == 0);
+        std::string bytes2;
+        assert(PresetPack::ReadFile(d / "a.info", bytes2));
+        std::ofstream(d / "b.info", std::ios::binary) << ShotInfoStore::WithoutScores(bytes2);
+        r = ShotInfoStore::Load(d / "b.data", st);
+        assert(r[0].name == "A b" && r[0].note == "Jump early" && r[0].tags == "flick, easy" && r[0].save && !r[0].skip);
+        assert(r[0].tries == 0 && r[0].bestSpeed == 0 && r[0].bestStreak == 0 && r[1].empty() && r[2].note == "only a note");
+        std::error_code e; std::filesystem::remove_all(d, e);
+    }
+    { // The plan only counts time spent playing.
+        Trainer::Run run;
+        assert(!run.finished(100, 1));
+        run.begin(1, 100);
+        assert(!run.finished(130, 1) && !run.finished(125, 1) && run.finished(155, 1));
+        run.begin(2, 0);
+        assert(!run.finished(3600, 2) && run.played() == 60);
+        Trainer::Data data;
+        data.steps = {{"Air dribbles; 100%.data", 3, 10}, {"b.data", 1, 5}};
+        Trainer::AddToday(data.days, {"2026-12-30", 4, 2, 60});
+        Trainer::AddToday(data.days, {"2026-12-31", 0, 0, 0});
+        Trainer::AddToday(data.days, {"2026-12-31", 3, 1, 20});
+        Trainer::AddToday(data.days, {"2026-12-31", 2, 2, 10});
+        assert(data.days.size() == 2 && data.days[1].tries == 5 && data.days[1].goals == 3 && data.days[1].seconds == 30);
+        const auto back2 = Trainer::Decode(Trainer::Encode(data));
+        assert(back2.steps.size() == 2 && back2.steps[0].preset == "Air dribbles; 100%.data" && back2.steps[0].minutes == 10);
+        assert(back2.steps[1].mode == 1 && back2.days.size() == 2 && back2.days[1].goals == 3);
+        assert(Trainer::Decode("nonsense").steps.empty());
+        assert(Trainer::Decode("FPCTRAIN1\nstep 9 5 a\nstep 1\nday x 1 5 2\nstep 1 999 ok.data\n").steps[0].minutes == 60);
+    }
+    { // The online list and presets as text.
+        const auto packs = ShotPacks::ParseIndex("flip-resets.fpc|2026-12-30|Flip resets|https://youtu.be/abc_D-1\r\n"
+            "../evil.fpc|1|x|\nbad.exe|1|x|\nok.fpc|2026|No video|http://evil.com/\n|||\njunk\na.fpc|1|Trick|https://youtu.be/a\"&calc\n");
+        assert(packs.size() == 3 && packs[0].title == "Flip resets" && packs[0].video == "https://youtu.be/abc_D-1");
+        assert(packs[1].file == "ok.fpc" && packs[1].video.empty() && packs[2].video.empty());
+        std::string bytes3, out3;
+        for (int i = 0; i < 700; ++i) {
+            const std::string text = ShotPacks::ToText(bytes3);
+            assert(ShotPacks::FromText("hey: " + text + " enjoy.", out3) && out3 == bytes3);
+            bytes3 += static_cast<char>(i * 37);
+        }
+        std::string text = ShotPacks::ToText(bytes3);
+        for (std::size_t n = 0; n < text.size(); n += 7) assert(!ShotPacks::FromText(text.substr(0, n), out3));
+        std::string wrapped = text; wrapped.insert(300, "\r\n");
+        assert(ShotPacks::FromText(wrapped, out3) && out3 == bytes3);
+        text[200] = text[200] == 'A' ? 'B' : 'A';
+        assert(!ShotPacks::FromText(text, out3));
+    }
+    // Starter shots: roll the ball without anyone touching it.
+    for (const auto& preset : StarterShots::All()) for (const auto& s : preset.shots) {
+        double p[3], v[3], time = 0, reach = 1e9;
+        for (int k = 0; k < 3; ++k) { p[k] = s.ball[k]; v[k] = s.ballSpeed[k]; }
+        bool inGoal = false;
+        for (; time < 4 && !inGoal; time += 1 / 120.0) {
+            v[2] -= 650 / 120.0;
+            for (int k = 0; k < 3; ++k) { v[k] *= 1 - 0.03 / 120; p[k] += v[k] / 120; }
+            if (p[2] < 93) { p[2] = 93; v[2] = std::abs(v[2]) * 0.6; }
+            inGoal = std::abs(p[1]) > 5213 && std::abs(p[0]) < 800 && p[2] < 550;
+            if (!inGoal && std::abs(p[1]) > 5027) { p[1] = p[1] > 0 ? 5027 : -5027; if (!preset.saves) v[1] *= -0.6; else inGoal = std::abs(p[0]) < 800 && p[2] < 550; }
+            const double far = std::hypot(p[0] - s.car[0], p[1] - s.car[1]);
+            if (time > 0.3) reach = std::min(reach, far / time);
+            assert(std::abs(p[0]) < 4000 && p[2] < 1900);
+        }
+        assert(inGoal == preset.saves && reach < 1700);
+    }
 }

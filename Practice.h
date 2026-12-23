@@ -12,6 +12,7 @@ class Attempt {
 public:
     enum class Result { None, Miss, Goal };
     static constexpr double MIN_SECONDS = 1.0; // Shorter misses are loads by accident.
+    static constexpr double MIN_SAVE_SECONDS = 2.0; // The ball needs time to get to the goal.
 
     void start(std::uint64_t id, double now) {
         shot = id;
@@ -26,11 +27,11 @@ public:
     }
     double elapsed(double now) const { return (scored() ? ended : now) - started; }
     void cancel() { shot = 0; }
-    Result finish(double now) {
+    Result finish(double now, double min = MIN_SECONDS) {
         if (!active()) return Result::None;
         shot = 0;
         if (scored()) return Result::Goal;
-        return now - started >= MIN_SECONDS ? Result::Miss : Result::None;
+        return now - started >= min ? Result::Miss : Result::None;
     }
 
 private:
@@ -43,24 +44,47 @@ private:
 // Looks at the last 10 tries, so it follows your progress.
 inline double Weight(const ShotInfo& info) {
     const int count = info.tries < 10 ? info.tries : 10;
-    int goals = 0;
-    for (int i = 0; i < count; ++i) goals += (info.recent >> i) & 1u;
-    const double missed = (count - goals + 1.0) / (count + 2.0); // Untried counts as half.
+    const double missed = (count - info.recentGoals() + 1.0) / (count + 2.0); // Untried counts as half.
     return missed < 0.1 ? 0.1 : missed;
 }
 
-// random is from 0 up to but not including 1. Never repeats the current shot if there is another.
-inline std::size_t Pick(Mode mode, std::size_t current, const std::vector<ShotInfo>& shots, double random) {
+// mastery is how many of the last 10 tries must be goals, 0 for off.
+inline bool Learned(const ShotInfo& info, int mastery) {
+    return mastery > 0 && info.recentGoals() >= mastery;
+}
+
+// Which shots can come up: not skipped and not learned yet. If that leaves
+// none, learned shots come back, and in the end every shot does.
+inline std::vector<bool> Eligible(const std::vector<ShotInfo>& shots, int mastery) {
+    std::vector<bool> result(shots.size());
+    for (int level = 0; level < 2; ++level) {
+        bool any = false;
+        for (std::size_t i = 0; i < shots.size(); ++i) {
+            result[i] = !shots[i].skip && (level > 0 || !Learned(shots[i], mastery));
+            any = any || result[i];
+        }
+        if (any) return result;
+    }
+    return std::vector<bool>(shots.size(), true);
+}
+
+// random is from 0 up to but not including 1. Never repeats the current shot if another can come up.
+inline std::size_t Pick(Mode mode, std::size_t current, const std::vector<ShotInfo>& shots, double random, int mastery = 0) {
     const std::size_t count = shots.size();
     if (count < 2 || mode == SameShot) return current;
-    if (mode == InOrder) return current + 1 >= count ? 0 : current + 1;
+    const auto eligible = Eligible(shots, mastery);
+    if (mode == InOrder) {
+        for (std::size_t step = 1; step < count; ++step)
+            if (eligible[(current + step) % count]) return (current + step) % count;
+        return current;
+    }
     double total = 0.0;
     for (std::size_t i = 0; i < count; ++i)
-        if (i != current) total += mode == WeakShots ? Weight(shots[i]) : 1.0;
+        if (i != current && eligible[i]) total += mode == WeakShots ? Weight(shots[i]) : 1.0;
     double left = random * total;
     std::size_t last = current;
     for (std::size_t i = 0; i < count; ++i) {
-        if (i == current) continue;
+        if (i == current || !eligible[i]) continue;
         last = i;
         left -= mode == WeakShots ? Weight(shots[i]) : 1.0;
         if (left < 0.0) break;

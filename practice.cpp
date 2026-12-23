@@ -34,26 +34,46 @@ void CheckpointPlugin::registerPracticeCVars() {
 	intvar("cpt_countdown", "Seconds to count down before a shot starts, 0 = off", &countdownSeconds, 0, 0, 5);
 	boolvar("cpt_track_goals", "Count tries and goals for each saved checkpoint in Freeplay", &trackGoals, true);
 	boolvar("cpt_show_ghost", "Show the path of your fastest goal for each checkpoint", &showGhost);
+	intvar("cpt_mastery", "Goals in the last 10 tries to count a checkpoint as learned, 0 = off", &masteryGoals, 0, 0, 10);
+	intvar("cpt_corner", "Text in the corner while frozen: 0 = everything, 1 = only the shot number, 2 = nothing", &cornerShow, 0, 0, 2);
+	intvar("cpt_corner_size", "Size of the corner text in percent", &cornerSize, 100, 50, 150);
+	intvar("cpt_corner_x", "Position of the corner text from the left, in percent of the screen", &cornerX, 80, 0, 95);
+	intvar("cpt_corner_y", "Position of the corner text from the top, in percent of the screen", &cornerY, 8, 0, 90);
 	cvarManager->registerCvar("cpt_favorites", "", "Favorite presets, separated by |");
+	cvarManager->registerCvar("cpt_packs_added", "", "Shot packs that were added, separated by |");
 }
 
 Practice::Mode CheckpointPlugin::currentPracticeMode() const {
+	if (planRun.running() && planRun.step() < trainer.steps.size()) {
+		return static_cast<Practice::Mode>(trainer.steps[planRun.step()].mode);
+	}
 	return practiceMode != 0 ? static_cast<Practice::Mode>(practiceMode) : randomizeLoads ? Practice::Random : Practice::SameShot;
 }
 
 // Loads the shot to play next: after a try, or when the player asks for one.
 void CheckpointPlugin::loadForPlay() {
+	learnedShot = false;
 	finishAttempt();
-	const auto mode = currentPracticeMode();
-	if (!hasQuickCheckpoint && !checkpoints.empty() && mode != Practice::SameShot && triesAtShot >= triesPerShot) {
+	updatePlan();
+	const auto mode = learnedShot && currentPracticeMode() == Practice::SameShot ? Practice::InOrder : currentPracticeMode();
+	bool pick = triesAtShot >= triesPerShot || learnedShot;
+	if (!pick && triesAtShot == 0 && curCheckpoint < shotInfo.size()) { // Don't start on a skipped shot.
+		pick = !Practice::Eligible(shotInfo, masteryGoals)[curCheckpoint];
+	}
+	if (!hasQuickCheckpoint && !checkpoints.empty() && mode != Practice::SameShot && pick) {
 		const size_t from = deletedGap != CheckpointCursor::NO_GAP && mode == Practice::InOrder
 			? (deletedGap == 0 ? checkpoints.size() - 1 : deletedGap - 1) : curCheckpoint;
-		curCheckpoint = Practice::Pick(mode, from, shotInfo, rand() / (RAND_MAX + 1.0));
+		curCheckpoint = Practice::Pick(mode, from, shotInfo, rand() / (RAND_MAX + 1.0), masteryGoals);
 		triesAtShot = 0;
 	}
 	const int tries = triesAtShot;
 	loadLatestCheckpoint();
 	triesAtShot = tries;
+	if (!shotMessage.empty()) {
+		showNotice(shotMessage);
+		noticeUntil += 1.0;
+		shotMessage.clear();
+	}
 	if (countdownSeconds > 0 && rewindMode) {
 		countdownEnd = gameWrapper->GetGameEventAsServer().GetSecondsElapsed() + countdownSeconds;
 		countdownLeft = static_cast<float>(countdownSeconds);
@@ -66,28 +86,56 @@ void CheckpointPlugin::startAttempt() {
 	if (!gameWrapper->IsInFreeplay() || curCheckpoint >= shotInfo.size() || !(countsGoals() || showGhost)) {
 		return;
 	}
-	attempt.start(shotInfo[curCheckpoint].id, steadySeconds());
+	attemptStarted = steadySeconds();
+	attempt.start(shotInfo[curCheckpoint].id, attemptStarted);
 	ghostPath.clear();
 	ghostTick = 0;
+	goalSpeed = 0;
 }
 
 bool CheckpointPlugin::countsGoals() const {
-	return trackGoals || practiceMode == Practice::WeakShots;
+	return trackGoals || masteryGoals > 0 || currentPracticeMode() == Practice::WeakShots;
 }
 
 void CheckpointPlugin::finishAttempt() {
 	const double now = steadySeconds();
 	const auto id = attempt.id();
 	const double seconds = attempt.elapsed(now);
-	const auto result = attempt.finish(now);
+	const auto played = std::find_if(shotInfo.begin(), shotInfo.end(), [id](const ShotInfo& info) { return info.id == id; });
+	const bool save = played != shotInfo.end() && played->save;
+	const auto result = attempt.finish(now, save ? Practice::Attempt::MIN_SAVE_SECONDS : Practice::Attempt::MIN_SECONDS);
 	if (result == Practice::Attempt::Result::None) {
 		return;
 	}
-	const bool goal = result == Practice::Attempt::Result::Goal;
+	const bool goal = result == Practice::Attempt::Result::Goal && !save;
+	const bool success = goal || (save && result == Practice::Attempt::Result::Miss);
 	if (countsGoals()) {
 		for (auto& info : shotInfo) {
 			if (info.id == id) {
-				info.add(goal);
+				const bool learned = Practice::Learned(info, masteryGoals);
+				info.add(success);
+				if (goal && (info.bestSeconds <= 0 || seconds < info.bestSeconds)) {
+					if (info.bestSeconds > 0) {
+						char text[48];
+						std::snprintf(text, sizeof(text), "New best: %.1f seconds", seconds);
+						shotMessage = text;
+						session.bests++;
+					}
+					info.bestSeconds = static_cast<float>(seconds);
+				}
+				if (goal && goalSpeed > info.bestSpeed) {
+					info.bestSpeed = goalSpeed;
+				}
+				if (!learned && Practice::Learned(info, masteryGoals)) {
+					learnedShot = true;
+					session.learned++;
+					shotMessage = "You learned " + (info.name.empty() ? "shot " + std::to_string(&info - shotInfo.data() + 1) : info.name) + "!";
+				}
+				session.tries++;
+				session.goals += success ? 1 : 0;
+				unsavedDay.tries++;
+				unsavedDay.goals += success ? 1 : 0;
+				unsavedDay.seconds += std::min(now - attemptStarted, 60.0);
 				infoRevision++;
 				infoChanged = true; // Saved later, so nothing is written while playing.
 			}
@@ -114,12 +162,21 @@ void CheckpointPlugin::trackAttempt(ServerWrapper sw, const GameState& state) {
 		ghostPath.push_back(point);
 	}
 	if (sw.IsInGoal(state.ball.location)) { // Goals may be turned off, so there may be no event.
+		scoreAttempt(state.ball);
+	}
+}
+
+void CheckpointPlugin::scoreAttempt(const ActorState& ball) {
+	if (attempt.active() && !attempt.scored()) {
+		const Vector& v = ball.velocity;
+		goalSpeed = static_cast<int>(std::sqrt(v.X * v.X + v.Y * v.Y + v.Z * v.Z) * 0.036f + 0.5f);
 		attempt.goal(steadySeconds());
 	}
 }
 
 // Names and scores go to disk when a session ends or the menu is open.
 void CheckpointPlugin::flushShotInfo() {
+	flushHistory();
 	if (!infoChanged || loadedPreset.empty()) {
 		return;
 	}
@@ -170,8 +227,7 @@ void CheckpointPlugin::renderGhost(CanvasWrapper canvas) {
 void CheckpointPlugin::menuClearScores() {
 	runMenuAction([this] {
 		for (auto& info : shotInfo) {
-			info.tries = info.goals = 0;
-			info.recent = 0;
+			info.clearScores();
 		}
 		infoRevision++;
 		infoChanged = true;
@@ -179,14 +235,51 @@ void CheckpointPlugin::menuClearScores() {
 	});
 }
 
-void CheckpointPlugin::menuRenameShot(const ShotSelection& selection, const std::string& name) {
-	runMenuAction([this, selection, name] {
+// With several shots, only the tags change.
+void CheckpointPlugin::menuSetShotDetails(const ShotSelection& selection, const std::string& name,
+	const std::string& note, const std::string& tags) {
+	runMenuAction([this, selection, name, note, tags] {
 		std::vector<bool> selected;
 		if (!selectShots(selection, selected)) {
 			return;
 		}
 		for (size_t i : selection.shots) {
-			shotInfo[i].name = ShotInfoStore::CleanName(name);
+			if (selection.shots.size() == 1) {
+				shotInfo[i].name = ShotInfoStore::CleanName(name);
+				shotInfo[i].note = ShotInfoStore::CleanName(note, ShotInfoStore::MaxNote);
+			}
+			shotInfo[i].tags = ShotInfoStore::CleanName(tags);
+		}
+		infoRevision++;
+		infoChanged = true;
+	});
+}
+
+void CheckpointPlugin::menuSetShotType(const ShotSelection& selection, bool save) {
+	runMenuAction([this, selection, save] {
+		std::vector<bool> selected;
+		if (!selectShots(selection, selected)) {
+			return;
+		}
+		for (size_t i : selection.shots) {
+			shotInfo[i].setSave(save);
+		}
+		infoRevision++;
+		infoChanged = true;
+	});
+}
+
+// others: whether the shots that aren't selected get the opposite.
+void CheckpointPlugin::menuSkipShots(const ShotSelection& selection, bool skip, bool others) {
+	runMenuAction([this, selection, skip, others] {
+		std::vector<bool> selected;
+		if (!selectShots(selection, selected)) {
+			return;
+		}
+		for (size_t i = 0; i < selected.size() && i < shotInfo.size(); i++) {
+			if (selected[i] || others) {
+				shotInfo[i].skip = selected[i] ? skip : !skip;
+			}
 		}
 		infoRevision++;
 		infoChanged = true;

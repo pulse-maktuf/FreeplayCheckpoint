@@ -798,6 +798,7 @@ void CheckpointPlugin::ensureDefaultPreset() {
 	}
 
 	cvarManager->getCvar("cpt_filename").setValue(DEFAULT_PRESET_FILE_NAME);
+	createStarterPresets(); // Something to play right away on a new install.
 }
 
 void CheckpointPlugin::clonePreset(

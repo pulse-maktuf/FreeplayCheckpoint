@@ -38,20 +38,24 @@ inline bool Get(std::istream& in, std::uint64_t& v) {
     return true;
 }
 
+inline void Encode(std::ostream& out, const std::vector<File>& files) {
+    out.write(Magic, 8);
+    Put(out, files.size());
+    for (const auto& file : files) {
+        Put(out, file.name.size());
+        Put(out, file.bytes.size());
+        out.write(file.name.data(), static_cast<std::streamsize>(file.name.size()));
+        out.write(file.bytes.data(), static_cast<std::streamsize>(file.bytes.size()));
+    }
+}
+
 inline bool Write(const std::filesystem::path& path, const std::vector<File>& files) {
     auto temp = path;
     temp += ".tmp";
     std::error_code ec;
     {
         std::ofstream out(temp, std::ios::binary | std::ios::trunc);
-        out.write(Magic, 8);
-        Put(out, files.size());
-        for (const auto& file : files) {
-            Put(out, file.name.size());
-            Put(out, file.bytes.size());
-            out.write(file.name.data(), static_cast<std::streamsize>(file.name.size()));
-            out.write(file.bytes.data(), static_cast<std::streamsize>(file.bytes.size()));
-        }
+        Encode(out, files);
         out.close();
         if (!out) {
             std::filesystem::remove(temp, ec);

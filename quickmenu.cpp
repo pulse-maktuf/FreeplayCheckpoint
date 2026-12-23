@@ -1,0 +1,150 @@
+/*
+ * Copyright (c) 2026
+ * All rights reserved.
+ *
+ * This source code is licensed under the MIT-style license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+#include "pch.h"
+#include "CheckpointPlugin.h"
+
+// A small menu for the controller. Pressing the freeze button while frozen
+// opens it. It reuses the buttons that work on shots, so nothing new to set up.
+
+void CheckpointPlugin::openQuickMenu() {
+	quickMenu.open = true;
+	quickMenu.row = 0;
+	quickMenu.browse = rewindState.atCheckpoint;
+	rewindState.deletion.cancel();
+	// Favorites first. Read once, not every frame.
+	quickMenu.presets = getPresetFiles();
+	const std::string favorites = "|" + cvarManager->getCvar("cpt_favorites").getStringValue() + "|";
+	std::stable_partition(quickMenu.presets.begin(), quickMenu.presets.end(), [&favorites](const std::string& preset) {
+		return favorites.find("|" + preset + "|") != std::string::npos;
+	});
+}
+
+std::vector<CheckpointPlugin::QuickMenuRow> CheckpointPlugin::quickMenuRows() {
+	static const char* modes[] = {"Same shot again", "Next one in the preset", "Random", "Ones I miss more often"};
+	std::vector<QuickMenuRow> rows;
+	rows.push_back({QuickMenuItem::Preset, "Preset", loadedPreset.stem().string()});
+	if (!planRun.running()) {
+		rows.push_back({QuickMenuItem::NextShot, "Next shot", modes[currentPracticeMode()]});
+	}
+	if (currentPracticeMode() != Practice::SameShot) {
+		rows.push_back({QuickMenuItem::Tries, "Tries per shot", std::to_string(triesPerShot)});
+	}
+	if (rewindState.atCheckpoint && curCheckpoint < shotInfo.size()) {
+		rows.push_back({QuickMenuItem::Skip, "Practice this shot", shotInfo[curCheckpoint].skip ? "No, skip it" : "Yes"});
+		rows.push_back({QuickMenuItem::Type, "This one is a", shotInfo[curCheckpoint].save ? "Save" : "Shot"});
+	}
+	rows.push_back({QuickMenuItem::Countdown, "Countdown", countdownSeconds == 0 ? "Off" : std::to_string(countdownSeconds) + " seconds"});
+	if (!trainer.steps.empty()) {
+		rows.push_back({QuickMenuItem::Plan, "Practice plan", !planRun.running() ? "Off" :
+			"Step " + std::to_string(planRun.step() + 1) + " of " + std::to_string(trainer.steps.size())});
+	}
+	return rows;
+}
+
+void CheckpointPlugin::quickMenuMove(int by) {
+	const int count = static_cast<int>(quickMenuRows().size());
+	quickMenu.row = (std::min(quickMenu.row, count - 1) + by + count) % count;
+}
+
+void CheckpointPlugin::quickMenuChange(int by) {
+	const auto rows = quickMenuRows();
+	const auto item = rows[std::min(static_cast<size_t>(quickMenu.row), rows.size() - 1)].item;
+	auto set = [this](const char* cvar, int value) { cvarManager->getCvar(cvar).setValue(std::to_string(value)); };
+	if (item == QuickMenuItem::Preset) {
+		const auto& presets = quickMenu.presets;
+		const auto at = std::find(presets.begin(), presets.end(), loadedPreset.filename().string());
+		if (presets.empty()) {
+			return;
+		}
+		const int count = static_cast<int>(presets.size());
+		const int current = at == presets.end() ? 0 : static_cast<int>(at - presets.begin());
+		cvarManager->getCvar("cpt_filename").setValue(presets[(current + by + count) % count]);
+		// Show the first shot, unless the player froze a moment of their own to save.
+		if (quickMenu.browse && !checkpoints.empty() && enabledLoads()) {
+			hasQuickCheckpoint = false;
+			loadCurCheckpoint();
+		}
+	} else if (item == QuickMenuItem::NextShot) {
+		const int mode = (currentPracticeMode() + by + 4) % 4;
+		cvarManager->getCvar("cpt_randomize_loads").setValue("0"); // Replaced by the practice mode.
+		cvarManager->getCvar("cpt_next_instead_of_reset").setValue("0");
+		set("cpt_practice_mode", mode);
+	} else if (item == QuickMenuItem::Tries) {
+		set("cpt_tries_per_shot", std::min(std::max(triesPerShot + by, 1), 20));
+	} else if (item == QuickMenuItem::Skip) {
+		shotInfo[curCheckpoint].skip = !shotInfo[curCheckpoint].skip;
+		infoRevision++;
+		infoChanged = true;
+	} else if (item == QuickMenuItem::Type) {
+		shotInfo[curCheckpoint].setSave(!shotInfo[curCheckpoint].save);
+		infoRevision++;
+		infoChanged = true;
+	} else if (item == QuickMenuItem::Countdown) {
+		set("cpt_countdown", std::min(std::max(countdownSeconds + by, 0), 5));
+	} else if (planRun.running()) {
+		planRun.stop();
+	} else if (startPlan()) {
+		quickMenu.open = false;
+	}
+}
+
+void CheckpointPlugin::renderQuickMenu(CanvasWrapper canvas) {
+	const auto rows = quickMenuRows();
+	const int selected = std::min(quickMenu.row, static_cast<int>(rows.size()) - 1);
+	const Vector2 screen = canvas.GetSize();
+	const float scale = 1.9f * screen.Y / 1080.0f;
+	const int line = static_cast<int>(19 * scale);
+	const int pad = static_cast<int>(8 * scale);
+	const Vector2 corner = { static_cast<int>(screen.X * 0.04f), static_cast<int>(screen.Y * 0.28f) };
+	const int column = static_cast<int>(130 * scale);
+	const auto key = [this](const char* command) {
+		return friendlyKey(cvarManager->getCvar(command).getStringValue());
+	};
+	const std::string hints[] = {
+		key("cpt_mirror_state_key") + " and " + key("cpt_do_checkpoint_key") + ": choose",
+		key("cpt_prev_checkpoint_key") + " and " + key("cpt_next_checkpoint_key") + ": change",
+		key("cpt_freeze_key") + ": close. Drive to play",
+	};
+	float width = 330 * scale;
+	for (const auto& row : rows) {
+		width = std::max(width, column + canvas.GetStringSize("< " + row.value + " >", scale, scale).X + 2 * pad);
+	}
+	for (const auto& hint : hints) {
+		width = std::max(width, canvas.GetStringSize(hint, scale * 0.7f, scale * 0.7f).X + 2 * pad);
+	}
+	const int lines = static_cast<int>(rows.size()) + 1;
+	canvas.SetColor(0, 0, 0, '\xbe');
+	canvas.SetPosition(corner);
+	canvas.FillBox(Vector2{ static_cast<int>(width), lines * line + 3 * line * 7 / 10 + 3 * pad });
+	int y = corner.Y + pad;
+	const auto text = [&](int x, const std::string& s, float size) {
+		canvas.SetPosition(Vector2{ x, y });
+		canvas.DrawString(s, size, size);
+	};
+	canvas.SetColor('\x73', '\xbe', '\xff', '\xff');
+	text(corner.X + pad, "Quick menu", scale);
+	y += line;
+	for (int i = 0; i < static_cast<int>(rows.size()); i++) {
+		if (i == selected) {
+			canvas.SetColor('\x28', '\x50', '\x82', '\xc8');
+			canvas.SetPosition(Vector2{ corner.X, y });
+			canvas.FillBox(Vector2{ static_cast<int>(width), line });
+		}
+		canvas.SetColor('\xff', '\xff', '\xff', i == selected ? '\xff' : '\xb4');
+		text(corner.X + pad, rows[i].label, scale);
+		text(corner.X + pad + column, i == selected ? "< " + rows[i].value + " >" : rows[i].value, scale);
+		y += line;
+	}
+	y += pad;
+	canvas.SetColor('\xc8', '\xc8', '\xc8', '\xc8');
+	for (const auto& hint : hints) {
+		text(corner.X + pad, hint, scale * 0.7f);
+		y += line * 7 / 10;
+	}
+}

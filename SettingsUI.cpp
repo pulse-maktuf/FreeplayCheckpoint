@@ -56,6 +56,19 @@ static SettingsMenuShot describeShot(const GameState& state, bool locked, const 
 	shot.name = info.name;
 	shot.tries = info.tries;
 	shot.goals = info.goals;
+	shot.recentGoals = info.recentGoals();
+	shot.note = info.note;
+	shot.tags = info.tags;
+	shot.skipped = info.skip;
+	shot.save = info.save;
+	shot.bestSeconds = info.bestSeconds;
+	shot.bestSpeed = info.bestSpeed;
+	shot.bestStreak = info.bestStreak;
+	const Vector& car = state.car.actorState.location;
+	shot.ballAt[0] = ball.X; shot.ballAt[1] = ball.Y; shot.ballAt[2] = ball.Z;
+	shot.ballMoves[0] = v.X; shot.ballMoves[1] = v.Y; shot.ballMoves[2] = v.Z;
+	shot.carAt[0] = car.X; shot.carAt[1] = car.Y; shot.carAt[2] = car.Z;
+	shot.carYaw = state.car.actorState.rotation.Yaw * CONST_UnrRotToRad;
 	return shot;
 }
 
@@ -79,6 +92,12 @@ void CheckpointPlugin::refreshMenuState() {
 		menuInfoRevision = infoRevision;
 	}
 	flushShotInfo(); // Only while the menu is open.
+	next.plan = trainer.steps;
+	next.planRunning = planRun.running();
+	next.planStep = planRun.step();
+	next.planMinutes = static_cast<int>(planRun.played() / 60.0);
+	next.session = session;
+	next.days.assign(trainer.days.end() - std::min<std::ptrdiff_t>(14, trainer.days.size()), trainer.days.end());
 	const auto directory = getPresetDirectory();
 	next.presetShots.reserve(next.presets.size());
 	for (const auto& preset : next.presets) { // Only reads files that changed.
@@ -101,6 +120,8 @@ void CheckpointPlugin::refreshMenuState() {
 	std::lock_guard<std::mutex> lock(menuMutex);
 	next.message = sharedMenuState.message;
 	next.backups = sharedMenuState.backups;
+	next.packs = sharedMenuState.packs;
+	next.packStatus = sharedMenuState.packStatus;
 	next.heldButton = sharedMenuState.heldButton;
 	sharedMenuState = next;
 }

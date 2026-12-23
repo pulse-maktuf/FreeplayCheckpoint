@@ -14,16 +14,52 @@
 struct ShotInfo {
     std::string name;
     int tries = 0;
-    int goals = 0;
+    int goals = 0; // Successful tries: goals, or saves if it is a save.
     std::uint32_t recent = 0; // Last results, newest in the lowest bit.
     std::uint64_t id = NextId(); // Finds the shot again when the list changes. Not saved.
+    std::string note;
+    std::string tags; // Separated by commas.
+    bool skip = false; // Left out when practicing.
+    bool save = false; // A shot to stop, so a goal is a miss.
+    float bestSeconds = 0; // Fastest goal, 0 for none.
+    int bestSpeed = 0;     // Hardest shot in km/h, 0 for none.
+    int streak = 0;        // Goals in a row, up to now.
+    int bestStreak = 0;
 
     void add(bool goal) {
         ++tries;
         if (goal) ++goals;
         recent = (recent << 1) | (goal ? 1u : 0u);
+        streak = goal ? streak + 1 : 0;
+        if (streak > bestStreak) bestStreak = streak;
     }
-    bool empty() const { return name.empty() && tries == 0; }
+    // Goals in the last 10 tries.
+    int recentGoals() const {
+        int count = 0;
+        for (int i = 0; i < 10 && i < tries; ++i) count += (recent >> i) & 1u;
+        return count;
+    }
+    // The tries stay the same, but what was a goal is now a missed save, or the other way around.
+    void setSave(bool on) {
+        if (save == on) return;
+        save = on;
+        goals = tries - goals;
+        recent = ~recent;
+        if (tries < 32) recent &= (1u << tries) - 1;
+        streak = 0;
+        while (streak < tries && streak < 32 && ((recent >> streak) & 1u)) ++streak;
+        bestStreak = streak;
+    }
+    const char* word() const { return save ? " saves" : " goals"; }
+    void clearScores() {
+        tries = goals = bestSpeed = streak = bestStreak = 0;
+        recent = 0;
+        bestSeconds = 0;
+    }
+    bool extra() const {
+        return skip || save || !note.empty() || !tags.empty() || bestSeconds > 0 || bestSpeed > 0 || bestStreak > 0;
+    }
+    bool empty() const { return name.empty() && tries == 0 && !extra(); }
 
 private:
     static std::uint64_t NextId() {
@@ -35,6 +71,7 @@ private:
 namespace ShotInfoStore {
 inline constexpr char Header[] = "FPCINFO1";
 inline constexpr std::size_t MaxName = 60;
+inline constexpr std::size_t MaxNote = 120;
 
 inline std::filesystem::path SidecarPath(std::filesystem::path path) {
     path.replace_extension(".info");
@@ -42,11 +79,11 @@ inline std::filesystem::path SidecarPath(std::filesystem::path path) {
 }
 
 // One line, without control characters or a cut-off UTF-8 character at the end.
-inline std::string CleanName(const std::string& text) {
+inline std::string CleanName(const std::string& text, std::size_t max = MaxName) {
     std::string name;
     for (unsigned char c : text) name += c < 32 || c == 127 ? ' ' : static_cast<char>(c);
-    if (name.size() > MaxName) {
-        std::size_t end = MaxName;
+    if (name.size() > max) {
+        std::size_t end = max;
         while (end > 0 && (static_cast<unsigned char>(name[end]) & 0xC0) == 0x80) --end;
         name.resize(end);
     }
@@ -78,9 +115,15 @@ bool Save(const std::filesystem::path& preset, const std::vector<State>& shots, 
     {
         std::ofstream out(temp, std::ios::binary | std::ios::trunc);
         out << Header << '\n';
-        for (std::size_t i = 0; i < shots.size() && i < info.size(); ++i)
-            out << Fingerprint(shots[i]) << ' ' << info[i].tries << ' ' << info[i].goals << ' '
-                << info[i].recent << ' ' << CleanName(info[i].name) << '\n';
+        for (std::size_t i = 0; i < shots.size() && i < info.size(); ++i) {
+            const ShotInfo& s = info[i];
+            out << Fingerprint(shots[i]) << ' ' << s.tries << ' ' << s.goals << ' ' << s.recent << ' '
+                << CleanName(s.name) << '\n';
+            // On its own line, which older versions skip.
+            if (s.extra())
+                out << "x " << s.skip << ' ' << s.save << ' ' << s.bestSeconds << ' ' << s.bestSpeed << ' ' << s.streak << ' '
+                    << s.bestStreak << '\t' << CleanName(s.tags) << '\t' << CleanName(s.note, MaxNote) << '\n';
+        }
         out.close();
         if (!out) {
             std::filesystem::remove(temp, ec);
@@ -89,6 +132,32 @@ bool Save(const std::filesystem::path& preset, const std::vector<State>& shots, 
     }
     std::filesystem::rename(temp, path, ec);
     return !ec;
+}
+
+// The same file without scores, for sharing. Keeps names, notes and tags.
+inline std::string WithoutScores(const std::string& bytes) {
+    std::istringstream in(bytes);
+    std::string line, result;
+    if (!std::getline(in, line) || line != Header) return "";
+    result = line + '\n';
+    while (std::getline(in, line)) {
+        std::istringstream fields(line);
+        std::string key;
+        fields >> key;
+        const auto text = line.find('\t');
+        if (key == "x") {
+            std::string skip, save;
+            fields >> skip >> save;
+            if (text != std::string::npos) result += "x 0 " + std::string(save == "1" ? "1" : "0") + " 0 0 0 0" + line.substr(text) + '\n';
+            continue;
+        }
+        std::string number, name;
+        fields >> number >> number >> number;
+        fields.get();
+        std::getline(fields, name);
+        result += key + " 0 0 0 " + name + '\n';
+    }
+    return result;
 }
 
 // Matches by content rather than position, so names stay with their shots even
@@ -100,8 +169,30 @@ std::vector<ShotInfo> Load(const std::filesystem::path& preset, const std::vecto
     std::string line;
     if (!in || !std::getline(in, line) || line != Header) return result;
     std::unordered_map<std::uint64_t, std::vector<ShotInfo>> saved;
-    for (std::size_t count = 0; count < 100000 && std::getline(in, line); ++count) {
+    ShotInfo* last = nullptr;
+    for (std::size_t count = 0; count < 200000 && std::getline(in, line); ++count) {
         std::istringstream fields(line);
+        if (line.rfind("x ", 0) == 0) {
+            ShotInfo extra;
+            char kind = 0;
+            if (last && (fields >> kind >> extra.skip >> extra.save >> extra.bestSeconds >> extra.bestSpeed >> extra.streak >> extra.bestStreak) &&
+                extra.bestSeconds >= 0 && extra.bestSpeed >= 0 && extra.streak >= 0 && extra.bestStreak >= extra.streak) {
+                fields.get();
+                std::getline(fields, extra.tags, '\t');
+                std::getline(fields, extra.note);
+                last->skip = extra.skip;
+                last->save = extra.save;
+                last->bestSeconds = extra.bestSeconds;
+                last->bestSpeed = extra.bestSpeed;
+                last->streak = extra.streak;
+                last->bestStreak = extra.bestStreak;
+                last->tags = CleanName(extra.tags);
+                last->note = CleanName(extra.note, MaxNote);
+            }
+            last = nullptr;
+            continue;
+        }
+        last = nullptr;
         std::uint64_t key = 0;
         ShotInfo info;
         if (!(fields >> key >> info.tries >> info.goals >> info.recent)) continue;
@@ -110,6 +201,7 @@ std::vector<ShotInfo> Load(const std::filesystem::path& preset, const std::vecto
         std::getline(fields, info.name);
         info.name = CleanName(info.name);
         saved[key].push_back(info);
+        last = &saved[key].back();
     }
     std::unordered_map<std::uint64_t, std::size_t> used;
     for (std::size_t i = 0; i < shots.size(); ++i) {

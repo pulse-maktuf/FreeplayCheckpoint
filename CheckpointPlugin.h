@@ -21,6 +21,7 @@
 #include "ShotCollection.h"
 #include "ShotOrder.h"
 #include "Practice.h"
+#include "PresetPack.h"
 #include "DodgeHistory.h"
 #include "DodgeCheckpointStore.h"
 #include "OverlayInputProtocol.h"
@@ -263,6 +264,58 @@ private:
 	void flushShotInfo();
 	void renderGhost(CanvasWrapper canvas);
 	void renderFlipStatus(CanvasWrapper canvas, Vector2 at, float scale);
+	void renderCorner(CanvasWrapper canvas);
+	int cornerShow = 0;
+	int cornerSize = 100;
+	int cornerX = 80;
+	int cornerY = 8;
+
+	// Personal trainer
+	int masteryGoals = 0; // Of the last 10 tries, 0 for off.
+	int goalSpeed = 0; // Speed of the ball in the goal, for the current try.
+	double attemptStarted = 0;
+	bool learnedShot = false; // The try that just ended was enough to learn the shot.
+	std::string shotMessage; // Shown when the next shot loads.
+	Trainer::Data trainer;
+	Trainer::Run planRun;
+	Trainer::Day unsavedDay; // Tries since the history was last saved.
+	SettingsMenuSession session;
+	void scoreAttempt(const ActorState& ball);
+	std::filesystem::path getTrainerFile();
+	void loadTrainer();
+	void saveTrainer();
+	void flushHistory();
+	bool beginStep(size_t from);
+	void updatePlan();
+	bool startPlan();
+	void renamePlanPreset(const std::string& from, const std::string& to);
+
+	// Quick menu
+	enum class QuickMenuItem { Preset, NextShot, Tries, Skip, Type, Countdown, Plan };
+	struct QuickMenuRow {
+		QuickMenuItem item;
+		std::string label;
+		std::string value;
+	};
+	struct {
+		bool open = false;
+		int row = 0;
+		bool browse = false; // Whether a saved shot was on screen.
+		std::vector<std::string> presets;
+	} quickMenu;
+	void openQuickMenu();
+	std::vector<QuickMenuRow> quickMenuRows();
+	void quickMenuMove(int by);
+	void quickMenuChange(int by);
+	void renderQuickMenu(CanvasWrapper canvas);
+
+	// Shot packs
+	std::shared_ptr<bool> pluginAlive = std::make_shared<bool>(true); // Lets late downloads see that we are gone.
+	bool packPreset(const std::filesystem::path& path, std::vector<PresetPack::File>& files, bool scores);
+	int installPack(const std::string& bytes);
+	void setPacks(std::shared_ptr<const std::vector<SettingsMenuPack>> packs, const std::string& status);
+	bool packAdded(const std::string& file);
+	int createStarterPresets();
 
 	ImGui::FileBrowser presetFileDialog{
 		ImGuiFileBrowserFlags_CloseOnEsc |
@@ -359,7 +412,17 @@ private:
 	void menuListBackups() override;
 	void menuRestoreBackup(const std::string& file) override;
 	void menuClearScores() override;
-	void menuRenameShot(const ShotSelection& selection, const std::string& name) override;
+	void menuSetShotDetails(const ShotSelection& selection, const std::string& name, const std::string& note, const std::string& tags) override;
+	void menuSetShotType(const ShotSelection& selection, bool save) override;
+	void menuSkipShots(const ShotSelection& selection, bool skip, bool others) override;
+	void menuSetPlan(const std::vector<Trainer::Step>& steps) override;
+	void menuStartPlan(bool start) override;
+	void menuCopyText() override;
+	void menuPasteText() override;
+	void menuListPacks() override;
+	void menuAddPack(const std::string& file) override;
+	void menuOpenVideo(const std::string& link) override;
+	void menuAddStarterShots() override;
 	void menuUseRecommendedControls() override;
 	void menuApplyControls() override;
 	void menuRemoveControls() override;
@@ -383,4 +446,5 @@ inline constexpr std::int32_t MAX_IMPORTED_CHECKPOINTS = 50000;
 std::vector<std::filesystem::path> presetSidecars(const std::filesystem::path& preset);
 int countShotsInFile(const std::filesystem::path& preset);
 double steadySeconds();
+bool writeClipboard(const std::string& text);
 bool isValidPresetFile(const std::filesystem::path& path);
