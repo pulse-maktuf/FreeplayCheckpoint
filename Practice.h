@@ -12,7 +12,7 @@ class Attempt {
 public:
     enum class Result { None, Miss, Goal };
     static constexpr double MIN_SECONDS = 1.0; // Shorter misses are loads by accident.
-    static constexpr double MIN_SAVE_SECONDS = 2.0; // The ball needs time to get to the goal.
+    static constexpr double MIN_SAVE_SECONDS = 1.9; // Just under SaveTimer::SECONDS, so an instant touch counts.
 
     void start(std::uint64_t id, double now) {
         shot = id;
@@ -38,6 +38,22 @@ private:
     std::uint64_t shot = 0;
     double started = 0.0;
     double ended = -1.0;
+};
+
+// A save is over a moment after the first touch. Uses game time, so pausing is fine.
+class SaveTimer {
+public:
+    static constexpr float SECONDS = 2.0f;
+    void touch(float now) {
+        if (!touched) at = now;
+        touched = true;
+    }
+    void clear() { touched = false; }
+    bool done(float now) const { return touched && now - at >= SECONDS; }
+
+private:
+    bool touched = false;
+    float at = 0.0f;
 };
 
 // How often a shot should come back: 1 if you never score it, down to a tenth.

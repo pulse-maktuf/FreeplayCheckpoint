@@ -243,6 +243,7 @@ private:
 	bool trackGoals = false;
 	bool showGhost = false;
 	Practice::Attempt attempt;
+	Practice::SaveTimer saveTimer; // Started by the first touch when playing a save.
 	int triesAtShot = 0; // Since the current shot was picked.
 	float countdownEnd = 0; // Game time, 0 while not counting down.
 	float countdownLeft = 0;
@@ -259,6 +260,7 @@ private:
 	void loadForPlay();
 	bool countsGoals() const;
 	void startAttempt();
+	void touchBall(float now);
 	void finishAttempt();
 	void trackAttempt(ServerWrapper sw, const GameState& state);
 	void flushShotInfo();

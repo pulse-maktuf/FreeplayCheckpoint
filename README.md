@@ -118,7 +118,8 @@ Point at the `(?)` next to a setting to see what it does.
 - **Practice** (on by default: loading the next try after a goal):
   - **Next shot** (`cpt_practice_mode`): play the same shot, the next one, a random one, or the ones
     you miss more often. **Tries per shot** sets how often you play a shot before it changes.
-  - Load the next try after a goal or when the ball lands, with an optional **countdown**.
+  - Load the next try after a goal or a save, or when the ball lands, with an optional **countdown**.
+    A save ends 2 seconds after your first touch, or right away if the ball goes in.
   - **Change each try**: varies the ball and car a little when the shot starts.
   - **Reset Shot loads my last shot**: if a shot was loaded within this many seconds,
     the reset shot button loads it again instead of resetting training.

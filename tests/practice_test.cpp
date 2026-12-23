@@ -140,6 +140,16 @@ int main() {
         assert(r[0].tries == 0 && r[0].bestSpeed == 0 && r[0].bestStreak == 0 && r[1].empty() && r[2].note == "only a note");
         std::error_code e; std::filesystem::remove_all(d, e);
     }
+    { // A save ends 2 seconds after the first touch.
+        SaveTimer t;
+        assert(!t.done(100));
+        t.touch(5); t.touch(6.5f);
+        assert(!t.done(6.9f) && t.done(7));
+        t.clear();
+        assert(!t.done(50));
+        t.touch(0); // The game clock can start at 0.
+        assert(!t.done(1.9f) && t.done(2));
+    }
     { // The plan only counts time spent playing.
         Trainer::Run run;
         assert(!run.finished(100, 1));

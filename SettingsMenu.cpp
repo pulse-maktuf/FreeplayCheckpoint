@@ -1561,7 +1561,8 @@ void SettingsMenu::trainingTab(SettingsMenuHost& host) {
 		slider(host, "Tries per shot", "cpt_tries_per_shot", 1, 20, "%d", "How many times you play a shot before you get another one.");
 	}
 	ImGui::TextDisabled("A try ends when you press %s, or automatically with these:", load.c_str());
-	checkbox(host, "After a goal", "cpt_reset_on_goal", "Loads the next try when you score. Freeplay only.");
+	checkbox(host, "After a goal or a save", "cpt_reset_on_goal",
+		"Loads the next try when you score. For shots marked as Save, 2 seconds after your first touch,\nor right away if the ball goes in. Freeplay only.");
 	checkbox(host, "When the ball touches the ground", "cpt_reset_on_ball_ground",
 		"Loads the next try when the ball lands. Good for air dribbles. Freeplay only.");
 	slider(host, "Countdown", "cpt_countdown", 0, 5, "%d seconds",

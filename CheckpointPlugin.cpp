@@ -278,6 +278,7 @@ void CheckpointPlugin::onLoad()
 				}
 			}
 			finishAttempt();
+			saveTimer.clear();
 			playingFromCheckpoint = false;
 			setFrozen(false, false);
 			dodgeExpiration = 0.0;
@@ -293,6 +294,18 @@ void CheckpointPlugin::onLoad()
 			}
 			if (resetOnGoal) {
 				loadForPlay();
+			}
+		});
+
+	// Saves end a moment after the first touch. See record().
+	gameWrapper->HookEvent("Function TAGame.Car_TA.EventHitBall",
+		[this](std::string eventName) {
+			if (rewindMode || !playingFromCheckpoint || !gameWrapper->IsInFreeplay()) {
+				return;
+			}
+			ServerWrapper sw = gameWrapper->GetGameEventAsServer();
+			if (sw) {
+				touchBall(sw.GetSecondsElapsed());
 			}
 		});
 
@@ -883,6 +896,7 @@ void CheckpointPlugin::loadCheckpointState(const GameState& state, const DodgeHi
 
 void CheckpointPlugin::loadGameState(const GameState& state, const DodgeHistoryState* dodge) {
 	finishAttempt();
+	saveTimer.clear();
 	countdownEnd = 0;
 	triesAtShot = 0;
 	shotLoaded = false;
@@ -926,6 +940,7 @@ void CheckpointPlugin::OnPreAsync(std::string funcName)
     const bool customTraining = gameWrapper->IsInCustomTraining();
     if (trackedServerAddress != sw.memory_address || trackedCustomTraining != customTraining) {
         attempt.cancel();
+        saveTimer.clear();
         flushShotInfo();
         countdownEnd = 0;
         shotLoaded = false;
@@ -1268,7 +1283,8 @@ void CheckpointPlugin::record(ServerWrapper sw, const ControllerInput& appliedIn
 		auto ballLoc = ball.GetLocation();
 		auto ballRad = ball.GetRadius();
 		const bool inGoal = resetOnGoal && sw.IsInGoal(ballLoc);
-		if (inGoal || (resetOnBallGround && ballLoc.Z < ballRad + 5)) {
+		const bool saved = resetOnGoal && saveTimer.done(currentTime);
+		if (inGoal || saved || (resetOnBallGround && ballLoc.Z < ballRad + 5)) {
 			if (inGoal) {
 				scoreAttempt(ActorState(ball));
 			}

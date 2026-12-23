@@ -93,6 +93,14 @@ void CheckpointPlugin::startAttempt() {
 	goalSpeed = 0;
 }
 
+// Called when a car hits the ball.
+void CheckpointPlugin::touchBall(float now) {
+	if (!rewindMode && playingFromCheckpoint && shotLoaded && !hasQuickCheckpoint &&
+		curCheckpoint < shotInfo.size() && shotInfo[curCheckpoint].save) {
+		saveTimer.touch(now);
+	}
+}
+
 bool CheckpointPlugin::countsGoals() const {
 	return trackGoals || masteryGoals > 0 || currentPracticeMode() == Practice::WeakShots;
 }
