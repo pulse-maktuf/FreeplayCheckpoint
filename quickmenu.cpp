@@ -8,6 +8,7 @@
 
 #include "pch.h"
 #include "CheckpointPlugin.h"
+#include <cmath>
 
 // A small menu for the controller. Pressing the freeze button while frozen
 // opens it. It reuses the buttons that work on shots, so nothing new to set up.
@@ -22,6 +23,7 @@ Variation::Settings CheckpointPlugin::variationSettings() {
 
 void CheckpointPlugin::openQuickMenu() {
 	quickMenu.open = true;
+	quickMenu.editing = false;
 	quickMenu.row = 0;
 	quickMenu.browse = rewindState.atCheckpoint;
 	rewindState.deletion.cancel();
@@ -41,6 +43,27 @@ void CheckpointPlugin::openQuickMenu() {
 std::vector<CheckpointPlugin::QuickMenuRow> CheckpointPlugin::quickMenuRows() {
 	static const char* modes[] = {"Same shot again", "Next one in the preset", "Random", "Ones I miss more often"};
 	std::vector<QuickMenuRow> rows;
+	if (quickMenu.editing) {
+		const bool changed = editingShot();
+		const auto steps = [changed](int value) { return changed ? value : 0; };
+		rows.push_back({QuickMenuItem::BallRight, "Ball left / right", BallNudge::Offset(steps(shotChange.right), "left", "right")});
+		rows.push_back({QuickMenuItem::BallAway, "Ball near / far", BallNudge::Offset(steps(shotChange.away), "nearer", "further")});
+		rows.push_back({QuickMenuItem::BallUp, "Ball height", BallNudge::Offset(steps(shotChange.up), "lower", "higher")});
+		rows.push_back({QuickMenuItem::BallSpeed, "Ball speed", std::to_string(BallNudge::Speed(latest.ball.velocity)) + " km/h"});
+		rows.push_back({QuickMenuItem::Boost, "Boost", std::to_string(static_cast<int>(std::lround(latest.car.boostAmount * 100)))});
+		rows.push_back({QuickMenuItem::Flip, "Flip", latest.car.hasDodge ? "Yes" : "No"});
+		rows.push_back({QuickMenuItem::SwapSides, "Mirror", changed && shotChange.mirrored ? "Yes" : "No"});
+		const size_t shot = editedShot();
+		if (changed && shot < checkpoints.size()) {
+			rows.push_back({QuickMenuItem::SaveEdit, "Save changes", "Shot " + std::to_string(shot + 1)});
+		}
+		rows.push_back({QuickMenuItem::SaveNew, "Save as new shot", "Shot " + std::to_string(checkpoints.size() + 1)});
+		if (changed) {
+			rows.push_back({QuickMenuItem::UndoEdit, "Undo changes", "All"});
+		}
+		rows.push_back({QuickMenuItem::Back, "Back", "Quick menu"});
+		return rows;
+	}
 	rows.push_back({QuickMenuItem::Preset, "Preset", loadedPreset.stem().string()});
 	if (!planRun.running()) {
 		rows.push_back({QuickMenuItem::NextShot, "Next shot", modes[currentPracticeMode()]});
@@ -52,6 +75,7 @@ std::vector<CheckpointPlugin::QuickMenuRow> CheckpointPlugin::quickMenuRows() {
 		rows.push_back({QuickMenuItem::Skip, "Practice this shot", shotInfo[curCheckpoint].skip ? "No, skip it" : "Yes"});
 		rows.push_back({QuickMenuItem::Type, "This one is a", shotInfo[curCheckpoint].save ? "Save" : "Shot"});
 	}
+	rows.push_back({QuickMenuItem::Edit, "Edit this shot", editingShot() ? "Not saved yet" : "Open"});
 	static const char* amounts[] = {"Off", "Small", "Medium", "Large", "Custom"};
 	rows.push_back({QuickMenuItem::Mirror, "Randomly mirror", mirrorLoads ? "On" : "Off"});
 	rows.push_back({QuickMenuItem::Variation, "Change each try", amounts[quickMenu.variation]});
@@ -74,11 +98,43 @@ void CheckpointPlugin::quickMenuMove(int by) {
 	quickMenu.row = (std::min(quickMenu.row, count - 1) + by + count) % count;
 }
 
+// The page for changing the shot. The choice stays on the same line when lines come and go.
+void CheckpointPlugin::quickMenuEdit(QuickMenuItem item, int by) {
+	QuickMenuItem next = item;
+	switch (item) {
+	case QuickMenuItem::BallRight: moveBall(by, 0, 0); break;
+	case QuickMenuItem::BallAway: moveBall(0, by, 0); break;
+	case QuickMenuItem::BallUp: moveBall(0, 0, by); break;
+	case QuickMenuItem::BallSpeed: changeBallSpeed(by); break;
+	case QuickMenuItem::Boost: changeShotCar(by * 10, false); break;
+	case QuickMenuItem::Flip: changeShotCar(0, true); break;
+	case QuickMenuItem::SwapSides: mirrorShotEdit(); break;
+	case QuickMenuItem::SaveEdit: saveShotEdit(); next = QuickMenuItem::BallRight; break;
+	case QuickMenuItem::SaveNew: saveShotEditAsNew(); next = QuickMenuItem::BallRight; break;
+	case QuickMenuItem::UndoEdit: undoShotEdit(); next = QuickMenuItem::BallRight; break;
+	default:
+		quickMenu.editing = false;
+		next = QuickMenuItem::Edit;
+		break;
+	}
+	const auto rows = quickMenuRows();
+	for (size_t i = 0; i < rows.size(); i++) {
+		if (rows[i].item == next) {
+			quickMenu.row = static_cast<int>(i);
+		}
+	}
+}
+
 void CheckpointPlugin::quickMenuChange(int by) {
 	const auto rows = quickMenuRows();
 	const auto item = rows[std::min(static_cast<size_t>(quickMenu.row), rows.size() - 1)].item;
 	auto set = [this](const char* cvar, int value) { cvarManager->getCvar(cvar).setValue(std::to_string(value)); };
-	if (item == QuickMenuItem::Preset) {
+	if (quickMenu.editing) {
+		quickMenuEdit(item, by);
+	} else if (item == QuickMenuItem::Edit) {
+		quickMenu.editing = true;
+		quickMenu.row = 0;
+	} else if (item == QuickMenuItem::Preset) {
 		const auto& presets = quickMenu.presets;
 		const auto at = std::find(presets.begin(), presets.end(), loadedPreset.filename().string());
 		if (presets.empty()) {
@@ -150,7 +206,7 @@ void CheckpointPlugin::renderQuickMenu(CanvasWrapper canvas) {
 	const auto key = [this](const char* command) {
 		return friendlyKey(cvarManager->getCvar(command).getStringValue());
 	};
-	const std::string hints[] = {
+	const std::string hints[] = { // The edit page works the same way.
 		key("cpt_mirror_state_key") + " and " + key("cpt_do_checkpoint_key") + ": choose",
 		key("cpt_prev_checkpoint_key") + " and " + key("cpt_next_checkpoint_key") + ": change",
 		key("cpt_freeze_key") + ": close. Drive to play",
@@ -172,7 +228,7 @@ void CheckpointPlugin::renderQuickMenu(CanvasWrapper canvas) {
 		canvas.DrawString(s, size, size);
 	};
 	canvas.SetColor('\x73', '\xbe', '\xff', '\xff');
-	text(corner.X + pad, "Quick menu", scale);
+	text(corner.X + pad, quickMenu.editing ? "Edit this shot" : "Quick menu", scale);
 	y += line;
 	for (int i = 0; i < static_cast<int>(rows.size()); i++) {
 		if (i == selected) {

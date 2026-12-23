@@ -695,6 +695,32 @@ void CheckpointPlugin::updateDelete() {
 	}
 }
 
+// The frozen moment as it should be saved, with its flip in progress if there is one.
+GameState CheckpointPlugin::stateToSave(DodgeHistoryState& dodge) {
+    GameState saved = latest;
+    // A persisted dodge must correspond to the EXACT stored physics state,
+    // not the interpolated rewind preview (which may blend velocities).
+    if (restoreActiveDodge && rewindState.justLoadedQuickCheckpoint &&
+        quickCheckpointDodge.valid) {
+        // Saving a quick checkpoint preserves its already matched dodge state.
+        saved = quickCheckpoint;
+        dodge = quickCheckpointDodge;
+    } else if (restoreActiveDodge && !history.empty() &&
+        ResumeFrameSelection::Eligible(rewindState.atCheckpoint,
+            rewindState.justLoadedQuickCheckpoint,
+            rewindState.justDeletedCheckpoint, rewindState.deletion.active())) {
+        const double target = std::clamp(
+            history.back().timestamp + static_cast<double>(rewindState.virtualTimeOffset),
+            history.front().timestamp, history.back().timestamp);
+        const auto i = ShotHistory::ResumeIndex(history, target);
+        if (history[i].dodge.valid) {
+            saved = history[i].state;
+            dodge = history[i].dodge;
+        }
+    }
+    return saved;
+}
+
 void CheckpointPlugin::doCheckpoint(std::vector<std::string> command) {
 	{
 		if (!enabled()) {
@@ -762,28 +788,8 @@ void CheckpointPlugin::doCheckpoint(std::vector<std::string> command) {
 		log("adding checkpoint " + std::to_string(checkpoints.size() + 1));
         curCheckpoint = checkpoints.size();
         deletedGap = CheckpointCursor::NO_GAP;
-        GameState saved = latest;
         DodgeHistoryState savedDodge{};
-        // A persisted dodge must correspond to the EXACT stored physics state,
-        // not the interpolated rewind preview (which may blend velocities).
-        if (restoreActiveDodge && rewindState.justLoadedQuickCheckpoint &&
-            quickCheckpointDodge.valid) {
-            // Saving a quick checkpoint preserves its already matched dodge state.
-            saved = quickCheckpoint;
-            savedDodge = quickCheckpointDodge;
-        } else if (restoreActiveDodge && !history.empty() &&
-            ResumeFrameSelection::Eligible(rewindState.atCheckpoint,
-                rewindState.justLoadedQuickCheckpoint,
-                rewindState.justDeletedCheckpoint, rewindState.deletion.active())) {
-            const double target = std::clamp(
-                history.back().timestamp + static_cast<double>(rewindState.virtualTimeOffset),
-                history.front().timestamp, history.back().timestamp);
-            const auto i = ShotHistory::ResumeIndex(history, target);
-            if (history[i].dodge.valid) {
-                saved = history[i].state;
-                savedDodge = history[i].dodge;
-            }
-        }
+        const GameState saved = stateToSave(savedDodge);
         checkpoints.push_back(saved);
         checkpointDodge.push_back(savedDodge);
 		shotInfo.emplace_back();

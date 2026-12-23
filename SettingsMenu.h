@@ -11,6 +11,7 @@
 #include "ShotPacks.h"
 #include "Trainer.h"
 #include "Variation.h"
+#include "ShotTags.h"
 #include <map>
 #include <memory>
 #include <string>
@@ -145,6 +146,7 @@ public:
 	virtual void menuResetPresets(const std::vector<std::string>& presets, bool history) = 0;
 	virtual void menuUndoReset() = 0;
 	virtual void menuSetShotDetails(const ShotSelection& selection, const std::string& name, const std::string& note, const std::string& tags) = 0;
+	virtual void menuTagShots(const ShotSelection& selection, const std::vector<std::string>& before, const std::vector<std::string>& after) = 0;
 	virtual void menuSetShotType(const ShotSelection& selection, bool save) = 0;
 	virtual void menuSkipShots(const ShotSelection& selection, bool skip, bool others) = 0;
 	virtual void menuSetPlans(const std::vector<Trainer::Plan>& plans, size_t current) = 0;
@@ -237,8 +239,9 @@ private:
 	int editBoost = 100;
 	char shotName[61] = "";
 	char shotNote[121] = "";
-	char shotTags[61] = "";
+	char shotTags[121] = "";
 	std::string tagsBefore;
+	void tagButtons();
 	std::string tagFilter; // Only show shots with this tag, "" for all.
 	int sortShots = 0; // 0 = the order in the preset.
 	bool customVariation = false; // Picked "Custom" in the menu.

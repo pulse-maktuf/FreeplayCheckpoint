@@ -50,6 +50,10 @@ it means the flip runs out, and no time means nothing limits it, like after a fl
 next, random mirroring, how much each try changes, and whether a landing ball loads the next try, or to start your practice plan without opening the plugin menu. Up/down picks a line, left/right changes it.
 Drive to close it and play. Nothing is saved or deleted while it is open.
 
+**Edit this shot** in the quick menu moves the ball (left and right are as you see them), and changes its speed, your
+boost and flip, or mirrors the shot. You can drive to try it before saving. **Save changes** updates the shot,
+and **Save as new shot** adds one new shot and leaves the original alone, for making easier or harder versions.
+
 **Command Reference:**
 
 - `cpt_freeze`: activates rewind mode in Freeplay or Custom Training. While frozen: opens or closes the quick menu
@@ -96,8 +100,9 @@ Point at the `(?)` next to a setting to see what it does.
     freeze a shot, switch to another preset and save it there.
   - Tick shots to edit, reorder, lock, copy, move or delete them together. Point at a shot's name to see
     where it starts.
-  - **Edit**: name, a note that shows on screen while the shot is frozen, tags to filter the list, type,
-    boost and flip, or mirror left to right.
+  - **Edit**: name, a note that shows on screen while the shot is frozen, type, boost and flip, or mirror left
+    to right. Click tags to add them, or type your own. Easy, medium and hard also show as a colored dot in the
+    list. With several shots, only the tags you add or remove change.
   - **Practice**: play only some of the shots, or skip some.
   - **Type**: click it to switch between Shot and Save. A save counts when the ball stays out for 2 seconds
     after your first touch. A goal counts as a miss. Without a touch or a goal, the try doesn't count.

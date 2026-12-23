@@ -12,7 +12,7 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 TESTS = (
     "tests/ring_test.cpp", "tests/timeline_test.cpp", "tests/resume_selection_test.cpp", "tests/dodge_history_test.cpp",
     "tests/physics_input_pairing_test.cpp", "tests/flip_angle_bridge_test.cpp", "tests/protocol_test.cpp", "tests/dodge_sidecar_test.cpp",
-    "tests/shot_history_test.cpp", "tests/training_store_test.cpp", "tests/checkpoint_cursor_test.cpp", "tests/delete_confirm_test.cpp", "tests/shot_order_test.cpp", "tests/practice_test.cpp",
+    "tests/shot_history_test.cpp", "tests/training_store_test.cpp", "tests/checkpoint_cursor_test.cpp", "tests/delete_confirm_test.cpp", "tests/shot_order_test.cpp", "tests/practice_test.cpp", "tests/shot_edit_test.cpp",
     "verification/rollback_regression_test.cpp",
 )
 if (ROOT / "ControllerInputOverlay/tests/protocol_test.cpp").is_file():

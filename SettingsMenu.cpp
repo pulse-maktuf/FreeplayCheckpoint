@@ -648,23 +648,7 @@ void SettingsMenu::updateSelection() {
 	changeSent = -10.0;
 }
 
-static std::vector<std::string> splitTags(const std::string& text) {
-	std::vector<std::string> tags;
-	size_t start = 0;
-	while (start <= text.size()) {
-		const size_t end = std::min(text.find(',', start), text.size());
-		const std::string tag = trimmed(text.substr(start, end - start).c_str(), " ");
-		if (!tag.empty()) {
-			tags.push_back(tag);
-		}
-		start = end + 1;
-	}
-	return tags;
-}
-
-static bool sameText(const std::string& a, const std::string& b) {
-	return a.size() == b.size() && containsText(a, b);
-}
+static const ImVec4 DIFFICULTY[] = {ImVec4(0.20f, 0.62f, 0.28f, 1.0f), ImVec4(0.80f, 0.62f, 0.08f, 1.0f), ImVec4(0.78f, 0.22f, 0.20f, 1.0f)};
 
 // The shots to list, in the order to list them.
 std::vector<size_t> SettingsMenu::visibleShots() {
@@ -674,8 +658,8 @@ std::vector<size_t> SettingsMenu::visibleShots() {
 	}
 	const auto& shots = *state.shots;
 	auto matches = [this](const SettingsMenuShot& shot) {
-		const auto tags = splitTags(shot.tags);
-		return std::any_of(tags.begin(), tags.end(), [this](const std::string& tag) { return sameText(tag, tagFilter); });
+		const auto tags = ShotTags::Split(shot.tags);
+		return std::any_of(tags.begin(), tags.end(), [this](const std::string& tag) { return ShotTags::Same(tag, tagFilter); });
 	};
 	if (!tagFilter.empty() && std::none_of(shots.begin(), shots.end(), matches)) {
 		tagFilter.clear(); // Another preset, or the last one was removed.
@@ -768,6 +752,64 @@ static void shotPicture(const SettingsMenuShot& shot, int index, int mastery) {
 	ImGui::EndTooltip();
 }
 
+// Click a tag to add or remove it. Works on the text field, so typing still works too.
+void SettingsMenu::tagButtons() {
+	const float font = ImGui::GetFontSize();
+	const float start = font * 6.0f, right = font * 34.0f;
+	const float gap = font * 0.35f;
+	auto tags = ShotTags::Split(shotTags);
+	bool changed = false;
+	float x = start;
+	auto button = [&](const std::string& tag, const ImVec4* color) {
+		const float width = ImGui::CalcTextSize(tag.c_str()).x + ImGui::GetStyle().FramePadding.x * 2.0f;
+		if (x > start && x + width > right) {
+			x = start;
+		}
+		if (x > start) {
+			ImGui::SameLine(x);
+		} else {
+			ImGui::SetCursorPosX(start);
+		}
+		x += width + gap;
+		const bool on = ShotTags::Has(tags, tag);
+		const ImVec4 lit = color ? *color : ImGui::GetStyleColorVec4(ImGuiCol_ButtonActive);
+		const ImVec4 off = color ? ImVec4(color->x * 0.35f, color->y * 0.35f, color->z * 0.35f, 1.0f) : ImGui::GetStyleColorVec4(ImGuiCol_FrameBg);
+		const ImVec4 hover(lit.x * 0.8f, lit.y * 0.8f, lit.z * 0.8f, 1.0f);
+		ImGui::PushStyleColor(ImGuiCol_Button, on ? lit : off);
+		ImGui::PushStyleColor(ImGuiCol_ButtonHovered, on ? lit : hover);
+		ImGui::PushStyleColor(ImGuiCol_ButtonActive, lit);
+		if (ImGui::Button((tag + "##tag").c_str())) {
+			if (on) {
+				ShotTags::Remove(tags, tag);
+			} else if (ShotTags::Join(tags).size() + tag.size() + 2 < sizeof(shotTags)) {
+				ShotTags::Add(tags, tag);
+			}
+			changed = true;
+		}
+		ImGui::PopStyleColor(3);
+	};
+	for (int i = 0; i < 3; i++) {
+		button(ShotTags::Difficulty[i], &DIFFICULTY[i]);
+	}
+	x = start;
+	ShotTags::List known(std::begin(ShotTags::Difficulty), std::end(ShotTags::Difficulty));
+	for (const char* tag : ShotTags::Common) {
+		button(tag, nullptr);
+		known.push_back(tag);
+	}
+	for (const auto& shot : *state.shots) { // Your own tags in this preset.
+		for (const auto& tag : ShotTags::Split(shot.tags)) {
+			if (!ShotTags::Has(known, tag) && known.size() < 40) {
+				button(tag, nullptr);
+				known.push_back(tag);
+			}
+		}
+	}
+	if (changed) {
+		std::snprintf(shotTags, sizeof(shotTags), "%s", ShotTags::Join(tags).c_str());
+	}
+}
+
 void SettingsMenu::shotsTab(SettingsMenuHost& host) {
 	updateSelection();
 	heading("Preset");
@@ -832,8 +874,8 @@ void SettingsMenu::shotsTab(SettingsMenuHost& host) {
 		ImGui::Combo("##sort", &sortShots, sorts, 4);
 		std::vector<std::string> tags;
 		for (const auto& shot : *state.shots) {
-			for (const auto& tag : splitTags(shot.tags)) {
-				if (std::none_of(tags.begin(), tags.end(), [&tag](const std::string& t) { return sameText(t, tag); })) {
+			for (const auto& tag : ShotTags::Split(shot.tags)) {
+				if (std::none_of(tags.begin(), tags.end(), [&tag](const std::string& t) { return ShotTags::Same(t, tag); })) {
 					tags.push_back(tag);
 				}
 			}
@@ -846,7 +888,7 @@ void SettingsMenu::shotsTab(SettingsMenuHost& host) {
 					tagFilter.clear();
 				}
 				for (const auto& tag : tags) {
-					if (ImGui::Selectable(tag.c_str(), sameText(tag, tagFilter))) {
+					if (ImGui::Selectable(tag.c_str(), ShotTags::Same(tag, tagFilter))) {
 						tagFilter = tag;
 					}
 				}
@@ -866,8 +908,14 @@ void SettingsMenu::shotsTab(SettingsMenuHost& host) {
 			const auto& shot = (*state.shots)[selection.shots.front()];
 			std::snprintf(shotName, sizeof(shotName), "%s", shot.name.c_str());
 			std::snprintf(shotNote, sizeof(shotNote), "%s", shot.note.c_str());
-			std::snprintf(shotTags, sizeof(shotTags), "%s", shot.tags.c_str());
-			tagsBefore = shot.tags;
+			auto common = ShotTags::Split(shot.tags); // The ones all ticked shots have.
+			for (size_t i : selection.shots) {
+				const auto tags = ShotTags::Split((*state.shots)[i].tags);
+				common.erase(std::remove_if(common.begin(), common.end(), [&tags](const std::string& tag) {
+					return !ShotTags::Has(tags, tag); }), common.end());
+			}
+			tagsBefore = ShotTags::Join(common);
+			std::snprintf(shotTags, sizeof(shotTags), "%s", tagsBefore.c_str());
 			shotEdit = {};
 			open = "Edit shots";
 		}
@@ -998,8 +1046,10 @@ void SettingsMenu::shotsTab(SettingsMenuHost& host) {
 			ImGui::Text("Change %d shots", static_cast<int>(selection.shots.size()));
 			ImGui::Spacing();
 		}
-		text("Tags", "##tags", "flick, easy", shotTags, sizeof(shotTags));
-		tooltip("For finding shots in the list. Put commas between them.");
+		text("Tags", "##tags", "Click some below, or type your own", shotTags, sizeof(shotTags));
+		tooltip(one ? "For finding shots in the list. Put commas between them." :
+			"The tags these shots share. Each shot also keeps its other tags.");
+		tagButtons();
 		ImGui::Spacing();
 		auto pick = [&](const char* label, const char* id, int value, const char* no, const char* yes) {
 			const char* options[] = {"Leave as it is", no, yes};
@@ -1031,8 +1081,10 @@ void SettingsMenu::shotsTab(SettingsMenuHost& host) {
 		const bool saves = shotEdit.boost >= 0 || shotEdit.flip >= 0 || shotEdit.mirror;
 		beginDisabled(none || busy);
 		if (ImGui::Button("Save changes")) {
-			if (one || shotTags != tagsBefore) { // Leave the tags of a group alone unless you typed something.
+			if (one) {
 				host.menuSetShotDetails(selection, shotName, shotNote, shotTags);
+			} else if (shotTags != tagsBefore) {
+				host.menuTagShots(selection, ShotTags::Split(tagsBefore), ShotTags::Split(shotTags));
 			}
 			if (saves || shotEdit.save >= 0) {
 				host.menuEditShots(selection, shotEdit);
@@ -1108,11 +1160,18 @@ void SettingsMenu::shotsTab(SettingsMenuHost& host) {
 				lastClicked = at;
 			}
 			cell(1);
+			const int difficulty = shot.tags.empty() ? -1 : ShotTags::DifficultyOf(ShotTags::Split(shot.tags));
+			if (difficulty >= 0) { // A green, yellow or red dot.
+				const ImVec2 at = ImGui::GetCursorScreenPos();
+				ImGui::GetWindowDrawList()->AddCircleFilled(ImVec2(at.x + font * 0.3f, at.y + ImGui::GetFrameHeight() * 0.5f), font * 0.28f,
+					ImGui::GetColorU32(DIFFICULTY[difficulty]), 12);
+				ImGui::SetCursorPosX(ImGui::GetCursorPosX() + font * 0.9f);
+			}
 			if (shot.name.empty()) {
 				ImGui::TextDisabled("%s", shot.ball.c_str());
 			} else {
 				const ImVec2 at = ImGui::GetCursorScreenPos(); // Long names must not run into the next column.
-				ImGui::PushClipRect(at, ImVec2(at.x + widths[1] - font * 0.5f, at.y + ImGui::GetFrameHeight()), true);
+				ImGui::PushClipRect(at, ImVec2(at.x + widths[1] - font * (difficulty >= 0 ? 1.4f : 0.5f), at.y + ImGui::GetFrameHeight()), true);
 				ImGui::TextUnformatted(shot.name.c_str());
 				ImGui::PopClipRect();
 			}
@@ -2057,7 +2116,7 @@ void SettingsMenu::trainingTab(SettingsMenuHost& host) {
 		}
 	}
 
-	if (section("Every try", true)) {
+	if (section("Every try", false)) {
 		ImGui::TextDisabled("A try ends when you press %s, or automatically with these:", load.c_str());
 		checkbox(host, "After a goal or a save", "cpt_reset_on_goal",
 			"Loads the next try when you score. For shots marked as Save, 2 seconds after your first touch,\nor right away if the ball goes in. Without a touch it doesn't count. Freeplay only.");

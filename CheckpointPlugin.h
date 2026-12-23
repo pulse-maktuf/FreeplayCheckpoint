@@ -22,6 +22,8 @@
 #include "ShotOrder.h"
 #include "Practice.h"
 #include "Variation.h"
+#include "BallNudge.h"
+#include "ShotTags.h"
 #include "PresetPack.h"
 #include "DodgeHistory.h"
 #include "DodgeCheckpointStore.h"
@@ -311,7 +313,8 @@ private:
 	void renamePlanPreset(const std::string& from, const std::string& to);
 
 	// Quick menu
-	enum class QuickMenuItem { Preset, NextShot, Tries, Skip, Type, PlanName, SkipStep, Mirror, Variation, BallLands, Plan };
+	enum class QuickMenuItem { Preset, NextShot, Tries, Skip, Type, PlanName, SkipStep, Mirror, Variation, BallLands, Plan,
+		Edit, BallRight, BallAway, BallUp, BallSpeed, Boost, Flip, SwapSides, SaveEdit, SaveNew, UndoEdit, Back };
 	struct QuickMenuRow {
 		QuickMenuItem item;
 		std::string label;
@@ -319,6 +322,7 @@ private:
 	};
 	struct {
 		bool open = false;
+		bool editing = false; // The page for changing the shot.
 		int row = 0;
 		bool browse = false; // Whether a saved shot was on screen.
 		std::vector<std::string> presets;
@@ -326,6 +330,34 @@ private:
 		::Variation::Settings custom; // Your own amounts, to come back to. Empty if there are none.
 	} quickMenu;
 	void openQuickMenu();
+	void quickMenuEdit(QuickMenuItem item, int by);
+
+	// Changing the frozen shot
+	struct {
+		bool active = false;
+		std::uint64_t id = 0; // The saved shot, 0 if it wasn't one.
+		bool mirroredLoad = false; // It was on screen mirrored.
+		bool mirrored = false;
+		GameState original;
+		DodgeHistoryState originalDodge;
+		std::uint64_t shown = 0;
+		float forwardX = 0, forwardY = 1;
+		Vector direction{ 0, 1, 0 };
+		int right = 0, away = 0, up = 0; // Steps from where the ball was.
+	} shotChange;
+	bool editingShot();
+	size_t editedShot();
+	void beginShotEdit();
+	void showShotEdit();
+	void moveBall(int right, int away, int up);
+	void changeBallSpeed(int by);
+	void changeShotCar(int boost, bool flip);
+	void mirrorShotEdit();
+	void finishShotEdit(size_t index, const DodgeHistoryState& dodge, bool mirroredLoad);
+	void saveShotEdit();
+	void saveShotEditAsNew();
+	void undoShotEdit();
+	GameState stateToSave(DodgeHistoryState& dodge);
 	::Variation::Settings variationSettings();
 	std::vector<QuickMenuRow> quickMenuRows();
 	void quickMenuMove(int by);
@@ -439,6 +471,7 @@ private:
 	void menuResetPresets(const std::vector<std::string>& presets, bool history) override;
 	void menuUndoReset() override;
 	void menuSetShotDetails(const ShotSelection& selection, const std::string& name, const std::string& note, const std::string& tags) override;
+	void menuTagShots(const ShotSelection& selection, const std::vector<std::string>& before, const std::vector<std::string>& after) override;
 	void menuSetShotType(const ShotSelection& selection, bool save) override;
 	void menuSkipShots(const ShotSelection& selection, bool skip, bool others) override;
 	void menuSetPlans(const std::vector<Trainer::Plan>& plans, size_t current) override;

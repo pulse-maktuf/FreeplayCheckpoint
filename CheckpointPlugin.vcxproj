@@ -133,6 +133,7 @@
     <ClCompile Include="practice.cpp" />
     <ClCompile Include="trainer.cpp" />
     <ClCompile Include="quickmenu.cpp" />
+    <ClCompile Include="shotedit.cpp" />
     <ClCompile Include="packs.cpp" />
   </ItemGroup>
   <ItemGroup>
@@ -152,6 +153,8 @@
     <ClInclude Include="Practice.h" />
     <ClInclude Include="Trainer.h" />
     <ClInclude Include="Variation.h" />
+    <ClInclude Include="BallNudge.h" />
+    <ClInclude Include="ShotTags.h" />
     <ClInclude Include="ShotPacks.h" />
     <ClInclude Include="StarterShots.h" />
     <ClInclude Include="FlipStatus.h" />

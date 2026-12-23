@@ -261,7 +261,7 @@ void CheckpointPlugin::renderGhost(CanvasWrapper canvas) {
 	}
 }
 
-// With several shots, only the tags change.
+// For one shot.
 void CheckpointPlugin::menuSetShotDetails(const ShotSelection& selection, const std::string& name,
 	const std::string& note, const std::string& tags) {
 	runMenuAction([this, selection, name, note, tags] {
@@ -270,11 +270,26 @@ void CheckpointPlugin::menuSetShotDetails(const ShotSelection& selection, const 
 			return;
 		}
 		for (size_t i : selection.shots) {
-			if (selection.shots.size() == 1) {
-				shotInfo[i].name = ShotInfoStore::CleanName(name);
-				shotInfo[i].note = ShotInfoStore::CleanName(note, ShotInfoStore::MaxNote);
-			}
-			shotInfo[i].tags = ShotInfoStore::CleanName(tags);
+			shotInfo[i].name = ShotInfoStore::CleanName(name);
+			shotInfo[i].note = ShotInfoStore::CleanName(note, ShotInfoStore::MaxNote);
+			shotInfo[i].tags = ShotInfoStore::CleanName(tags, ShotInfoStore::MaxNote);
+		}
+		infoRevision++;
+		infoChanged = true;
+	});
+}
+
+// Adds and removes tags, and leaves the other tags of each shot alone.
+void CheckpointPlugin::menuTagShots(const ShotSelection& selection, const std::vector<std::string>& before,
+	const std::vector<std::string>& after) {
+	runMenuAction([this, selection, before, after] {
+		std::vector<bool> selected;
+		if (!selectShots(selection, selected)) {
+			return;
+		}
+		for (size_t i : selection.shots) {
+			auto& tags = shotInfo[i].tags;
+			tags = ShotInfoStore::CleanName(ShotTags::Join(ShotTags::Change(ShotTags::Split(tags), before, after)), ShotInfoStore::MaxNote);
 		}
 		infoRevision++;
 		infoChanged = true;

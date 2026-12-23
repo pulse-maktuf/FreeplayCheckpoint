@@ -134,7 +134,7 @@ bool Save(const std::filesystem::path& preset, const std::vector<State>& shots, 
             // On its own line, which older versions skip.
             if (s.extra())
                 out << "x " << s.skip << ' ' << s.save << ' ' << s.bestSeconds << ' ' << s.bestSpeed << ' ' << s.streak << ' '
-                    << s.bestStreak << '\t' << CleanName(s.tags) << '\t' << CleanName(s.note, MaxNote) << '\n';
+                    << s.bestStreak << '\t' << CleanName(s.tags, MaxNote) << '\t' << CleanName(s.note, MaxNote) << '\n';
         }
         out.close();
         if (!out) {
@@ -198,7 +198,7 @@ std::vector<ShotInfo> Load(const std::filesystem::path& preset, const std::vecto
                 last->bestSpeed = extra.bestSpeed;
                 last->streak = extra.streak;
                 last->bestStreak = extra.bestStreak;
-                last->tags = CleanName(extra.tags);
+                last->tags = CleanName(extra.tags, MaxNote);
                 last->note = CleanName(extra.note, MaxNote);
             }
             last = nullptr;
