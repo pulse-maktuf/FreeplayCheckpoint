@@ -69,7 +69,9 @@ and **Save as new shot** adds one new shot and leaves the original alone, for ma
 - `cpt_prev_checkpoint` / `cpt_next_checkpoint`: loads the previous/next saved checkpoint
 - `cpt_rand_checkpoint`: loads a random saved checkpoint
 - `cpt_lock_checkpoint`: locks/unlocks the current checkpoint to prevent/allow its deletion.
-- `cpt_mirror_state`: when frozen, mirrors car and ball to opposide side of field.
+- `cpt_mirror_state`: when frozen, mirrors car and ball to the opposite side of the field. A saved shot stays the same
+  shot, with its number and scores, and stays mirrored until you press it again, switch preset or close the game. The
+  saved shot itself doesn't change. To change it for good, use **Edit** on the Shots tab.
 - `cpt_freeze_ball`:
   - In rewind mode: unfreezes the player's car while keeping the ball frozen
   - While playing: freezes the ball without freezing the player's car

@@ -156,6 +156,7 @@ private:
 		ShotOrder::Order order; // The shots that were kept.
 		ShotOrder::Position position; // Before the delete.
 		bool onScreen = false; // Whether one of the deleted shots was, as shown.
+		bool mirrored = false; // It was on its other side.
 		GameState shown;
 		int revision = -1; // Undo is only safe while shotsRevision is still this.
 	} deletedShots;
@@ -255,7 +256,8 @@ private:
 	float countdownEnd = 0; // Game time, 0 while not counting down.
 	float countdownLeft = 0;
 	bool shotLoaded = false; // Whether a saved checkpoint is on screen or being played.
-	bool shotMirrored = false;
+	bool shotMirrored = false; // On its other side.
+	std::set<std::uint64_t> mirroredShots; // Which ones the player mirrored, by id. Until the preset or the game is closed.
 	std::uint64_t ghostKey = 0; // Content of the loaded checkpoint.
 	std::unordered_map<std::uint64_t, Ghost> ghosts; // Until the game closes.
 	std::vector<Vector> ghostPath;
@@ -459,6 +461,7 @@ private:
     std::size_t publishedIndex = static_cast<std::size_t>(-1);
 	void loadLatestCheckpoint();
 	void loadCurCheckpoint();
+	void loadShot(bool mirrored);
 	void detachFromCheckpoint();
 	void deleteCurCheckpoint();
 	bool deleteShots(const std::vector<bool>& removed);

@@ -513,6 +513,18 @@ void CheckpointPlugin::mirrorState(std::vector<std::string> command) {
 	if (!enabledLoads() || !rewindMode) {
 		return;
 	}
+	if (rewindState.atCheckpoint && curCheckpoint < shotInfo.size()) {
+		// Still the same shot, seen from the other side. The saved one doesn't change.
+		const bool mirrored = !shotMirrored;
+		if (!mirrorLoads) { // Otherwise the side is random every time.
+			const auto id = shotInfo[curCheckpoint].id;
+			mirrored ? (void)mirroredShots.insert(id) : (void)mirroredShots.erase(id);
+		}
+		const int tries = triesAtShot;
+		loadShot(mirrored);
+		triesAtShot = tries;
+		return;
+	}
 	rewindState.atCheckpoint = false;
 	hasQuickCheckpoint = true;
 	quickCheckpoint = latest.mirror();
@@ -648,6 +660,7 @@ bool CheckpointPlugin::deleteShots(const std::vector<bool>& removed) {
 	deletedShots.shown = latest;
 	const bool onScreen = rewindMode && rewindState.atCheckpoint && removed[curCheckpoint];
 	deletedShots.onScreen = onScreen;
+	deletedShots.mirrored = onScreen && shotMirrored;
 	if (onScreen) {
 		rewindState.atCheckpoint = false;
 	}
@@ -687,6 +700,7 @@ bool CheckpointPlugin::undoDelete() {
 	rewindState.deletion.cancel();
 	if (showing) {
 		rewindState.atCheckpoint = true;
+		shotMirrored = deletedShots.mirrored;
 		rewindState.justDeletedCheckpoint = false;
 		rewindState.justLoadedQuickCheckpoint = false;
 		hasQuickCheckpoint = false;
@@ -894,9 +908,14 @@ void CheckpointPlugin::detachFromCheckpoint() {
 }
 
 void CheckpointPlugin::loadCurCheckpoint() {
+	loadShot(mirrorLoads ? rand() % 2 == 0 :
+		curCheckpoint < shotInfo.size() && mirroredShots.count(shotInfo[curCheckpoint].id) > 0);
+}
+
+// Loads the current shot, on its own side or on the other one.
+void CheckpointPlugin::loadShot(bool mirrored) {
     deletedGap = CheckpointCursor::NO_GAP;
     auto checkpoint = checkpoints.at(curCheckpoint);
-    bool mirrored = mirrorLoads && rand() % 2 == 0;
     if (mirrored) checkpoint = checkpoint.mirror();
     // Never apply unmirrored dodge direction/torque to a mirrored checkpoint.
     const DodgeHistoryState* dodge = !mirrored && curCheckpoint < checkpointDodge.size() &&
@@ -927,6 +946,7 @@ void CheckpointPlugin::loadGameState(const GameState& state, const DodgeHistoryS
 	countdownEnd = 0;
 	triesAtShot = 0;
 	shotLoaded = false;
+	shotMirrored = false;
 	latest = state;
     selectedCheckpointDodge = dodge ? *dodge : DodgeHistoryState{};
     historyBoundaryPending = true;
@@ -1649,6 +1669,9 @@ void CheckpointPlugin::renderCorner(CanvasWrapper canvas) {
 	}
 	if (planRun.running() && planRun.step() < planSteps().size()) {
 		text("Step " + std::to_string(planRun.step() + 1) + " of " + std::to_string(planSteps().size()) + ", " + planTimeLeft(), smallText);
+	}
+	if (shotMirrored) {
+		text("Mirrored", smallText);
 	}
 	const auto& info = shotInfo[curCheckpoint];
 	std::string title = info.name;

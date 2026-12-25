@@ -58,7 +58,7 @@ namespace {
 			"While frozen: saves this moment as a shot.\nWhile playing: loads your last shot.\nHold it on a saved shot to delete the shot. Press again to undo."},
 		{"cpt_prev_checkpoint", "Previous shot", "XboxTypeS_DPad_Left", "Goes to the previous saved shot in this preset."},
 		{"cpt_next_checkpoint", "Next shot", "XboxTypeS_DPad_Right", "Goes to the next saved shot in this preset."},
-		{"cpt_mirror_state", "Mirror shot", "XboxTypeS_DPad_Up", "While frozen: flips the shot to the other side of the field."},
+		{"cpt_mirror_state", "Mirror shot", "XboxTypeS_DPad_Up", "While frozen: flips the shot to the other side of the field, and back. It stays the same shot."},
 		{"cpt_copy", "Copy shot", "C", "Copies the shot so you can paste it to a friend."},
 		{"cpt_paste", "Paste shot", "V", "Loads a shot that you copied or that a friend sent you."},
 		{"cpt_freeze_ball", "Freeze only the ball", "",
