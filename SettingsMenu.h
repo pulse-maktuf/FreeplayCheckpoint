@@ -23,6 +23,7 @@ std::string friendlyKey(const std::string& key);
 struct SettingsMenuBinding {
 	std::string key;      // Key configured for the command, "" for none.
 	bool applied = false; // Whether that key currently runs the command.
+	std::string inUse; // The button that runs it now, maybe bound by hand. Empty if none.
 };
 
 struct SettingsMenuShot {
@@ -200,6 +201,7 @@ private:
 	void variationSection(SettingsMenuHost& host);
 	int combo(const char* label, const std::vector<const char*>& options, int current, const char* help);
 	void updateSelection();
+	std::string press(const char* command);
 	void setupControlsButton(SettingsMenuHost& host);
 	void bindingRow(SettingsMenuHost& host, const char* command, const char* label, const char* help);
 	void updateCapture(SettingsMenuHost& host);

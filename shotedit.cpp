@@ -77,23 +77,13 @@ void CheckpointPlugin::showShotEdit() {
 
 void CheckpointPlugin::moveBall(int right, int away, int up) {
 	beginShotEdit();
-	Vector& ball = latest.ball.location;
-	const float x = shotChange.forwardX, y = shotChange.forwardY;
-	Vector to = ball;
-	to.X += (away * x - right * y) * BallNudge::Step;
-	to.Y += (away * y + right * x) * BallNudge::Step;
-	to.Z += up * BallNudge::Step;
-	if (up < 0 && to.Z < BallNudge::Radius && ball.Z > BallNudge::Radius + 1.0f) {
-		to.Z = 93.15f; // Onto the ground.
+	Vector start = shotChange.original.ball.location;
+	if (shotChange.mirrored) {
+		start.X *= -1;
 	}
-	if (!BallNudge::Allowed(ball, to, latest.car.actorState.location)) {
-		return;
+	if (BallNudge::Move(start, latest.ball.location, shotChange.moved, shotChange.forwardX, shotChange.forwardY, { right, away, up })) {
+		showShotEdit();
 	}
-	ball = to;
-	shotChange.right += right;
-	shotChange.away += away;
-	shotChange.up += up;
-	showShotEdit();
 }
 
 void CheckpointPlugin::changeBallSpeed(int by) {
@@ -125,7 +115,7 @@ void CheckpointPlugin::mirrorShotEdit() {
 	shotChange.mirrored = !shotChange.mirrored;
 	shotChange.forwardX *= -1;
 	shotChange.direction.X *= -1;
-	shotChange.right *= -1;
+	shotChange.moved.right *= -1;
 	showShotEdit();
 }
 

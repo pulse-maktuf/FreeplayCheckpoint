@@ -25,6 +25,7 @@ void CheckpointPlugin::openQuickMenu() {
 	quickMenu.open = true;
 	quickMenu.editing = false;
 	quickMenu.row = 0;
+	quickMenu.hints = quickMenuHints();
 	quickMenu.browse = rewindState.atCheckpoint;
 	rewindState.deletion.cancel();
 	const auto variation = variationSettings();
@@ -40,6 +41,28 @@ void CheckpointPlugin::openQuickMenu() {
 	});
 }
 
+// The player's own buttons. Leaves out what has no button.
+std::vector<std::string> CheckpointPlugin::quickMenuHints() {
+	const auto pair = [this](const char* first, const char* second) {
+		const std::string a = boundKey(first), b = boundKey(second);
+		if (a.empty() && b.empty()) {
+			return std::string();
+		}
+		return a.empty() || b.empty() || a == b ? friendlyKey(a.empty() ? b : a) : friendlyKey(a) + " and " + friendlyKey(b);
+	};
+	std::vector<std::string> hints;
+	const auto add = [&hints](const std::string& keys, const char* what) {
+		if (!keys.empty()) {
+			hints.push_back(keys + ": " + what);
+		}
+	};
+	add(pair("cpt_mirror_state", "cpt_do_checkpoint"), "choose");
+	add(pair("cpt_prev_checkpoint", "cpt_next_checkpoint"), "change");
+	add(pair("cpt_freeze", "cpt_freeze"), "close");
+	hints.push_back("Drive to play");
+	return hints;
+}
+
 std::vector<CheckpointPlugin::QuickMenuRow> CheckpointPlugin::quickMenuRows() {
 	static const char* modes[] = {"Same shot again", "Next one in the preset", "Random", "Ones I miss more often"};
 	std::vector<QuickMenuRow> rows;
@@ -47,9 +70,9 @@ std::vector<CheckpointPlugin::QuickMenuRow> CheckpointPlugin::quickMenuRows() {
 		const bool changed = editingShot();
 		const auto steps = [changed](int value) { return changed ? value : 0; };
 		rows.push_back({QuickMenuItem::Back, "Back", "Quick menu"});
-		rows.push_back({QuickMenuItem::BallRight, "Ball left / right", BallNudge::Offset(steps(shotChange.right), "left", "right")});
-		rows.push_back({QuickMenuItem::BallAway, "Ball near / far", BallNudge::Offset(steps(shotChange.away), "nearer", "further")});
-		rows.push_back({QuickMenuItem::BallUp, "Ball height", BallNudge::Offset(steps(shotChange.up), "lower", "higher")});
+		rows.push_back({QuickMenuItem::BallRight, "Ball left / right", BallNudge::Offset(steps(shotChange.moved.right), "left", "right")});
+		rows.push_back({QuickMenuItem::BallAway, "Ball near / far", BallNudge::Offset(steps(shotChange.moved.away), "nearer", "further")});
+		rows.push_back({QuickMenuItem::BallUp, "Ball height", BallNudge::Offset(steps(shotChange.moved.up), "lower", "higher")});
 		rows.push_back({QuickMenuItem::BallSpeed, "Ball speed", std::to_string(BallNudge::Speed(latest.ball.velocity)) + " km/h"});
 		rows.push_back({QuickMenuItem::Boost, "Boost", std::to_string(static_cast<int>(std::lround(latest.car.boostAmount * 100)))});
 		rows.push_back({QuickMenuItem::Flip, "Flip", latest.car.hasDodge ? "Yes" : "No"});
@@ -76,7 +99,9 @@ std::vector<CheckpointPlugin::QuickMenuRow> CheckpointPlugin::quickMenuRows() {
 		rows.push_back({QuickMenuItem::Tries, "Tries per shot", std::to_string(triesPerShot)});
 	}
 	if (rewindState.atCheckpoint && curCheckpoint < shotInfo.size()) {
-		rows.push_back({QuickMenuItem::Skip, "Practice this shot", shotInfo[curCheckpoint].skip ? "No, skip it" : "Yes"});
+		if (currentPracticeMode() != Practice::SameShot) { // Otherwise nothing gets picked.
+			rows.push_back({QuickMenuItem::Skip, "Skip this shot", shotInfo[curCheckpoint].skip ? "Yes" : "No"});
+		}
 		rows.push_back({QuickMenuItem::Type, "This one is a", shotInfo[curCheckpoint].save ? "Save" : "Shot"});
 	}
 	if (planRun.running()) {
@@ -203,15 +228,14 @@ void CheckpointPlugin::renderQuickMenu(CanvasWrapper canvas) {
 	const int pad = static_cast<int>(8 * scale);
 	const Vector2 corner = { static_cast<int>(screen.X * 0.04f), static_cast<int>(screen.Y * 0.28f) };
 	const int column = static_cast<int>(130 * scale);
-	const auto key = [this](const char* command) {
-		return friendlyKey(cvarManager->getCvar(command).getStringValue());
-	};
-	const std::string hints[] = { // The edit page works the same way.
-		key("cpt_mirror_state_key") + " and " + key("cpt_do_checkpoint_key") + ": choose",
-		key("cpt_prev_checkpoint_key") + " and " + key("cpt_next_checkpoint_key") + ": change",
-		key("cpt_freeze_key") + ": close. Drive to play",
-	};
-	float width = 330 * scale;
+	const auto& hints = quickMenu.hints; // The edit page works the same way.
+	std::string title = quickMenu.editing ? "Edit this shot" : "Quick menu";
+	const auto& car = latest.car.actorState;
+	if (quickMenu.editing && editingShot() && BallNudge::InsideCar(latest.ball.location, car.location, car.rotation.Pitch * CONST_UnrRotToRad,
+			car.rotation.Yaw * CONST_UnrRotToRad, car.rotation.Roll * CONST_UnrRotToRad)) {
+		title += ": the ball is inside the car";
+	}
+	float width = std::max(330 * scale, canvas.GetStringSize(title, scale, scale).X + 2 * pad);
 	for (const auto& row : rows) {
 		width = std::max(width, column + canvas.GetStringSize("< " + row.value + " >", scale, scale).X + 2 * pad);
 	}
@@ -221,14 +245,14 @@ void CheckpointPlugin::renderQuickMenu(CanvasWrapper canvas) {
 	const int lines = static_cast<int>(rows.size()) + 1;
 	canvas.SetColor(0, 0, 0, '\xbe');
 	canvas.SetPosition(corner);
-	canvas.FillBox(Vector2{ static_cast<int>(width), lines * line + 3 * line * 7 / 10 + 3 * pad });
+	canvas.FillBox(Vector2{ static_cast<int>(width), lines * line + static_cast<int>(hints.size()) * line * 7 / 10 + 3 * pad });
 	int y = corner.Y + pad;
 	const auto text = [&](int x, const std::string& s, float size) {
 		canvas.SetPosition(Vector2{ x, y });
 		canvas.DrawString(s, size, size);
 	};
 	canvas.SetColor('\x73', '\xbe', '\xff', '\xff');
-	text(corner.X + pad, quickMenu.editing ? "Edit this shot" : "Quick menu", scale);
+	text(corner.X + pad, title, scale);
 	y += line;
 	for (int i = 0; i < static_cast<int>(rows.size()); i++) {
 		if (i == selected) {

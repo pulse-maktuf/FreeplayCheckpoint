@@ -332,10 +332,12 @@ private:
 		int row = 0;
 		bool browse = false; // Whether a saved shot was on screen.
 		std::vector<std::string> presets;
+		std::vector<std::string> hints; // Which buttons to use.
 		::Variation::Amount variation = ::Variation::Off;
 		::Variation::Settings custom; // Your own amounts, to come back to. Empty if there are none.
 	} quickMenu;
 	void openQuickMenu();
+	std::vector<std::string> quickMenuHints();
 	void quickMenuEdit(QuickMenuItem item, int by);
 
 	// Changing the frozen shot
@@ -349,7 +351,7 @@ private:
 		std::uint64_t shown = 0;
 		float forwardX = 0, forwardY = 1;
 		Vector direction{ 0, 1, 0 };
-		int right = 0, away = 0, up = 0; // Steps from where the ball was.
+		BallNudge::Steps moved; // From where the ball was.
 	} shotChange;
 	bool editingShot();
 	size_t editedShot();
@@ -430,6 +432,7 @@ private:
 	void updateDelete();
 	bool checkpointButtonHeld();
 	std::string checkpointButtonName();
+	std::string boundKey(const std::string& command);
 	void showNotice(const std::string& text);
 	void loadRandomCheckpoint();
 	void loadCheckpointState(const GameState&, const DodgeHistoryState* dodge = nullptr);

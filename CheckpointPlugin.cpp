@@ -588,7 +588,8 @@ bool CheckpointPlugin::checkpointButtonHeld() {
 }
 
 std::string CheckpointPlugin::checkpointButtonName() {
-	return checkpointButton.empty() ? "the save button" : friendlyKey(checkpointButton);
+	const std::string key = isBound(checkpointButton, "cpt_do_checkpoint") ? checkpointButton : boundKey("cpt_do_checkpoint");
+	return key.empty() ? "" : friendlyKey(key);
 }
 
 void CheckpointPlugin::deleteCurCheckpoint() {
@@ -684,7 +685,7 @@ void CheckpointPlugin::updateDelete() {
 		deleteCurCheckpoint();
 		break;
 	case DeleteConfirm::Result::Cancelled:
-		if (wasHolding) {
+		if (wasHolding && !checkpointButtonName().empty()) {
 			showNotice("Hold " + checkpointButtonName() + " to delete this shot");
 		}
 		break;
@@ -1547,7 +1548,7 @@ void CheckpointPlugin::Render(CanvasWrapper canvas) {
 	} else if (rewindState.justDeletedCheckpoint) {
 		const size_t count = deletedShots.before.shots.size() - checkpoints.size();
 		showMessage(canvas, (count == 1 ? "Shot " + std::to_string(deletedGap + 1) : std::to_string(count) + " shots") +
-			" deleted. Press " + checkpointButtonName() + " to undo");
+			" deleted" + (checkpointButtonName().empty() ? "" : ". Press " + checkpointButtonName() + " to undo"));
 	} else if (!notice.empty() && now < noticeUntil) {
 		showMessage(canvas, notice);
 	}

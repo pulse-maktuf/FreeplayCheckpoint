@@ -64,7 +64,7 @@ and **Save as new shot** adds one new shot and leaves the original alone, for ma
   - In rewind mode, right after deleting a checkpoint: puts it back
   - While playing: loads the latest checkpoint
   - In a replay, saves the currently selected car & ball as a checkpoint
-  - If **Disable delete on checkpoint button** is checked, this command never deletes checkpoints
+  - If **Only delete shots from this menu** is checked, this command never deletes checkpoints
   - After a goal, even during the explosion: resets the round like the reset button of the game, and puts you back on your shot
 - `cpt_prev_checkpoint` / `cpt_next_checkpoint`: loads the previous/next saved checkpoint
 - `cpt_rand_checkpoint`: loads a random saved checkpoint
@@ -140,7 +140,7 @@ Point at the `(?)` next to a setting to see what it does.
   - Recommended: do *not* use the same button as "reset shot" to save or load shots.
   - **Previous, next and freeze ball only work while frozen** (default on): avoids
     interfering with bakkesmod default commands.
-  - **Never delete a shot with the save button**: `cpt_do_checkpoint` no longer deletes
+  - **Only delete shots from this menu**: `cpt_do_checkpoint` no longer deletes
     a frozen checkpoint when held.
   - How to save shots from a replay.
 - **Settings**:

@@ -71,6 +71,20 @@ void CheckpointPlugin::registerBindingCVars() {
 }
 
 
+// The button that really runs this command, also if it was bound by hand. "" if there is none.
+std::string CheckpointPlugin::boundKey(const std::string& command) {
+	const std::string configured = cvarManager->getCvar(command + "_key").getStringValue();
+	if (isBound(configured, command)) {
+		return configured;
+	}
+	for (const auto& key : KEY_LIST) {
+		if (isBound(key, command)) {
+			return key;
+		}
+	}
+	return "";
+}
+
 std::string CheckpointPlugin::pressedControllerButton() {
 	for (const auto& key : KEY_LIST) {
 		if (gameWrapper->IsKeyPressed(gameWrapper->GetFNameIndexByString(key))) {

@@ -121,6 +121,7 @@ void CheckpointPlugin::refreshMenuState() {
 		SettingsMenuBinding binding;
 		binding.key = cvarManager->getCvar(std::string(command) + "_key").getStringValue();
 		binding.applied = isBound(binding.key, command);
+		binding.inUse = binding.applied ? binding.key : boundKey(command);
 		next.bindings[command] = binding;
 	}
 	std::lock_guard<std::mutex> lock(menuMutex);

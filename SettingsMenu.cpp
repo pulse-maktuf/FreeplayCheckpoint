@@ -374,8 +374,8 @@ void SettingsMenu::presetBar(SettingsMenuHost& host) {
 			open = "Shot packs";
 		}
 		ImGui::Separator();
-		ImGui::TextDisabled("To save your own, freeze in Freeplay and press %s.\nFor replays, see the Controls tab.",
-			friendlyKey(state.bindings["cpt_do_checkpoint"].key).c_str());
+		ImGui::TextDisabled("To save your own, freeze in Freeplay and %s.\nFor replays, see the Controls tab.",
+			press("cpt_do_checkpoint").c_str());
 		ImGui::EndPopup();
 	}
 	if (ImGui::BeginPopup("preset options")) {
@@ -549,6 +549,20 @@ void SettingsMenu::packsPopup(SettingsMenuHost& host) {
 	ImGui::EndPopup();
 }
 
+// How to do something with the button the player really has.
+std::string SettingsMenu::press(const char* command) {
+	const auto& key = state.bindings[command].inUse;
+	if (!key.empty()) {
+		return "press " + friendlyKey(key);
+	}
+	for (const auto& c : COMMANDS) {
+		if (c.command == std::string(command)) {
+			return std::string("use \"") + c.label + "\" (set a button on the Controls tab)";
+		}
+	}
+	return "";
+}
+
 void SettingsMenu::setupControlsButton(SettingsMenuHost& host) {
 	bool ready = true;
 	bool customized = false;
@@ -585,17 +599,17 @@ void SettingsMenu::setupControlsButton(SettingsMenuHost& host) {
 
 void SettingsMenu::startTab(SettingsMenuHost& host) {
 	heading("How it works");
-	const std::string freeze = friendlyKey(state.bindings["cpt_freeze"].key);
-	const std::string save = friendlyKey(state.bindings["cpt_do_checkpoint"].key);
+	const std::string freeze = press("cpt_freeze");
+	const std::string save = press("cpt_do_checkpoint");
 	auto step = [](const char* number, const std::string& text) {
 		ImGui::TextColored(HEADING, "%s", number);
 		ImGui::SameLine(ImGui::GetFontSize() * 2.0f);
 		ImGui::TextWrapped("%s", text.c_str());
 	};
-	step("1", "In Freeplay, press " + freeze + " to freeze. Steer left to go back in time.");
-	step("2", "Press " + save + " to save that moment as a shot.");
-	step("3", "Drive to play it. Press " + save + " to try again.");
-	ImGui::TextDisabled("While frozen, press %s again for the quick menu.", freeze.c_str());
+	step("1", "In Freeplay, " + freeze + " to freeze. Steer left to go back in time.");
+	step("2", "To save that moment as a shot, " + save + ".");
+	step("3", "Drive to play it. To try again, " + save + ".");
+	ImGui::TextDisabled("While frozen, %s again for the quick menu.", freeze.c_str());
 
 	heading("Set up your controls");
 	setupControlsButton(host);
@@ -817,7 +831,7 @@ void SettingsMenu::shotsTab(SettingsMenuHost& host) {
 
 	heading("Shots");
 	if (selected.empty()) {
-		ImGui::TextWrapped("This preset has no shots yet. Freeze in Freeplay and press the save button to add one.");
+		ImGui::TextWrapped("This preset has no shots yet. To add one, freeze in Freeplay and %s.", press("cpt_do_checkpoint").c_str());
 	}
 
 	const auto view = visibleShots();
@@ -1331,12 +1345,12 @@ void SettingsMenu::controlsTab(SettingsMenuHost& host) {
 	}
 
 	heading("Save shots from a replay");
-	const std::string save = friendlyKey(state.bindings["cpt_do_checkpoint"].key);
-	const std::string copy = friendlyKey(state.bindings["cpt_copy"].key);
-	const std::string paste = friendlyKey(state.bindings["cpt_paste"].key);
+	const std::string save = press("cpt_do_checkpoint");
+	const std::string copy = press("cpt_copy");
+	const std::string paste = press("cpt_paste");
 	ImGui::TextWrapped("Open a replay, watch the player with their own camera, and pause at the right moment.");
-	ImGui::BulletText("Press %s to save the shot in the preset you are using.", save.c_str());
-	ImGui::BulletText("Or press %s to copy it. Then press %s in Freeplay to try it, or paste it in a chat.", copy.c_str(), paste.c_str());
+	ImGui::BulletText("To save the shot in the preset you are using, %s.", save.c_str());
+	ImGui::BulletText("Or to copy it, %s. To try it in Freeplay, %s. You can also paste it in a chat.", copy.c_str(), paste.c_str());
 
 	heading("When the buttons work");
 	static const char* IGNORE_CVARS[] = {"cpt_ignore_prev", "cpt_ignore_next", "cpt_ignore_freeze_ball"};
@@ -1350,8 +1364,8 @@ void SettingsMenu::controlsTab(SettingsMenuHost& host) {
 		}
 	}
 	helpMarker("Recommended. Stops these buttons from interrupting you while you are driving.");
-	checkbox(host, "Never delete a shot with the save button", "cpt_disable_delete_on_dpad_down",
-		"Normally, holding the save button for half a second on a saved shot deletes it.");
+	checkbox(host, "Only delete shots from this menu", "cpt_disable_delete_on_dpad_down",
+		("While frozen on a saved shot, you can also delete it: " + press("cpt_do_checkpoint") + " and hold for half a second.\nTick this so that never happens by accident.").c_str());
 	checkbox(host, "Turn off in Custom Training", "cpt_disable_training", "The plugin's buttons do nothing in training packs.");
 	checkbox(host, "Turn off in workshop maps", "cpt_disable_workshop", "The plugin's buttons do nothing in workshop maps.");
 }
@@ -2089,7 +2103,7 @@ void SettingsMenu::progressSection(SettingsMenuHost& host) {
 }
 
 void SettingsMenu::trainingTab(SettingsMenuHost& host) {
-	const std::string load = friendlyKey(state.bindings["cpt_do_checkpoint"].key);
+	const std::string load = press("cpt_do_checkpoint");
 	const float font = ImGui::GetFontSize();
 	auto section = [font](const char* label, bool open) {
 		ImGui::Dummy(ImVec2(0, font * 0.4f));
@@ -2117,13 +2131,13 @@ void SettingsMenu::trainingTab(SettingsMenuHost& host) {
 	}
 
 	if (section("Every try", false)) {
-		ImGui::TextDisabled("A try ends when you press %s, or automatically with these:", load.c_str());
+		ImGui::TextDisabled("To end a try, %s. Or let these do it for you:", load.c_str());
 		checkbox(host, "After a goal or a save", "cpt_reset_on_goal",
 			"Loads the next try when you score. For shots marked as Save, 2 seconds after your first touch,\nor right away if the ball goes in. Without a touch it doesn't count. Freeplay only.");
 		checkbox(host, "When the ball touches the ground", "cpt_reset_on_ball_ground",
 			"Loads the next try when the ball lands. Good for air dribbles. Freeplay only.");
 		slider(host, "Countdown", "cpt_countdown", 0, 5, "%d seconds",
-			"Counts down before each try and then starts it by itself.\nPress freeze or the load button to stop it and stay on the shot.", true);
+			("Counts down before each try and then starts it by itself.\nTo stop it and stay on the shot, " + load + ".").c_str(), true);
 		variationSection(host);
 		checkbox(host, "Randomly mirror shots", "cpt_mirror_loads", "Sometimes flips the shot to the other side, so you practice both.");
 	}
