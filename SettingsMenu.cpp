@@ -557,7 +557,7 @@ std::string SettingsMenu::press(const char* command) {
 	}
 	for (const auto& c : COMMANDS) {
 		if (c.command == std::string(command)) {
-			return std::string("use \"") + c.label + "\" (set a button on the Controls tab)";
+			return std::string("use \"") + c.label + "\"";
 		}
 	}
 	return "";
@@ -1350,7 +1350,8 @@ void SettingsMenu::controlsTab(SettingsMenuHost& host) {
 	const std::string paste = press("cpt_paste");
 	ImGui::TextWrapped("Open a replay, watch the player with their own camera, and pause at the right moment.");
 	ImGui::BulletText("To save the shot in the preset you are using, %s.", save.c_str());
-	ImGui::BulletText("Or to copy it, %s. To try it in Freeplay, %s. You can also paste it in a chat.", copy.c_str(), paste.c_str());
+	ImGui::BulletText("Or to copy it, %s. You can paste it in a chat.", copy.c_str());
+	ImGui::BulletText("To try a copied shot, go to Freeplay and %s.", paste.c_str());
 
 	heading("When the buttons work");
 	static const char* IGNORE_CVARS[] = {"cpt_ignore_prev", "cpt_ignore_next", "cpt_ignore_freeze_ball"};
