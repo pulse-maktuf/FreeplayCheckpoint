@@ -238,6 +238,15 @@ int CheckpointPlugin::createStarterPresets() {
 	return count;
 }
 
+// For a new player with an empty preset: something to play right away.
+void CheckpointPlugin::menuTryStarterShots() {
+	runMenuAction([this] {
+		createStarterPresets();
+		cvarManager->getCvar("cpt_filename").setValue(std::string(StarterShots::All().front().name) + ".data");
+		report("the starter shots are ready. Go into Freeplay, close this menu and load your first shot");
+	});
+}
+
 void CheckpointPlugin::menuAddStarterShots() {
 	runMenuAction([this] {
 		const int count = createStarterPresets();

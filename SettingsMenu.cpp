@@ -638,6 +638,13 @@ void SettingsMenu::startTab(SettingsMenuHost& host) {
 
 	heading("Pick what to practice");
 	presetPicker(host);
+	if (state.shotCount == 0) {
+		ImGui::Spacing();
+		ImGui::TextWrapped("This preset is empty. Save your own shots in it, or start with some that are ready to play:");
+		if (ImGui::Button("TRY THE STARTER SHOTS", ImVec2(ImGui::GetFontSize() * 24.0f, ImGui::GetFontSize() * 2.0f))) {
+			host.menuTryStarterShots();
+		}
+	}
 	ImGui::TextDisabled("Your shots are on the Shots tab. For a guided session, go to Training.");
 	ImGui::Spacing();
 	ImGui::TextDisabled("Plugins only run offline. To play online, start Rocket League with Easy Anti-Cheat on.");
@@ -1441,7 +1448,7 @@ int SettingsMenu::practiceMode(SettingsMenuHost& host) {
 static const char* const FINISHER = "Shots I missed this session";
 
 static std::string stepLabel(const Trainer::Step& step) {
-	return step.finisher() ? FINISHER : presetLabel(step.preset);
+	return step.pack() ? step.title : step.finisher() ? FINISHER : presetLabel(step.preset);
 }
 
 static std::string minutesText(int minutes) {
@@ -1456,6 +1463,20 @@ bool SettingsMenu::planTemplates(SettingsMenuHost& host) {
 	};
 	if (planPreset.empty() || !exists(planPreset)) {
 		planPreset = state.currentPreset;
+		const size_t count = std::min(state.presets.size(), state.presetShots.size());
+		size_t first = count; // New players start with an empty preset. Offer one with shots.
+		for (size_t i = 0; i < count; i++) {
+			if (state.presets[i] == planPreset && state.presetShots[i] > 0) {
+				first = count;
+				break;
+			}
+			if (first == count && state.presetShots[i] > 0) {
+				first = i;
+			}
+		}
+		if (first < count) {
+			planPreset = state.presets[first];
+		}
 	}
 	ImGui::AlignTextToFramePadding();
 	ImGui::TextUnformatted("Practice with");
@@ -1532,8 +1553,81 @@ bool SettingsMenu::planTemplates(SettingsMenuHost& host) {
 	return false;
 }
 
+// Picks a training pack of the game. Returns true if one was added.
+bool SettingsMenu::trainingPopup(std::vector<Trainer::Step>& steps) {
+	if (!ImGui::BeginPopupModal("Add a training pack", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
+		return false;
+	}
+	const float font = ImGui::GetFontSize();
+	bool added = false;
+	const auto add = [&](const std::string& name, const std::string& code) {
+		steps.push_back({"", 1, 5, code, name});
+		added = true;
+		ImGui::CloseCurrentPopup();
+	};
+	ImGui::TextUnformatted("The plan opens the training pack for you, and goes on by itself when the time is up.");
+	ImGui::Spacing();
+	ImGui::SetNextItemWidth(font * 26.0f);
+	ImGui::InputTextWithHint("##trainingsearch", "Search, or paste the code of any pack", trainingSearch, sizeof(trainingSearch));
+	const std::string code = Trainer::PackCode(trainingSearch);
+	const bool listed = state.training != nullptr;
+	ImGui::BeginChild("traininglist", ImVec2(font * 42.0f, font * 18.0f), true);
+	if (!code.empty()) {
+		std::string name = code;
+		if (listed) {
+			for (const auto& pack : *state.training) {
+				if (pack.code == code) {
+					name = pack.name;
+				}
+			}
+		}
+		if (ImGui::Button(("Add " + name).c_str())) {
+			add(name, code);
+		}
+	} else if (!listed) {
+		ImGui::TextDisabled("Looking for your favorites...");
+	} else {
+		int shown = 0;
+		for (const bool own : {false, true}) {
+			bool title = false;
+			for (size_t i = 0; i < state.training->size(); i++) {
+				const auto& pack = (*state.training)[i];
+				if (pack.own != own || !containsText(pack.name, trainingSearch)) {
+					continue;
+				}
+				if (!title) {
+					ImGui::TextColored(HEADING, own ? "Packs you made" : "Your favorites");
+					title = true;
+				}
+				shown++;
+				ImGui::PushID(static_cast<int>(i));
+				if (ImGui::Selectable("##training", false, 0, ImVec2(font * 38.0f, 0))) {
+					add(pack.name, pack.code);
+				}
+				ImGui::SameLine(font * 1.0f);
+				ImGui::TextUnformatted(pack.name.c_str());
+				ImGui::SameLine(font * 33.0f);
+				ImGui::TextDisabled(pack.shots == 1 ? "%d shot" : "%d shots", pack.shots);
+				ImGui::PopID();
+			}
+		}
+		if (shown == 0) {
+			ImGui::TextWrapped(state.training->empty() ?
+				"No favorites found. In the game, open a training pack and add it to your favorites, or paste a code above." :
+				"Nothing found with that name.");
+		}
+	}
+	ImGui::EndChild();
+	ImGui::TextDisabled("Packs you made are only here after you published them in the game.");
+	if (ImGui::Button("Cancel")) {
+		ImGui::CloseCurrentPopup();
+	}
+	ImGui::EndPopup();
+	return added;
+}
+
 // The steps of the plan in use. Returns true if something changed.
-bool SettingsMenu::planSteps(std::vector<Trainer::Step>& steps) {
+bool SettingsMenu::planSteps(SettingsMenuHost& host, std::vector<Trainer::Step>& steps) {
 	static const char* modes[] = {"Same shot again", "Next one in the preset", "Random", "Ones I miss more often"};
 	const float font = ImGui::GetFontSize();
 	bool changed = false;
@@ -1549,6 +1643,7 @@ bool SettingsMenu::planSteps(std::vector<Trainer::Step>& steps) {
 		if (ImGui::BeginCombo("##preset", stepLabel(step).c_str(), ImGuiComboFlags_HeightLarge)) {
 			if (ImGui::Selectable(FINISHER, step.finisher()) && !step.finisher()) {
 				step.preset.clear();
+				step.code.clear();
 				step.mode = 1;
 				changed = true;
 			}
@@ -1556,13 +1651,18 @@ bool SettingsMenu::planSteps(std::vector<Trainer::Step>& steps) {
 			for (const auto& preset : state.presets) {
 				if (ImGui::Selectable(presetLabel(preset).c_str(), preset == step.preset) && preset != step.preset) {
 					step.preset = preset;
+					step.code.clear();
 					changed = true;
 				}
 			}
 			ImGui::EndCombo();
 		}
 		ImGui::SameLine(font * 19.5f);
-		if (step.finisher()) {
+		if (step.pack()) {
+			ImGui::AlignTextToFramePadding();
+			ImGui::TextDisabled("Training pack");
+			tooltip(("Opens by itself. Code: " + step.code).c_str());
+		} else if (step.finisher()) {
 			ImGui::AlignTextToFramePadding();
 			ImGui::TextDisabled("Until each is fixed");
 			tooltip("From every preset you played. A shot is fixed when you make it twice in a row.\nEnds early when all of them are fixed.");
@@ -1616,12 +1716,20 @@ bool SettingsMenu::planSteps(std::vector<Trainer::Step>& steps) {
 	}
 	tooltip("Plays a preset for some minutes.");
 	ImGui::SameLine();
+	if (ImGui::Button("Add a training pack...")) {
+		trainingSearch[0] = 0;
+		host.menuListTraining();
+		ImGui::OpenPopup("Add a training pack");
+	}
+	tooltip("Takes you to a training pack of the game for some minutes, then goes on with the plan.");
+	ImGui::SameLine();
 	if (ImGui::Button("Add a finisher")) {
 		steps.push_back({"", 1, 5});
 		changed = true;
 	}
 	tooltip("Brings back the shots you missed this session, from every preset you played.");
 	endDisabled();
+	changed |= trainingPopup(steps);
 	int total = 0;
 	for (const auto& step : steps) {
 		total += step.minutes;
@@ -1634,7 +1742,7 @@ bool SettingsMenu::planSteps(std::vector<Trainer::Step>& steps) {
 void SettingsMenu::planRunning(SettingsMenuHost& host) {
 	const float font = ImGui::GetFontSize();
 	const auto& plan = state.plans[state.plan];
-	heading(("Now training: " + plan.name).c_str());
+	heading(((state.planPaused ? "Paused: " : "Now training: ") + plan.name).c_str());
 	if (!plan.about.empty()) {
 		ImGui::PushTextWrapPos(0.0f);
 		ImGui::TextUnformatted(plan.about.c_str());
@@ -1660,14 +1768,23 @@ void SettingsMenu::planRunning(SettingsMenuHost& host) {
 		ImGui::Text("So far: %d of %d tries, %d%%. Missed shots left to fix: %d.", state.planGoals, state.planTries,
 			state.planGoals * 100 / state.planTries, state.missed);
 	}
-	if (ImGui::Button("Skip to the next step")) {
+	if (state.planTravelling) {
+		ImGui::TextDisabled("Taking you there now...");
+	}
+	if (state.planPaused) {
+		if (ImGui::Button("Continue the plan")) {
+			host.menuResumePlan();
+		}
+		tooltip("Takes you back to this step.");
+	} else if (ImGui::Button("Skip to the next step")) {
 		host.menuSkipStep();
 	}
 	ImGui::SameLine();
 	if (ImGui::Button("Stop the plan")) {
 		host.menuStartPlan(false);
 	}
-	ImGui::TextDisabled("Close this menu and drive. Only the time you are practicing counts.");
+	ImGui::TextDisabled(state.planPaused ? "You left, so the plan is waiting for you." :
+		"Close this menu and drive. Only the time you are practicing counts.");
 }
 
 void SettingsMenu::importButton(SettingsMenuHost& host, const char* label) {
@@ -1762,7 +1879,7 @@ void SettingsMenu::sharePlansPopup(SettingsMenuHost& host) {
 		ImGui::SetNextItemWidth(font * 20.0f);
 		ImGui::InputTextWithHint("Name of the program", "First month", programName, sizeof(programName));
 	}
-	ImGui::TextDisabled("All the shots in the plans go along, with their names and notes. Your scores don't.\nThey add it with \"Import plan...\" on this tab.");
+	ImGui::TextDisabled("All the shots in the plans go along, with their names and notes. Your scores don't.\nTraining packs open by their code, so nobody needs them in their favorites.\nThey add it with \"Import plan...\" on this tab.");
 	ImGui::Spacing();
 	const bool ready = !picked.empty() && up < 0 && (picked.size() == 1 || !trimmed(programName, " \t").empty());
 	beginDisabled(!ready);
@@ -1946,7 +2063,7 @@ void SettingsMenu::planSection(SettingsMenuHost& host) {
 	}
 	ImGui::Spacing();
 	if (!changed) {
-		changed = planSteps(plans[current].steps);
+		changed = planSteps(host, plans[current].steps);
 	}
 	ImGui::Spacing();
 	beginDisabled(plans[current].steps.empty());
@@ -1954,7 +2071,7 @@ void SettingsMenu::planSection(SettingsMenuHost& host) {
 		host.menuStartPlan(true);
 	}
 	endDisabled();
-	tooltip("Go into Freeplay first. The plan moves on by itself when a try ends.");
+	tooltip("Takes you to Freeplay by itself. The plan moves on when a try ends.");
 	if (!state.planSummary.empty()) {
 		ImGui::SameLine();
 		ImGui::SetCursorPosY(ImGui::GetCursorPosY() + font * 0.5f);

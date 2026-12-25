@@ -24,6 +24,7 @@
 #include "Variation.h"
 #include "BallNudge.h"
 #include "RoundTracker.h"
+#include "PlanTrip.h"
 #include "SharedKeys.h"
 #include "ShotTags.h"
 #include "PresetPack.h"
@@ -299,6 +300,10 @@ private:
 	std::vector<Trainer::Day> resetDays;
 	const std::vector<Trainer::Step>& planSteps() const;
 	bool playingFinisher() const;
+	bool playingPack() const;
+	std::string stepMessage() const;
+	std::string planTimeLeft() const;
+	void afterStep();
 	bool pickMissedShot();
 	void nextStep();
 	void addSharedPlans(const std::string& text, const std::map<std::string, std::string>& presets);
@@ -319,8 +324,37 @@ private:
 	bool startPlan();
 	void renamePlanPreset(const std::string& from, const std::string& to);
 
+	// Training packs in a plan. See plantrip.cpp.
+	PlanTrip planTrip;
+	std::string freeplayMap; // To come back to, "" for the default.
+	std::string planNotice; // Also shown while not frozen.
+	double planNoticeUntil = 0;
+	bool planHint = false; // Paused, but not said yet.
+	int planPacks = 0; // Pack steps that were finished.
+	bool packTried = false; // This round was counted.
+	bool packSaves = false; // A pack for goalies.
+	double packRoundAt = 0;
+	void showPlanNotice(const std::string& text);
+	bool canStartPlan();
+	void openFreeplay();
+	void travelTo(const Trainer::Step& step);
+	void playStep();
+	void updateTrip();
+	void pausePlan(const std::string& why);
+	void planLeft();
+	bool resumePlan();
+	void packRound();
+	void packTry(bool goal);
+
+	// New players
+	bool newInstall = false;
+	void setUpFirstButtons();
+
 	// Quick menu
+	bool quickMenuEnabled();
+	bool packMenuUsed = false; // In this training pack.
 	enum class QuickMenuItem { Preset, NextShot, Tries, Skip, Type, PlanName, SkipStep, Mirror, Variation, BallLands, Plan,
+		TimeLeft, ToFreeplay,
 		Edit, BallRight, BallAway, BallUp, BallSpeed, Boost, Flip, SwapSides, SaveEdit, SaveNew, UndoEdit, Back };
 	struct QuickMenuRow {
 		QuickMenuItem item;
@@ -502,6 +536,9 @@ private:
 	void menuAddPack(const std::string& file) override;
 	void menuOpenVideo(const std::string& link) override;
 	void menuAddStarterShots() override;
+	void menuTryStarterShots() override;
+	void menuResumePlan() override;
+	void menuListTraining() override;
 	void menuUseRecommendedControls() override;
 	void menuApplyControls() override;
 	void menuRemoveControls() override;

@@ -12,7 +12,10 @@ struct Step {
     std::string preset; // File name, "" for the shots missed this session.
     int mode = 1;       // Practice::Mode
     int minutes = 5;
-    bool finisher() const { return preset.empty(); }
+    std::string code;  // Of a training pack of the game, then there is no preset.
+    std::string title; // Name of that pack.
+    bool pack() const { return !code.empty(); }
+    bool finisher() const { return preset.empty() && !pack(); }
 };
 
 struct Plan {
@@ -45,31 +48,76 @@ inline constexpr std::size_t MaxAbout = 200;
 inline constexpr int MaxTimes = 20;
 inline constexpr std::size_t MaxDays = 400;
 inline constexpr int MaxMinutes = 60;
+inline constexpr std::size_t MaxTitle = 60;
+
+// Finds the code of a training pack in a text, like EA84-ED56-A847-4B8E. "" if there
+// is none. Codes become part of a game command, so nothing else gets through.
+inline std::string PackCode(const std::string& text) {
+    auto hex = [](char c) { return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F'); };
+    auto word = [](char c) { return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '-'; };
+    for (std::size_t start = 0; start < text.size();) {
+        if (!word(text[start])) { ++start; continue; }
+        std::size_t end = start;
+        while (end < text.size() && word(text[end])) ++end;
+        const std::string part = text.substr(start, end - start);
+        start = end;
+        const bool dashes = part.size() == 19;
+        if (!dashes && part.size() != 16) continue;
+        std::string code;
+        bool ok = true;
+        for (std::size_t i = 0; i < part.size() && ok; ++i) {
+            if (dashes && i % 5 == 4) { ok = part[i] == '-'; continue; }
+            ok = hex(part[i]);
+            if (!code.empty() && code.size() % 5 == 4) code += '-';
+            code += part[i] >= 'a' ? static_cast<char>(part[i] - 'a' + 'A') : part[i];
+        }
+        if (ok) return code;
+    }
+    return "";
+}
 
 // Time only counts while shots are being played, so a break doesn't use up a step.
 class Run {
 public:
     static constexpr double MaxGap = 60.0;
-    bool running() const { return active; }
+    enum class Time { Left, LastTry, Up };
+    bool running() const { return active && !held; }
+    bool paused() const { return active && held; }
     std::size_t step() const { return index; }
     double played() const { return total; }
     void begin(std::size_t step, double now) {
         active = true;
+        held = false;
+        lastTry = false;
         index = step;
         total = 0.0;
         last = now;
     }
     void stop() { active = false; }
+    void pause() { held = true; } // The player left. Goes on when they ask for it.
+    void resume(double now) {
+        held = false;
+        last = now;
+    }
     // Called when a try ends. True once the step has taken long enough.
     bool finished(double now, int minutes) {
-        if (!active) return false;
+        if (!running()) return false;
         total += std::min(std::max(now - last, 0.0), MaxGap);
         last = now;
         return total >= minutes * 60.0;
     }
+    // The same, but with one more try after the time is up, so the end is no surprise.
+    Time next(double now, int minutes) {
+        if (!finished(now, minutes)) return Time::Left;
+        if (lastTry) return Time::Up;
+        lastTry = true;
+        return Time::LastTry;
+    }
 
 private:
     bool active = false;
+    bool held = false;
+    bool lastTry = false;
     std::size_t index = 0;
     double total = 0.0;
     double last = 0.0;
@@ -160,7 +208,8 @@ inline std::string Encode(const Data& data) {
         if (!p.program.empty()) out << "program " << p.program << '\n';
         if (p.times > 0 || p.done > 0) out << "times " << p.times << ' ' << p.done << '\n';
         for (const auto& s : p.steps) {
-            if (s.finisher()) out << "missed " << s.minutes << '\n';
+            if (s.pack()) out << "pack " << s.minutes << ' ' << s.code << ' ' << s.title << '\n';
+            else if (s.finisher()) out << "missed " << s.minutes << '\n';
             else out << "step " << s.mode << ' ' << s.minutes << ' ' << s.preset << '\n';
         }
     }
@@ -197,7 +246,7 @@ inline Data Decode(const std::string& text) {
             data.plans.back().done = std::max(done, 0);
         } else if (kind == "use") {
             fields >> data.plan;
-        } else if (kind == "step" || kind == "missed") {
+        } else if (kind == "step" || kind == "missed" || kind == "pack") {
             Step s;
             if (kind == "step") {
                 if (!(fields >> s.mode >> s.minutes)) continue;
@@ -205,6 +254,15 @@ inline Data Decode(const std::string& text) {
                 std::getline(fields, s.preset);
                 if (s.preset.empty() || s.mode < 0 || s.mode > 3) continue;
             } else if (!(fields >> s.minutes)) continue;
+            if (kind == "pack") {
+                std::string code;
+                fields >> code;
+                s.code = PackCode(code);
+                if (!s.pack()) continue;
+                fields.get();
+                std::getline(fields, s.title);
+                if (s.title.empty()) s.title = s.code;
+            }
             s.minutes = std::min(std::max(s.minutes, 1), MaxMinutes);
             if (data.plans.empty()) data.plans.push_back({"My plan"}); // From before plans had names.
             if (!full && data.plans.back().steps.size() < MaxSteps) data.plans.back().steps.push_back(s);

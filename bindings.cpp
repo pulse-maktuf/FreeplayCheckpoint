@@ -35,6 +35,26 @@ void CheckpointPlugin::applyBindKeys(std::vector<std::string> params) {
 	addBind(cvarManager->getCvar("cpt_paste_key").getStringValue(), "cpt_paste");
 }
 
+// On a new install, so it works without opening the menu. Never touches a button that does something else.
+void CheckpointPlugin::setUpFirstButtons() {
+	bool all = true;
+	for (const char* command : { "cpt_freeze", "cpt_do_checkpoint", "cpt_prev_checkpoint", "cpt_next_checkpoint",
+			"cpt_mirror_state", "cpt_copy", "cpt_paste" }) {
+		const std::string key = cvarManager->getCvar(std::string(command) + "_key").getStringValue();
+		if (!boundKey(command).empty()) {
+			continue; // The player already picked a button.
+		}
+		if (SharedKeys::Free(cvarManager->getBindStringForKey(key))) {
+			addBind(key, command);
+		} else {
+			all = false;
+		}
+	}
+	refreshMenuState();
+	report(all ? "your buttons are set up. Go into Freeplay and try them" :
+		"most of your buttons are set up. Some were in use, so pick others on the Controls tab");
+}
+
 void CheckpointPlugin::resetDefaultBindKeys(std::vector<std::string> params) {
 	cvarManager->getCvar("cpt_freeze_key").setValue("XboxTypeS_RightThumbStick");
 	cvarManager->getCvar("cpt_do_checkpoint_key").setValue("XboxTypeS_DPad_Down");
@@ -68,7 +88,7 @@ void CheckpointPlugin::registerBindingCVars() {
 		"Resets bindings to the default values", PERMISSION_ALL);
 	cvarManager->registerNotifier(SharedKeys::Command, [this](std::vector<std::string> params) {
 		const auto found = params.size() == 2 ? otherCommands.find(params[1]) : otherCommands.end();
-		if (found != otherCommands.end() && !(rewindMode && gameWrapper->IsInCustomTraining())) {
+		if (found != otherCommands.end() && !(rewindMode && (trainingCheckpoints || quickMenu.open) && gameWrapper->IsInCustomTraining())) {
 			cvarManager->executeCommand(std::string(found->second), true);
 		}
 	}, "Used by the plugin in Custom Training: runs the other commands of a button, but not while frozen", PERMISSION_ALL);

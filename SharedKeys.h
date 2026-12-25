@@ -31,6 +31,13 @@ inline std::string Join(const std::vector<std::string>& commands) {
     return out;
 }
 
+// Nothing on it but our commands and the ones BakkesMod puts there by itself.
+inline bool Free(const std::string& bind) {
+    for (const auto& c : Split(bind))
+        if (c.rfind("cpt_", 0) != 0 && c != "default_up" && c != "default_down" && c != "default_left" && c != "default_right") return false;
+    return true;
+}
+
 // Returns the new bind, or "" if this button isn't shared.
 inline std::string Wrap(const std::string& key, const std::string& bind, Others& others) {
     if (key.empty() || bind.find('"') != std::string::npos || bind.find(Command) != std::string::npos) return "";

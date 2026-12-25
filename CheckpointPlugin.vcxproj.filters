@@ -39,6 +39,12 @@
     <ClCompile Include="practice.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="plantrip.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="TrainingFiles.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="trainer.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -123,6 +129,12 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="BallNudge.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="PlanTrip.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="TrainingFiles.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="RoundTracker.h">

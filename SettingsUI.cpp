@@ -94,7 +94,9 @@ void CheckpointPlugin::refreshMenuState() {
 	flushShotInfo(); // Only while the menu is open.
 	next.plans = trainer.plans;
 	next.plan = trainer.plan;
-	next.planRunning = planRun.running();
+	next.planRunning = planRun.running() || planRun.paused();
+	next.planPaused = planRun.paused();
+	next.planTravelling = planTrip.active();
 	next.planStep = planRun.step();
 	next.planSeconds = static_cast<int>(planRun.played());
 	next.planTries = planTries;
@@ -128,6 +130,7 @@ void CheckpointPlugin::refreshMenuState() {
 	next.message = sharedMenuState.message;
 	next.backups = sharedMenuState.backups;
 	next.packs = sharedMenuState.packs;
+	next.training = sharedMenuState.training;
 	next.packStatus = sharedMenuState.packStatus;
 	next.heldButton = sharedMenuState.heldButton;
 	sharedMenuState = next;

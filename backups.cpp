@@ -182,7 +182,7 @@ void CheckpointPlugin::menuSharePlans(const std::vector<size_t>& plans, const st
 			plan.done = 0;
 			plan.program = plans.size() > 1 ? ShotInfoStore::CleanName(program, Trainer::MaxPlanName) : "";
 			for (const auto& step : plan.steps) {
-				if (!step.finisher() && packed.insert(step.preset).second) {
+				if (!step.preset.empty() && packed.insert(step.preset).second) {
 					missing += packPreset(getPresetPath(step.preset), files, false) ? 0 : 1;
 				}
 			}

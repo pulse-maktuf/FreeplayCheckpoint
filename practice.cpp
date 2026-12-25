@@ -44,7 +44,7 @@ void CheckpointPlugin::registerPracticeCVars() {
 }
 
 Practice::Mode CheckpointPlugin::currentPracticeMode() const {
-	if (planRun.running() && planRun.step() < planSteps().size()) {
+	if (planRun.running() && planRun.step() < planSteps().size() && !playingPack()) {
 		return static_cast<Practice::Mode>(planSteps()[planRun.step()].mode);
 	}
 	return practiceMode != 0 ? static_cast<Practice::Mode>(practiceMode) : randomizeLoads ? Practice::Random : Practice::SameShot;

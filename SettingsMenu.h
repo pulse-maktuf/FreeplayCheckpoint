@@ -55,6 +55,14 @@ struct SettingsMenuPack {
 	bool added = false;
 };
 
+// A training pack of the game.
+struct SettingsMenuTraining {
+	std::string name;
+	std::string code;
+	int shots = 0;
+	bool own = false; // Made by the player, otherwise a favorite.
+};
+
 struct SettingsMenuSession {
 	int tries = 0;
 	int goals = 0;
@@ -99,7 +107,10 @@ struct SettingsMenuState {
 	std::string packStatus;
 	std::vector<Trainer::Plan> plans;
 	size_t plan = 0; // The one in use.
-	bool planRunning = false;
+	std::shared_ptr<const std::vector<SettingsMenuTraining>> training; // After menuListTraining().
+	bool planRunning = false; // Also while paused.
+	bool planPaused = false;
+	bool planTravelling = false; // The game is loading the place of the step.
 	size_t planStep = 0;
 	int planSeconds = 0; // Played in this step.
 	int planTries = 0;
@@ -160,6 +171,9 @@ public:
 	virtual void menuAddPack(const std::string& file) = 0;
 	virtual void menuOpenVideo(const std::string& link) = 0;
 	virtual void menuAddStarterShots() = 0;
+	virtual void menuTryStarterShots() = 0;
+	virtual void menuResumePlan() = 0;
+	virtual void menuListTraining() = 0;
 
 	virtual void menuUseRecommendedControls() = 0;
 	virtual void menuApplyControls() = 0;
@@ -181,7 +195,8 @@ private:
 	void planSection(SettingsMenuHost& host);
 	void planRunning(SettingsMenuHost& host);
 	bool planTemplates(SettingsMenuHost& host);
-	bool planSteps(std::vector<Trainer::Step>& steps);
+	bool planSteps(SettingsMenuHost& host, std::vector<Trainer::Step>& steps);
+	bool trainingPopup(std::vector<Trainer::Step>& steps);
 	void resetButton(SettingsMenuHost& host);
 	void resetPopup(SettingsMenuHost& host);
 	void importPopup(SettingsMenuHost& host);
@@ -229,6 +244,7 @@ private:
 	char renameName[128] = "";
 	char importPath[8192] = "";
 	char presetSearch[64] = "";
+	char trainingSearch[64] = "";
 	std::string planPreset; // For a new plan, "" for the one in use.
 	char planName[41] = "";
 	char planAbout[201] = "";

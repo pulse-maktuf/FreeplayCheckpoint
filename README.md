@@ -116,6 +116,10 @@ Point at the `(?)` next to a setting to see what it does.
     practicing counts. Pick a ready-made plan or build your own, and keep up to 20.
   - **Finisher**: a step that brings back the shots you missed since you opened the game, from every preset
     you played, until you make each one twice in a row.
+  - **Training packs**: a step can also be a training pack of the game. Pick one of your favorites or paste a
+    code. The plan opens it, lets you finish your shot when the time is up, and goes on with the next step.
+    Goals there count for the plan, not for your saved shots. The quick menu shows the time left, skips the
+    step, or takes you back to Freeplay. If you leave by yourself, the plan waits until you continue it.
   - **Program**: several plans to do in order. When a plan was done as often as asked, the next one is picked.
   - **Plan options**: a name, a message for whoever does the plan, and how often to do it.
   - **Share** saves plans as one `.fpc` file (or as text) with every shot they need, without your scores.

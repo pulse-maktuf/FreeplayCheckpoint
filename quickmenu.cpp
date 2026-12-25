@@ -23,6 +23,7 @@ Variation::Settings CheckpointPlugin::variationSettings() {
 
 void CheckpointPlugin::openQuickMenu() {
 	quickMenu.open = true;
+	packMenuUsed = packMenuUsed || gameWrapper->IsInCustomTraining(); // Its buttons may also change the shot of the pack.
 	quickMenu.editing = false;
 	quickMenu.row = 0;
 	quickMenu.hints = quickMenuHints();
@@ -87,8 +88,31 @@ std::vector<CheckpointPlugin::QuickMenuRow> CheckpointPlugin::quickMenuRows() {
 		}
 		return rows;
 	}
+	const bool training = gameWrapper->IsInCustomTraining();
+	const auto addPlan = [&] {
+		if (planRun.running() && planRun.step() < planSteps().size()) {
+			rows.push_back({QuickMenuItem::TimeLeft, "This step", planTimeLeft()});
+			rows.push_back({QuickMenuItem::SkipStep, "Skip this step", "Step " + std::to_string(planRun.step() + 1) + " of " +
+				std::to_string(planSteps().size())});
+			rows.push_back({QuickMenuItem::Plan, "Practice plan", "On"});
+		} else if (planRun.paused()) {
+			rows.push_back({QuickMenuItem::Plan, "Practice plan", "Paused, continue"});
+		} else if (!planSteps().empty()) {
+			if (trainer.plans.size() > 1) {
+				rows.push_back({QuickMenuItem::PlanName, "Choose a plan", trainer.plans[trainer.plan].name});
+			}
+			rows.push_back({QuickMenuItem::Plan, "Practice plan", "Off"});
+		}
+		if (training) {
+			rows.push_back({QuickMenuItem::ToFreeplay, "Back to Freeplay", "Go"});
+		}
+	};
+	if (training && !trainingCheckpoints) { // Nothing about saved shots, they are off here.
+		addPlan();
+		return rows;
+	}
 	rows.push_back({QuickMenuItem::Preset, "Preset", loadedPreset.stem().string()});
-	if (!planRun.running()) {
+	if (!planRun.running() || playingPack()) {
 		rows.push_back({QuickMenuItem::NextShot, "Next shot", modes[currentPracticeMode()]});
 	}
 	static const char* amounts[] = {"Off", "Small", "Medium", "Large", "Custom"};
@@ -104,16 +128,7 @@ std::vector<CheckpointPlugin::QuickMenuRow> CheckpointPlugin::quickMenuRows() {
 		}
 		rows.push_back({QuickMenuItem::Type, "This one is a", shotInfo[curCheckpoint].save ? "Save" : "Shot"});
 	}
-	if (planRun.running()) {
-		rows.push_back({QuickMenuItem::SkipStep, "Skip this step", "Step " + std::to_string(planRun.step() + 1) + " of " +
-			std::to_string(planSteps().size())});
-		rows.push_back({QuickMenuItem::Plan, "Practice plan", "On"});
-	} else if (!planSteps().empty()) {
-		if (trainer.plans.size() > 1) {
-			rows.push_back({QuickMenuItem::PlanName, "Choose a plan", trainer.plans[trainer.plan].name});
-		}
-		rows.push_back({QuickMenuItem::Plan, "Practice plan", "Off"});
-	}
+	addPlan();
 	rows.push_back({QuickMenuItem::Edit, "Edit this shot", editingShot() ? "Not saved yet" : "Open"});
 	return rows;
 }
@@ -212,9 +227,14 @@ void CheckpointPlugin::quickMenuChange(int by) {
 	} else if (item == QuickMenuItem::SkipStep) {
 		quickMenu.open = false;
 		skipStep();
+	} else if (item == QuickMenuItem::TimeLeft) {
+		return; // Only tells.
+	} else if (item == QuickMenuItem::ToFreeplay) {
+		quickMenu.open = false;
+		openFreeplay(); // A plan that is on gets paused.
 	} else if (planRun.running()) {
 		planRun.stop();
-	} else if (startPlan()) {
+	} else if (planRun.paused() ? resumePlan() : startPlan()) {
 		quickMenu.open = false;
 	}
 }

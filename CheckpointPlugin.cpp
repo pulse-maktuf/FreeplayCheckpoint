@@ -266,11 +266,17 @@ void CheckpointPlugin::onLoad()
 			if ((gameWrapper->IsInFreeplay() || gameWrapper->IsInCustomTraining()) && round.started(steadySeconds())) {
 				letGo();
 			}
+			if (gameWrapper->IsInCustomTraining()) {
+				packRound();
+			}
 		});
 	}
 
 	gameWrapper->HookEvent("Function TAGame.Ball_TA.OnHitGoal",
 		[this](std::string eventName) {
+			if (gameWrapper->IsInCustomTraining()) {
+				packTry(true);
+			}
 			if (!rewindMode && playingFromCheckpoint && !round.over() && !history.empty()) {
 				scoreAttempt(history.back().state.ball);
 			}
@@ -279,6 +285,7 @@ void CheckpointPlugin::onLoad()
 	// Missed or out of time in Custom Training: the ball explodes too.
 	gameWrapper->HookEvent("Function TAGame.GameEvent_TrainingEditor_TA.DestroyBall",
 		[this](std::string eventName) {
+			packTry(false);
 			roundEnded(false);
 		});
 
@@ -299,11 +306,12 @@ void CheckpointPlugin::onLoad()
 		[this](std::string eventName) {
 			attempt.cancel();
 			flushShotInfo();
+			planLeft();
 		});
 
 	// Enter rewind mode.
 	cvarManager->registerNotifier("cpt_freeze", [this](std::vector<std::string> command) {
-		if (rewindMode && enabledLoads()) {
+		if (rewindMode && quickMenuEnabled()) {
 			if (countdownEnd > 0) { // Stay frozen on the shot.
 				countdownEnd = 0;
 			} else if (quickMenu.open) {
@@ -352,7 +360,16 @@ void CheckpointPlugin::onLoad()
 	}
 	gameWrapper->HookEvent("Function TAGame.GameEvent_TrainingEditor_TA.Destroyed", [this](std::string eventName) {
 		unshareKeys();
+		planLeft();
 	});
+	if (newInstall) { // A bit later, when the player's own buttons are loaded for sure.
+		std::weak_ptr<bool> alive = pluginAlive;
+		gameWrapper->SetTimeout([this, alive](GameWrapper*) {
+			if (!alive.expired()) {
+				setUpFirstButtons();
+			}
+		}, 3.0f);
+	}
 
 	// Draw the checkpoint or notification about checkpoint deletion.
 	gameWrapper->RegisterDrawable([this](CanvasWrapper canvas) {
@@ -394,6 +411,11 @@ bool CheckpointPlugin::enabledLoads() {
 		return false;
 	}
 	return !disableWorkshop || PlaylistIds(gameWrapper->GetGameEventAsServer().GetPlaylist().GetPlaylistId()) != PlaylistIds::Workshop;
+}
+
+// In a training pack the quick menu always works, also without saved shots there.
+bool CheckpointPlugin::quickMenuEnabled() {
+	return enabledLoads() || (!disableTraining && !gameWrapper->IsPaused() && gameWrapper->IsInCustomTraining());
 }
 
 void CheckpointPlugin::copyShot(std::vector<std::string> command) {
@@ -484,11 +506,11 @@ void CheckpointPlugin::freezeBallUnfreezeCar(std::vector<std::string> command) {
 }
 
 void CheckpointPlugin::mirrorState(std::vector<std::string> command) {
-	if (!enabledLoads() || !rewindMode) {
+	if (quickMenu.open && rewindMode && quickMenuEnabled()) {
+		quickMenuMove(-1);
 		return;
 	}
-	if (quickMenu.open) {
-		quickMenuMove(-1);
+	if (!enabledLoads() || !rewindMode) {
 		return;
 	}
 	rewindState.atCheckpoint = false;
@@ -521,7 +543,7 @@ void CheckpointPlugin::randCheckpoint(std::vector<std::string> command) {
 }
 
 void CheckpointPlugin::prevCheckpoint(std::vector<std::string> command) {
-	if (quickMenu.open && rewindMode && enabledLoads()) {
+	if (quickMenu.open && rewindMode && quickMenuEnabled()) {
 		quickMenuChange(-1);
 		return;
 	}
@@ -536,7 +558,7 @@ void CheckpointPlugin::prevCheckpoint(std::vector<std::string> command) {
 }
 
 void CheckpointPlugin::nextCheckpoint(std::vector<std::string> command) {
-	if (quickMenu.open && rewindMode && enabledLoads()) {
+	if (quickMenu.open && rewindMode && quickMenuEnabled()) {
 		quickMenuChange(1);
 		return;
 	}
@@ -746,7 +768,7 @@ void CheckpointPlugin::doCheckpoint(std::vector<std::string> command) {
 			saveCheckpointFile();
 			return;
 		}
-		if (gameWrapper->IsInCustomTraining() && !trainingCheckpoints) {
+		if (gameWrapper->IsInCustomTraining() && !trainingCheckpoints && !(quickMenu.open && rewindMode)) {
 			// Only support loading the quick checkpoint for now.
 			if (hasQuickCheckpoint) {
 				loadLatestCheckpoint();
@@ -1005,6 +1027,7 @@ void CheckpointPlugin::OnPreAsync(std::string funcName)
         historyBoundaryPending = true;
         clearOverlayInput();
         resetFlipAngle();
+        if (planTrip.active()) planTrip.left();
         return;
     }
 	ServerWrapper sw = gameWrapper->GetGameEventAsServer();
@@ -1029,10 +1052,15 @@ void CheckpointPlugin::OnPreAsync(std::string funcName)
         setFrozen(false, false);
         round.leave();
         resetFlipAngle();
+        packMenuUsed = false;
+        planLeft();
+        if (planHint) {
+            pausePlan("Your plan is paused");
+        }
         trackedServerAddress = sw.memory_address;
         trackedCustomTraining = customTraining;
     }
-	if (keysShared != (customTraining && trainingCheckpoints && !disableTraining)) { // Once per training pack.
+	if (keysShared != (customTraining && !disableTraining && (trainingCheckpoints || packMenuUsed))) { // Once per training pack.
 		keysShared ? unshareKeys() : shareKeys();
 	}
 	if (customTraining && round.changedShot(GameEditorWrapper(sw.memory_address).GetActiveRoundNumber())) {
@@ -1041,6 +1069,9 @@ void CheckpointPlugin::OnPreAsync(std::string funcName)
 	if (sw.GetBall().IsNull() || sw.GetGameCar().IsNull()) {
         clearOverlayInput();
 		return;
+	}
+	if (planTrip.active()) {
+		updateTrip();
 	}
 
 	updateDelete();
@@ -1547,6 +1578,13 @@ void CheckpointPlugin::Render(CanvasWrapper canvas) {
 		show(canvas, &loc, "current: " + std::to_string(current));
 	}
 	renderGhost(canvas);
+	if (!planNotice.empty()) {
+		if (steadySeconds() < planNoticeUntil) {
+			showMessage(canvas, planNotice);
+		} else {
+			planNotice.clear();
+		}
+	}
 	if (!rewindMode) {
 		return;
 	}
@@ -1562,7 +1600,7 @@ void CheckpointPlugin::Render(CanvasWrapper canvas) {
 		const size_t count = deletedShots.before.shots.size() - checkpoints.size();
 		showMessage(canvas, (count == 1 ? "Shot " + std::to_string(deletedGap + 1) : std::to_string(count) + " shots") +
 			" deleted" + (checkpointButtonName().empty() ? "" : ". Press " + checkpointButtonName() + " to undo"));
-	} else if (!notice.empty() && now < noticeUntil) {
+	} else if (!notice.empty() && now < noticeUntil && planNotice.empty()) {
 		showMessage(canvas, notice);
 	}
 	renderCorner(canvas);
@@ -1610,9 +1648,7 @@ void CheckpointPlugin::renderCorner(CanvasWrapper canvas) {
 		return;
 	}
 	if (planRun.running() && planRun.step() < planSteps().size()) {
-		const int left = static_cast<int>(std::ceil(std::max(0.0, planSteps()[planRun.step()].minutes - planRun.played() / 60.0)));
-		text("Step " + std::to_string(planRun.step() + 1) + " of " + std::to_string(planSteps().size()) + ", " +
-			(left <= 1 ? "last minute" : std::to_string(left) + " minutes left"), smallText);
+		text("Step " + std::to_string(planRun.step() + 1) + " of " + std::to_string(planSteps().size()) + ", " + planTimeLeft(), smallText);
 	}
 	const auto& info = shotInfo[curCheckpoint];
 	std::string title = info.name;

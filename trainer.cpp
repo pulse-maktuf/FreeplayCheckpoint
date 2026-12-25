@@ -61,7 +61,7 @@ void CheckpointPlugin::flushHistory() {
 }
 
 static std::string stepName(const Trainer::Step& step) {
-	return step.finisher() ? "Shots you missed" : std::filesystem::path(step.preset).stem().string();
+	return step.pack() ? step.title : step.finisher() ? "Shots you missed" : std::filesystem::path(step.preset).stem().string();
 }
 
 // Names end up in a text file with one item per line.
@@ -72,6 +72,12 @@ static void cleanPlan(Trainer::Plan& plan) {
 	if (plan.name.empty()) {
 		plan.name = "Plan";
 	}
+	for (auto& step : plan.steps) {
+		if (step.pack()) {
+			step.title = ShotInfoStore::CleanName(step.title, Trainer::MaxTitle);
+			step.title = step.title.empty() ? step.code : step.title;
+		}
+	}
 }
 
 // Plans that came in a file. presets: new file names by the name in the file.
@@ -81,9 +87,9 @@ void CheckpointPlugin::addSharedPlans(const std::string& text, const std::map<st
 		cleanPlan(plan);
 		auto& steps = plan.steps;
 		steps.erase(std::remove_if(steps.begin(), steps.end(), [&presets](const Trainer::Step& s) {
-			return !s.finisher() && presets.count(s.preset) == 0; }), steps.end());
+			return !s.preset.empty() && presets.count(s.preset) == 0; }), steps.end());
 		for (auto& step : steps) {
-			if (!step.finisher()) {
+			if (!step.preset.empty()) {
 				step.preset = presets.at(step.preset);
 			}
 		}
@@ -114,13 +120,32 @@ bool CheckpointPlugin::playingFinisher() const {
 	return planRun.running() && planRun.step() < planSteps().size() && planSteps()[planRun.step()].finisher();
 }
 
+bool CheckpointPlugin::playingPack() const {
+	return planRun.step() < planSteps().size() && planSteps()[planRun.step()].pack();
+}
+
+std::string CheckpointPlugin::stepMessage() const {
+	const auto& step = planSteps()[planRun.step()];
+	return "Step " + std::to_string(planRun.step() + 1) + " of " + std::to_string(planSteps().size()) + ": " +
+		stepName(step) + ", " + std::to_string(step.minutes) + (step.minutes == 1 ? " minute" : " minutes");
+}
+
+std::string CheckpointPlugin::planTimeLeft() const {
+	const int left = static_cast<int>(std::ceil(std::max(0.0, planSteps()[planRun.step()].minutes - planRun.played() / 60.0)));
+	return left <= 1 ? "last minute" : std::to_string(left) + " minutes left";
+}
+
 // Starts the plan at this step, or at the next one that can be played.
 bool CheckpointPlugin::beginStep(size_t from) {
 	const auto presets = getPresetFiles();
 	const auto steps = planSteps();
 	for (size_t i = from; i < steps.size(); i++) {
 		const auto& step = steps[i];
-		if (step.finisher()) {
+		if (step.pack()) {
+			if (Trainer::PackCode(step.code).empty()) {
+				continue;
+			}
+		} else if (step.finisher()) {
 			if (missed.empty()) {
 				continue; // Nothing to fix.
 			}
@@ -142,8 +167,8 @@ bool CheckpointPlugin::beginStep(size_t from) {
 		planRun.begin(i, steadySeconds());
 		hasQuickCheckpoint = false;
 		triesAtShot = 0;
-		shotMessage = "Step " + std::to_string(i + 1) + " of " + std::to_string(steps.size()) + ": " +
-			stepName(step) + ", " + std::to_string(step.minutes) + (step.minutes == 1 ? " minute" : " minutes");
+		shotMessage = stepMessage();
+		travelTo(step);
 		return true;
 	}
 	return false;
@@ -157,7 +182,7 @@ void CheckpointPlugin::nextStep() {
 	planSummary = planTries == 0 ? "" : std::to_string(planGoals) + " of " + std::to_string(planTries) + " tries, " +
 		std::to_string(planGoals * 100 / planTries) + "%";
 	shotMessage = "Plan finished. Well done!" + (planSummary.empty() ? "" : " You made " + planSummary);
-	if (planTries > 0) {
+	if (planTries > 0 || planPacks > 0) {
 		const size_t next = Trainer::Finish(trainer.plans, trainer.plan);
 		if (next != trainer.plan) {
 			shotMessage += ". Next: " + trainer.plans[next].name;
@@ -169,13 +194,19 @@ void CheckpointPlugin::nextStep() {
 
 // Moves the plan on when the current step has taken long enough.
 void CheckpointPlugin::updatePlan() {
-	if (!planRun.running()) {
+	if (!planRun.running() || planTrip.active() || playingPack()) { // Packs: see packRound().
 		return;
 	}
 	const size_t step = planRun.step();
 	const bool fixed = playingFinisher() && missed.empty();
-	if (step < planSteps().size() && !planRun.finished(steadySeconds(), planSteps()[step].minutes) && !fixed) {
-		return;
+	if (step < planSteps().size() && !fixed) {
+		const auto time = planRun.next(steadySeconds(), planSteps()[step].minutes);
+		if (time == Trainer::Run::Time::LastTry) {
+			shotMessage += std::string(shotMessage.empty() ? "" : " ") + "Last try of this step";
+		}
+		if (time != Trainer::Run::Time::Up) {
+			return;
+		}
 	}
 	nextStep();
 	if (fixed) {
@@ -206,20 +237,20 @@ bool CheckpointPlugin::pickMissedShot() {
 }
 
 bool CheckpointPlugin::startPlan() {
-	if (!enabledLoads()) {
-		report("go into Freeplay first, then start the plan");
+	if (!canStartPlan()) {
 		return false;
 	}
 	finishAttempt();
-	planTries = planGoals = 0;
+	planTries = planGoals = planPacks = 0;
+	planNotice.clear();
 	if (!beginStep(0)) {
 		const auto& steps = planSteps();
 		const bool onlyMissed = !steps.empty() && std::all_of(steps.begin(), steps.end(),
 			[](const Trainer::Step& s) { return s.finisher(); });
-		report(onlyMissed ? "you have no missed shots to fix yet. Play some first" : "the plan needs a preset with shots in it");
+		report(onlyMissed ? "you have no missed shots to fix yet. Play some first" : "the plan needs a preset with shots in it, or a training pack");
 		return false;
 	}
-	loadForPlay();
+	afterStep();
 	return true;
 }
 
@@ -229,8 +260,16 @@ void CheckpointPlugin::skipStep() {
 	}
 	finishAttempt();
 	nextStep();
-	if (enabledLoads()) {
-		loadForPlay();
+	afterStep();
+}
+
+// After a step was picked by hand: play it, or say where we are going.
+void CheckpointPlugin::afterStep() {
+	if (planTrip.active()) {
+		showPlanNotice(shotMessage);
+		shotMessage.clear();
+	} else {
+		playStep();
 	}
 }
 
@@ -240,7 +279,7 @@ void CheckpointPlugin::menuStartPlan(bool start) {
 			planRun.stop();
 			report("stopped the practice plan");
 		} else if (startPlan()) {
-			report("the practice plan is on. Close this menu and drive");
+			report(planTrip.active() ? "the practice plan is on. Taking you there now" : "the practice plan is on. Close this menu and drive");
 		}
 	});
 }

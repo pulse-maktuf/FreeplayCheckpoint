@@ -132,6 +132,10 @@
     <ClCompile Include="backups.cpp" />
     <ClCompile Include="practice.cpp" />
     <ClCompile Include="trainer.cpp" />
+    <ClCompile Include="plantrip.cpp" />
+    <ClCompile Include="TrainingFiles.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+    </ClCompile>
     <ClCompile Include="quickmenu.cpp" />
     <ClCompile Include="shotedit.cpp" />
     <ClCompile Include="packs.cpp" />
@@ -155,6 +159,8 @@
     <ClInclude Include="Variation.h" />
     <ClInclude Include="BallNudge.h" />
     <ClInclude Include="RoundTracker.h" />
+    <ClInclude Include="PlanTrip.h" />
+    <ClInclude Include="TrainingFiles.h" />
     <ClInclude Include="SharedKeys.h" />
     <ClInclude Include="ShotTags.h" />
     <ClInclude Include="ShotPacks.h" />
