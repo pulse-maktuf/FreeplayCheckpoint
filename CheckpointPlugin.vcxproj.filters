@@ -125,6 +125,9 @@
     <ClInclude Include="BallNudge.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="RoundTracker.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="ShotTags.h">
       <Filter>Header Files</Filter>
     </ClInclude>

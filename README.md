@@ -65,6 +65,7 @@ and **Save as new shot** adds one new shot and leaves the original alone, for ma
   - While playing: loads the latest checkpoint
   - In a replay, saves the currently selected car & ball as a checkpoint
   - If **Disable delete on checkpoint button** is checked, this command never deletes checkpoints
+  - After a goal, even during the explosion: resets the round like the reset button of the game, and puts you back on your shot
 - `cpt_prev_checkpoint` / `cpt_next_checkpoint`: loads the previous/next saved checkpoint
 - `cpt_rand_checkpoint`: loads a random saved checkpoint
 - `cpt_lock_checkpoint`: locks/unlocks the current checkpoint to prevent/allow its deletion.

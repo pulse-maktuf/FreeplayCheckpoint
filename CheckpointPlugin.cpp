@@ -258,30 +258,28 @@ void CheckpointPlugin::onLoad()
             OnVehicleInput(car, params);
         });
 
-	// Disable rewind mode if the user resets freeplay.
-	gameWrapper->HookEvent("Function GameEvent_TA.Countdown.BeginState",
-		[this](std::string eventName) {
-			if (!gameWrapper->IsInFreeplay() || !enabledLoads()) {
-				return;
+	// The game starts a new round: a reset, after a goal, or another training shot.
+	for (const char* event : { "Function GameEvent_TA.Countdown.BeginState",
+			"Function GameEvent_TrainingEditor_TA.Countdown.BeginState",
+			"Function TAGame.GameEvent_TrainingEditor_TA.StartNewRound" }) {
+		gameWrapper->HookEvent(event, [this](std::string eventName) {
+			if ((gameWrapper->IsInFreeplay() || gameWrapper->IsInCustomTraining()) && round.started(steadySeconds())) {
+				letGo();
 			}
-			finishAttempt();
-			saveTimer.clear();
-			playingFromCheckpoint = false;
-			setFrozen(false, false);
-			dodgeExpiration = 0.0;
 		});
+	}
 
 	gameWrapper->HookEvent("Function TAGame.Ball_TA.OnHitGoal",
 		[this](std::string eventName) {
-			if (!gameWrapper->IsInFreeplay() || rewindMode || !playingFromCheckpoint) {
-				return;
-			}
-			if (!history.empty()) {
+			if (!rewindMode && playingFromCheckpoint && !round.over() && !history.empty()) {
 				scoreAttempt(history.back().state.ball);
 			}
-			if (resetOnGoal) {
-				loadForPlay();
-			}
+			roundEnded(resetOnGoal && playingFromCheckpoint);
+		});
+	// Missed or out of time in Custom Training: the ball explodes too.
+	gameWrapper->HookEvent("Function TAGame.GameEvent_TrainingEditor_TA.DestroyBall",
+		[this](std::string eventName) {
+			roundEnded(false);
 		});
 
 	// Saves end a moment after the first touch. See record().
@@ -749,6 +747,9 @@ void CheckpointPlugin::doCheckpoint(std::vector<std::string> command) {
 			loadForPlay();
 			return;
 		}
+		if (round.justReset(steadySeconds()) && !quickMenu.open) {
+			return; // Meant to bring the shot back, which just happened by itself.
+		}
 		if (quickMenu.open) {
 			quickMenuMove(1);
 			return;
@@ -899,10 +900,12 @@ void CheckpointPlugin::loadGameState(const GameState& state, const DodgeHistoryS
     // A v1 checkpoint cannot tell us the most recent flip. An active v2-sidecar
     // dodge can supply its angle; invalid data is published as invalid.
     publishFlipAngle(FlipAngleBridge::FromActiveDodge(selectedCheckpointDodge));
-	ServerWrapper sw = gameWrapper->GetGameEventAsServer();
-	if (gameWrapper->IsInFreeplay() &&
-        cvarManager->getCvar("sv_soccar_enablegoal").getBoolValue()) {
-		sw.PlayerResetTraining(); // In case a goal was just scored, there may be no ball.
+	if (gameWrapper->IsInFreeplay() || gameWrapper->IsInCustomTraining()) {
+		// After a goal there may be no ball, and the game is about to start a new round.
+		if (round.over() || gameWrapper->GetGameEventAsServer().GetBall().IsNull() || (gameWrapper->IsInFreeplay() &&
+				cvarManager->getCvar("sv_soccar_enablegoal").getBoolValue())) {
+			resetRound();
+		}
 	}
 	latest.apply(gameWrapper, false);
 	rewindState.virtualTimeOffset = 0;
@@ -916,6 +919,71 @@ void CheckpointPlugin::loadGameState(const GameState& state, const DodgeHistoryS
 	notice.clear();
 	rewindState.buttonsDown = 0x7f;
 	playingFromCheckpoint = true; // not playing yet but must resume eventually.
+}
+
+// Same as the reset button of the game.
+void CheckpointPlugin::resetRound() {
+	round.beginReset(steadySeconds());
+	gameWrapper->GetGameEventAsServer().PlayerResetTraining();
+	round.endReset();
+}
+
+// Stop holding the car and the ball: the game put new ones on the field.
+void CheckpointPlugin::letGo() {
+	finishAttempt();
+	saveTimer.clear();
+	countdownEnd = 0;
+	quickMenu.open = false;
+	playingFromCheckpoint = false;
+	setFrozen(false, false);
+	dodgeExpiration = 0.0;
+}
+
+// The ball exploded. Without a reset, the game would start its own round in 3 seconds.
+void CheckpointPlugin::roundEnded(bool loadNext) {
+	if (!gameWrapper->IsInFreeplay() && !gameWrapper->IsInCustomTraining()) {
+		return;
+	}
+	ServerWrapper sw = gameWrapper->GetGameEventAsServer();
+	if (!sw) {
+		return;
+	}
+	const auto action = round.ended(rewindMode, rewindMode && sw.IsInGoal(latest.ball.location), loadNext);
+	if (action == RoundTracker::Action::None) {
+		return;
+	}
+	// Not from inside the goal itself: let the game finish that first.
+	std::weak_ptr<bool> alive = pluginAlive;
+	gameWrapper->SetTimeout([this, alive, action](GameWrapper*) {
+		if (alive.expired() || !round.over() ||
+			(!gameWrapper->IsInFreeplay() && !gameWrapper->IsInCustomTraining()) ||
+			!gameWrapper->GetGameEventAsServer()) {
+			return;
+		}
+		if (rewindMode) {
+			resetRound(); // The frozen shot is put back on the next frame.
+		} else if (action == RoundTracker::Action::LoadNext && playingFromCheckpoint) {
+			loadNextTry();
+		}
+	}, 0.01f);
+}
+
+// After a goal, a save, or when the ball lands.
+void CheckpointPlugin::loadNextTry() {
+	if (planRun.running() || practiceMode != Practice::SameShot || !nextInsteadOfReset) {
+		loadForPlay();
+		return;
+	}
+	if (!hasQuickCheckpoint && checkpoints.size() > 0) {
+		if (randomizeLoads) {
+			loadRandomCheckpoint();
+			return;
+		}
+		curCheckpoint = CheckpointCursor::Next(curCheckpoint, deletedGap, checkpoints.size());
+		loadCurCheckpoint();
+		return;
+	}
+	loadLatestCheckpoint();
 }
 
 void CheckpointPlugin::OnPreAsync(std::string funcName)
@@ -948,10 +1016,14 @@ void CheckpointPlugin::OnPreAsync(std::string funcName)
         playingFromCheckpoint = false;
         dodgeExpiration = 0.0f;
         setFrozen(false, false);
+        round.leave();
         resetFlipAngle();
         trackedServerAddress = sw.memory_address;
         trackedCustomTraining = customTraining;
     }
+	if (customTraining && round.changedShot(GameEditorWrapper(sw.memory_address).GetActiveRoundNumber())) {
+		letGo();
+	}
 	if (sw.GetBall().IsNull() || sw.GetGameCar().IsNull()) {
         clearOverlayInput();
 		return;
@@ -1048,6 +1120,7 @@ bool CheckpointPlugin::rewind(ServerWrapper sw) {
     const float elapsed = std::min(currentTime - lastRewindTime, 0.03f);
     if (elapsed < 0.0f) {
         lastRewindTime = currentTime;
+        lastRecordTime = std::min(lastRecordTime, currentTime); // Or no button would resume.
         return false;
     }
     // PlayerMove is independent of the 120 Hz physics recorder; no 10 ms throttle.
@@ -1077,6 +1150,10 @@ bool CheckpointPlugin::rewind(ServerWrapper sw) {
     if (buttonsDown != 0 || countdownDone) {
         if (countdownDone || (buttonsDown > rewindState.buttonsDown && currentTime - lastRecordTime > .1f) ||
             currentTime - lastRecordTime > .5f) {
+            if (trackedCustomTraining && round.waitForStart(sw.GetbRoundActive() != 0, steadySeconds())) {
+                if (countdownDone) countdownEnd = currentTime;
+                return true;
+            }
             log("resuming...");
             quickMenu.open = false;
             // In legacy mode this branch remains behaviorally unchanged.
@@ -1137,6 +1214,9 @@ bool CheckpointPlugin::rewind(ServerWrapper sw) {
                         " readbackAngVel=(" + std::to_string(actual.X) + "," +
                         std::to_string(actual.Y) + "," + std::to_string(actual.Z) + ")");
                 }
+            }
+            if (round.takeWaited() && !enhanced) {
+                applyVariance(latest).apply(gameWrapper, showBoost); // The game just launched its own ball.
             }
             lastRecordTime = currentTime; // Exclude the frozen duration from recorded time.
             dodgeExpiration = (latest.car.hasDodge && latest.car.lastJumped != -1)
@@ -1268,7 +1348,7 @@ void CheckpointPlugin::record(ServerWrapper sw, const ControllerInput& appliedIn
     if (elapsed <= 0.0f || (snapshotInterval > 0.0f && elapsed < snapshotInterval))
         return;
 	// This cannot be event-based since goals may be disabled.
-	if (playingFromCheckpoint && (resetOnGoal || resetOnBallGround)) {
+	if (playingFromCheckpoint && !round.over() && (resetOnGoal || resetOnBallGround)) {
 		auto ball = sw.GetBall();
 		if (ball.IsNull()) {
 			return;
@@ -1281,20 +1361,7 @@ void CheckpointPlugin::record(ServerWrapper sw, const ControllerInput& appliedIn
 			if (inGoal) {
 				scoreAttempt(ActorState(ball));
 			}
-			if (planRun.running() || practiceMode != Practice::SameShot || !nextInsteadOfReset) {
-				loadForPlay();
-				return;
-			}
-			if (nextInsteadOfReset && !hasQuickCheckpoint && checkpoints.size() > 0) {
-				if (randomizeLoads) {
-					loadRandomCheckpoint();
-					return;
-				}
-				curCheckpoint = CheckpointCursor::Next(curCheckpoint, deletedGap, checkpoints.size());
-				loadCurCheckpoint();
-				return;
-			}
-			loadLatestCheckpoint();
+			loadNextTry();
 			return;
 		}
 	}

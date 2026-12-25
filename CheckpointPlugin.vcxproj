@@ -154,6 +154,7 @@
     <ClInclude Include="Trainer.h" />
     <ClInclude Include="Variation.h" />
     <ClInclude Include="BallNudge.h" />
+    <ClInclude Include="RoundTracker.h" />
     <ClInclude Include="ShotTags.h" />
     <ClInclude Include="ShotPacks.h" />
     <ClInclude Include="StarterShots.h" />

@@ -23,6 +23,7 @@
 #include "Practice.h"
 #include "Variation.h"
 #include "BallNudge.h"
+#include "RoundTracker.h"
 #include "ShotTags.h"
 #include "PresetPack.h"
 #include "DodgeHistory.h"
@@ -174,6 +175,7 @@ private:
 	std::vector<GameState> gameHistory;
 	int carNum = 0;
 	bool playingFromCheckpoint = false;
+	RoundTracker round; // Goals, resets and training shots.
 
 	// Settings:
 	bool deleteFutureHistory = false;
@@ -261,6 +263,10 @@ private:
 	void registerPracticeCVars();
 	Practice::Mode currentPracticeMode() const;
 	void loadForPlay();
+	void loadNextTry();
+	void resetRound();
+	void roundEnded(bool loadNext);
+	void letGo();
 	bool countsGoals() const;
 	void startAttempt();
 	void touchBall(float now);
