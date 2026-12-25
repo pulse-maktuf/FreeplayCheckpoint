@@ -66,6 +66,12 @@ void CheckpointPlugin::registerBindingCVars() {
 		"Applys the configured button bindings for the Freeplay Checkpoint plugin", PERMISSION_ALL);
 	cvarManager->registerNotifier("cpt_reset_default_bindings", bind(&CheckpointPlugin::resetDefaultBindKeys, this, _1),
 		"Resets bindings to the default values", PERMISSION_ALL);
+	cvarManager->registerNotifier(SharedKeys::Command, [this](std::vector<std::string> params) {
+		const auto found = params.size() == 2 ? otherCommands.find(params[1]) : otherCommands.end();
+		if (found != otherCommands.end() && !(rewindMode && gameWrapper->IsInCustomTraining())) {
+			cvarManager->executeCommand(std::string(found->second), true);
+		}
+	}, "Used by the plugin in Custom Training: runs the other commands of a button, but not while frozen", PERMISSION_ALL);
 	cvarManager->registerNotifier("cpt_capture_key", bind(&CheckpointPlugin::captureBindKey, this, _1),
 		"Captures currently pressed key and stores in parameter (cvar)", PERMISSION_ALL);
 }
@@ -170,4 +176,63 @@ void CheckpointPlugin::removeBind(std::string key, std::string cmd) {
 	s << cmds.back();
 	log("setting " + key + " to " + s.str());
 	cvarManager->setBind(key, s.str());
+}
+
+std::filesystem::path CheckpointPlugin::getSharedKeysFile() {
+	return getPresetDirectory().parent_path() / "buttons.txt";
+}
+
+void CheckpointPlugin::saveSharedKeys() {
+	std::error_code ec;
+	if (otherCommands.empty()) {
+		std::filesystem::remove(getSharedKeysFile(), ec);
+		return;
+	}
+	std::ofstream out(getSharedKeysFile(), std::ios::binary | std::ios::trunc);
+	out << SharedKeys::Encode(otherCommands);
+}
+
+// In a training pack, the button for the previous saved shot often also goes to
+// the previous shot of the pack. From here on it only does that while driving.
+void CheckpointPlugin::shareKeys() {
+	keysShared = true;
+	std::set<std::string> keys(KEY_LIST.begin(), KEY_LIST.end());
+	for (const char* command : { "cpt_freeze", "cpt_do_checkpoint", "cpt_prev_checkpoint", "cpt_next_checkpoint",
+			"cpt_freeze_ball", "cpt_mirror_state", "cpt_copy", "cpt_paste" }) {
+		keys.insert(cvarManager->getCvar(std::string(command) + "_key").getStringValue());
+	}
+	std::map<std::string, std::string> binds;
+	for (const auto& key : keys) {
+		const std::string bind = key.empty() ? "" : SharedKeys::Wrap(key, cvarManager->getBindStringForKey(key), otherCommands);
+		if (!bind.empty()) {
+			binds[key] = bind;
+		}
+	}
+	if (!binds.empty()) {
+		saveSharedKeys(); // First, so the buttons can always be put back.
+	}
+	for (const auto& [key, bind] : binds) {
+		cvarManager->setBind(key, bind);
+	}
+}
+
+void CheckpointPlugin::unshareKeys(bool loading) {
+	keysShared = false;
+	if (otherCommands.empty()) {
+		return;
+	}
+	for (auto i = otherCommands.begin(); i != otherCommands.end();) {
+		const std::string now = cvarManager->getBindStringForKey(i->first);
+		if (loading && now.empty()) { // The buttons may not be loaded yet. Try again when playing.
+			keysShared = true;
+			++i;
+			continue;
+		}
+		const std::string bind = SharedKeys::Unwrap(i->first, now, i->second);
+		if (!bind.empty()) {
+			cvarManager->setBind(i->first, bind);
+		}
+		i = otherCommands.erase(i);
+	}
+	saveSharedKeys();
 }

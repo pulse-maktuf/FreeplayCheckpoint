@@ -148,7 +148,8 @@ Point at the `(?)` next to a setting to see what it does.
     boosting while recording. Does not affect checkpoints.
   - **Refill boost pads when loading a shot**: respawns field boost pads in Freeplay.
     The car's recorded boost amount is still restored (`cpt_respawn_boost_on_checkpoint`).
-  - **Use saved shots in Custom Training**: allows saving and loading in training packs.
+  - **Use saved shots in Custom Training**: allows saving and loading in training packs. While frozen, your
+    buttons only move through your own shots; while driving, they change the shot of the pack as usual.
   - Rewind length, and what the corner text shows while frozen, its size and its place.
   - **Advanced**: recording detail, active-dodge restore and debugging tools.
 

@@ -2176,7 +2176,7 @@ void SettingsMenu::settingsTab(SettingsMenuHost& host) {
 	checkbox(host, "Refill boost pads when loading a shot", "cpt_respawn_boost_on_checkpoint",
 		"Brings back every boost pad on the field each time you load a shot. Freeplay only.");
 	checkbox(host, "Use saved shots in Custom Training", "cpt_training_checkpoints",
-		"Lets you save and load your own shots while playing a training pack.");
+		"Lets you save and load your own shots while playing a training pack.\nWhile frozen, your buttons only move through your own shots. While driving, they change the shot of the pack as usual.");
 	slider(host, "How far back you can rewind", "cpt_history_length", 10, 120, "%d seconds", "Longer uses more memory.");
 
 	heading("Text in the corner while frozen");

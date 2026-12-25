@@ -491,6 +491,7 @@ void CheckpointPlugin::menuBrowseImport() {
 
 void CheckpointPlugin::menuUseRecommendedControls() {
 	runMenuAction([this] {
+		unshareKeys(); // Done again on the next frame if needed.
 		removeBindKeys({});
 		resetDefaultBindKeys({});
 		applyBindKeys({});
@@ -500,6 +501,7 @@ void CheckpointPlugin::menuUseRecommendedControls() {
 
 void CheckpointPlugin::menuApplyControls() {
 	runMenuAction([this] {
+		unshareKeys();
 		applyBindKeys({});
 		report("your controls are on");
 	});
@@ -507,6 +509,7 @@ void CheckpointPlugin::menuApplyControls() {
 
 void CheckpointPlugin::menuRemoveControls() {
 	runMenuAction([this] {
+		unshareKeys();
 		removeBindKeys({});
 		report("the controls are off");
 	});
@@ -518,6 +521,7 @@ void CheckpointPlugin::menuSetKey(const std::string& command, const std::string&
 		if (cvar.IsNull()) {
 			return;
 		}
+		unshareKeys();
 		removeBind(cvar.getStringValue(), command);
 		cvar.setValue(key);
 		addBind(key, command);

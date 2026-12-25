@@ -24,6 +24,7 @@
 #include "Variation.h"
 #include "BallNudge.h"
 #include "RoundTracker.h"
+#include "SharedKeys.h"
 #include "ShotTags.h"
 #include "PresetPack.h"
 #include "DodgeHistory.h"
@@ -433,6 +434,14 @@ private:
 	bool checkpointButtonHeld();
 	std::string checkpointButtonName();
 	std::string boundKey(const std::string& command);
+
+	// Buttons that also do something else in Custom Training
+	SharedKeys::Others otherCommands;
+	bool keysShared = false;
+	std::filesystem::path getSharedKeysFile();
+	void saveSharedKeys();
+	void shareKeys();
+	void unshareKeys(bool loading = false);
 	void showNotice(const std::string& text);
 	void loadRandomCheckpoint();
 	void loadCheckpointState(const GameState&, const DodgeHistoryState* dodge = nullptr);

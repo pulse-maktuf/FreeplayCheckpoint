@@ -344,6 +344,15 @@ void CheckpointPlugin::onLoad()
 
 	// Add default bindings.
 	registerBindingCVars();
+	// Normally there is nothing to put back, unless the game closed during a training pack.
+	std::string buttons;
+	if (PresetPack::ReadFile(getSharedKeysFile(), buttons)) {
+		otherCommands = SharedKeys::Decode(buttons);
+		unshareKeys(true);
+	}
+	gameWrapper->HookEvent("Function TAGame.GameEvent_TrainingEditor_TA.Destroyed", [this](std::string eventName) {
+		unshareKeys();
+	});
 
 	// Draw the checkpoint or notification about checkpoint deletion.
 	gameWrapper->RegisterDrawable([this](CanvasWrapper canvas) {
@@ -815,6 +824,7 @@ void CheckpointPlugin::onUnload() {
     pluginAlive.reset();
     attempt.cancel();
     flushShotInfo();
+    unshareKeys();
     clearOverlayInput();
     resetFlipAngle();
 }
@@ -1022,6 +1032,9 @@ void CheckpointPlugin::OnPreAsync(std::string funcName)
         trackedServerAddress = sw.memory_address;
         trackedCustomTraining = customTraining;
     }
+	if (keysShared != (customTraining && trainingCheckpoints && !disableTraining)) { // Once per training pack.
+		keysShared ? unshareKeys() : shareKeys();
+	}
 	if (customTraining && round.changedShot(GameEditorWrapper(sw.memory_address).GetActiveRoundNumber())) {
 		letGo();
 	}
