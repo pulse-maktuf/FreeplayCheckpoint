@@ -275,6 +275,7 @@ private:
 	void startAttempt();
 	void touchBall(float now);
 	int planMastery() const;
+	int learnGoals() const;
 	void finishAttempt();
 	void trackAttempt(ServerWrapper sw, const GameState& state);
 	void flushShotInfo();
@@ -297,6 +298,8 @@ private:
 	std::vector<Trainer::Missed> missed; // Since the game was opened.
 	int planTries = 0;
 	int planGoals = 0;
+	int stepTries = 0; // In the current step.
+	int stepGoals = 0;
 	std::string planSummary; // Of the last finished plan.
 	std::vector<ShotInfoStore::ScoreBackup> resetUndo;
 	std::vector<Trainer::Day> resetDays;
@@ -347,6 +350,32 @@ private:
 	bool resumePlan();
 	void packRound();
 	void packTry(bool goal);
+
+	// Panel during a plan. See panel.cpp.
+	int panelShow = 0; // 0 = full, 1 = one line, 2 = off
+	int panelSize = 100;
+	int panelX = 98;
+	int panelY = 40;
+	struct PanelText {
+		int x;
+		int y;
+		std::string text;
+		float scale;
+		bool bright;
+	};
+	struct {
+		double next = 0; // When to work it out again.
+		size_t step = 0;
+		std::vector<PanelText> texts;
+		float scale = 1;
+		float done = 0; // Of the time.
+		int x = 0, y = 0, width = 0, height = 0;
+		int pad = 0, line = 0, dot = 0, dotsY = 0, bar = 0, barY = 0;
+		int info = -1, shots = -1, goals = -1, learned = 0; // Counted for this state of the preset.
+	} panel;
+	void registerPanelCVars();
+	void refreshPanel(CanvasWrapper& canvas, double now);
+	void renderPanel(CanvasWrapper& canvas);
 
 	// New players
 	bool newInstall = false;

@@ -31,6 +31,13 @@ int main() {
     // Only a real code may get to the game.
     assert(Decode("FPCTRAIN1\nplan x\npack 5 a;quit b\nstep 1 5 b.data\n").plans.at(0).steps.size() == 1);
 
+    { Data x; x.plans.push_back({"L", {{"a.data", 1, 5}, {"b.data", 1, 5}, {"c.data", 1, 5}}});
+      x.plans[0].steps[1].learn = 4; x.plans[0].steps[2].learn = 0;
+      const auto y = Decode(Encode(x)).plans.at(0).steps;
+      assert(y[0].learn == -1 && y[1].learn == 4 && y[2].learn == 0);
+      const auto z = Decode("FPCTRAIN1\nplan x\nstep 1 5 a.data\nstep 9 5 bad\nlearn 3\nplan y\nlearn 3\nstep 1 5 b.data\nlearn 99\n").plans;
+      assert(z[0].steps[0].learn == -1 && z[1].steps[0].learn == 10); }
+    { Run r; r.begin(0, 100); assert(r.playedAt(110) == 10 && r.playedAt(500) == 60 && r.played() == 0); r.pause(); assert(r.playedAt(200) == 0); }
     { Run r; r.begin(1, 0); assert(r.next(30, 1) == Run::Time::Left && r.next(70, 1) == Run::Time::LastTry && r.next(75, 1) == Run::Time::Up);
       r.begin(2, 80); assert(r.next(81, 1) == Run::Time::Left); }
     { Run r; r.begin(1, 0); r.next(30, 5); r.pause(); assert(!r.running() && r.paused() && r.step() == 1 && r.next(60, 5) == Run::Time::Left);

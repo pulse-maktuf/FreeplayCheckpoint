@@ -224,6 +224,8 @@ void CheckpointPlugin::packTry(bool goal) {
 	packTried = true;
 	planTries++;
 	planGoals += goal != packSaves ? 1 : 0;
+	stepTries++;
+	stepGoals += goal != packSaves ? 1 : 0;
 }
 
 void CheckpointPlugin::menuResumePlan() {

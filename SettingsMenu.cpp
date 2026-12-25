@@ -1632,14 +1632,38 @@ bool SettingsMenu::planSteps(SettingsMenuHost& host, std::vector<Trainer::Step>&
 	const float font = ImGui::GetFontSize();
 	bool changed = false;
 	int remove = -1, up = -1;
+	const float moveAt = font * 1.6f, whatAt = font * 5.4f, howAt = font * 20.9f, learnAt = font * 34.9f, minutesAt = font * 44.0f, removeAt = font * 51.6f;
+	const std::string usual = std::to_string(toInt(host.menuGet("cpt_mastery")));
+	const std::string usualText = usual == "0" ? "Usual (never)" : "Usual (" + usual + "/10)";
+	if (!steps.empty()) {
+		const std::pair<float, const char*> titles[] = {{moveAt, "Move"}, {whatAt, "What"}, {howAt, "How"}, {learnAt, "Learned at"}, {minutesAt, "Minutes"}};
+		for (const auto& title : titles) {
+			ImGui::SameLine(title.first);
+			ImGui::TextDisabled("%s", title.second);
+		}
+	}
 	for (size_t i = 0; i < steps.size(); i++) {
 		auto& step = steps[i];
 		const int row = static_cast<int>(i);
 		ImGui::PushID(row);
 		ImGui::AlignTextToFramePadding();
 		ImGui::Text("%d", row + 1);
-		ImGui::SameLine(font * 2.0f);
-		ImGui::SetNextItemWidth(font * 17.0f);
+		ImGui::SameLine(moveAt);
+		beginDisabled(i == 0);
+		if (ImGui::ArrowButton("##up", ImGuiDir_Up)) {
+			up = row;
+		}
+		endDisabled();
+		tooltip("Do this step earlier.");
+		ImGui::SameLine(0, font * 0.2f);
+		beginDisabled(i + 1 == steps.size());
+		if (ImGui::ArrowButton("##down", ImGuiDir_Down)) {
+			up = row + 1;
+		}
+		endDisabled();
+		tooltip("Do this step later.");
+		ImGui::SameLine(whatAt);
+		ImGui::SetNextItemWidth(font * 15.0f);
 		if (ImGui::BeginCombo("##preset", stepLabel(step).c_str(), ImGuiComboFlags_HeightLarge)) {
 			if (ImGui::Selectable(FINISHER, step.finisher()) && !step.finisher()) {
 				step.preset.clear();
@@ -1657,7 +1681,7 @@ bool SettingsMenu::planSteps(SettingsMenuHost& host, std::vector<Trainer::Step>&
 			}
 			ImGui::EndCombo();
 		}
-		ImGui::SameLine(font * 19.5f);
+		ImGui::SameLine(howAt);
 		if (step.pack()) {
 			ImGui::AlignTextToFramePadding();
 			ImGui::TextDisabled("Training pack");
@@ -1667,35 +1691,61 @@ bool SettingsMenu::planSteps(SettingsMenuHost& host, std::vector<Trainer::Step>&
 			ImGui::TextDisabled("Until each is fixed");
 			tooltip("From every preset you played. A shot is fixed when you make it twice in a row.\nEnds early when all of them are fixed.");
 		} else {
-			ImGui::SetNextItemWidth(font * 14.0f);
+			ImGui::SetNextItemWidth(font * 13.5f);
 			changed |= ImGui::Combo("##how", &step.mode, modes, 4);
 		}
-		ImGui::SameLine(font * 34.0f);
-		const std::string id = "plan minutes " + std::to_string(i);
-		int minutes = activeSlider == id ? static_cast<int>(sliderValue[0]) : step.minutes;
-		ImGui::SetNextItemWidth(font * 9.0f);
-		if (ImGui::SliderInt("##minutes", &minutes, 1, Trainer::MaxMinutes, minutes == 1 ? "%d minute" : "%d minutes")) {
-			activeSlider = id;
-			sliderValue[0] = static_cast<float>(std::min(std::max(minutes, 1), Trainer::MaxMinutes));
+		ImGui::SameLine(learnAt);
+		if (step.preset.empty()) {
+			ImGui::AlignTextToFramePadding();
+			ImGui::TextDisabled(step.pack() ? "Time only" : "Twice in a row");
+		} else {
+			const auto label = [&usualText](int goals) {
+				return goals < 0 ? usualText : goals == 0 ? std::string("Never") : std::to_string(goals) + " of 10";
+			};
+			ImGui::SetNextItemWidth(font * 8.6f);
+			if (ImGui::BeginCombo("##learn", label(step.learn).c_str(), ImGuiComboFlags_HeightLarge)) {
+				for (int goals = -1; goals <= Trainer::MaxLearn; goals++) {
+					if (ImGui::Selectable(label(goals).c_str(), goals == step.learn) && goals != step.learn) {
+						step.learn = goals;
+						changed = true;
+					}
+				}
+				ImGui::EndCombo();
+			}
+			tooltip("Goals or saves in the last 10 tries to learn a shot in this step. Learned shots make way for the others.\n"
+				"Pick less for hard shots and more for easy ones. \"Usual\" is the setting under Your progress.");
 		}
-		if (activeSlider == id && !ImGui::IsItemActive()) {
-			step.minutes = static_cast<int>(sliderValue[0]);
-			changed = true;
-			activeSlider.clear();
+		ImGui::SameLine(minutesAt);
+		int minutes = minutesRow == row ? minutesValue : step.minutes;
+		bool touched = false, busy = false;
+		ImGui::PushButtonRepeat(true); // Hold to go faster.
+		const ImVec2 square(ImGui::GetFrameHeight(), 0);
+		if (ImGui::Button("-", square)) {
+			minutes = std::max(minutes - 1, 1);
+			touched = true;
 		}
-		ImGui::SameLine();
-		beginDisabled(i == 0);
-		if (ImGui::ArrowButton("##up", ImGuiDir_Up)) {
-			up = row;
-		}
-		endDisabled();
+		busy |= ImGui::IsItemActive();
 		ImGui::SameLine(0, font * 0.2f);
-		beginDisabled(i + 1 == steps.size());
-		if (ImGui::ArrowButton("##down", ImGuiDir_Down)) {
-			up = row + 1;
+		ImGui::SetNextItemWidth(font * 2.4f);
+		touched |= ImGui::InputInt("##minutes", &minutes, 0, 0);
+		busy |= ImGui::IsItemActive();
+		ImGui::SameLine(0, font * 0.2f);
+		if (ImGui::Button("+", square)) {
+			minutes = std::min(minutes + 1, Trainer::MaxMinutes);
+			touched = true;
 		}
-		endDisabled();
-		ImGui::SameLine();
+		busy |= ImGui::IsItemActive();
+		ImGui::PopButtonRepeat();
+		if (touched) {
+			minutesRow = row;
+			minutesValue = minutes;
+		}
+		if (minutesRow == row && !busy) { // Saved once, not on every click while holding.
+			step.minutes = std::min(std::max(minutesValue, 1), Trainer::MaxMinutes);
+			changed = true;
+			minutesRow = -1;
+		}
+		ImGui::SameLine(removeAt);
 		if (ImGui::Button("Remove")) {
 			remove = row;
 		}
@@ -2262,7 +2312,7 @@ void SettingsMenu::trainingTab(SettingsMenuHost& host) {
 
 	if (section("Your progress", false)) {
 		slider(host, "Goals or saves to learn a shot", "cpt_mastery", 0, 10, "%d of the last 10 tries",
-			"During a practice plan, you move on when you learn a shot, and it stops coming up until the rest are learned too.\nOutside a plan nothing changes, and you get no messages about it.", true);
+			"During a practice plan, you move on when you learn a shot, and it stops coming up until the rest are learned too.\nOutside a plan nothing changes, and you get no messages about it.\nEach step of a plan can also have its own number.", true);
 		if (mastery > 0 && state.shots && !state.shots->empty()) {
 			const auto learned = std::count_if(state.shots->begin(), state.shots->end(),
 				[mastery](const SettingsMenuShot& s) { return s.recentGoals >= mastery; });
@@ -2307,6 +2357,19 @@ void SettingsMenu::settingsTab(SettingsMenuHost& host) {
 		slider(host, "Size", "cpt_corner_size", 50, 150, "%d%%", "Freeze in Freeplay to see it change.");
 		slider(host, "Left or right", "cpt_corner_x", 0, 95, "%d%%", "How far from the left side of the screen.");
 		slider(host, "Up or down", "cpt_corner_y", 0, 90, "%d%%", "How far from the top of the screen.");
+	}
+
+	heading("Panel during a practice plan");
+	const int panel = std::min(std::max(toInt(host.menuGet("cpt_panel")), 0), 2);
+	const int pickedPanel = combo("Show##panel", {"Everything", "One line", "Nothing"}, panel,
+		"Your step, the time left and your goals. If your game runs slower with it, pick One line.");
+	if (pickedPanel >= 0) {
+		host.menuSet("cpt_panel", std::to_string(pickedPanel));
+	}
+	if (panel != 2) {
+		slider(host, "Size##panel", "cpt_panel_size", 50, 150, "%d%%", "Start a plan to see it change.");
+		slider(host, "Left or right##panel", "cpt_panel_x", 0, 100, "%d%%", "0% is all the way to the left.");
+		slider(host, "Up or down##panel", "cpt_panel_y", 0, 100, "%d%%", "0% is all the way to the top.");
 	}
 
 	ImGui::Dummy(ImVec2(0, ImGui::GetFontSize() * 0.4f));

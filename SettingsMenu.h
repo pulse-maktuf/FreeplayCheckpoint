@@ -245,6 +245,8 @@ private:
 	char importPath[8192] = "";
 	char presetSearch[64] = "";
 	char trainingSearch[64] = "";
+	int minutesRow = -1; // Step whose minutes are being changed; applied when done.
+	int minutesValue = 0;
 	std::string planPreset; // For a new plan, "" for the one in use.
 	char planName[41] = "";
 	char planAbout[201] = "";

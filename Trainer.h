@@ -14,6 +14,7 @@ struct Step {
     int minutes = 5;
     std::string code;  // Of a training pack of the game, then there is no preset.
     std::string title; // Name of that pack.
+    int learn = -1;    // Goals in the last 10 tries to learn a shot. 0 for never, -1 for the usual setting.
     bool pack() const { return !code.empty(); }
     bool finisher() const { return preset.empty() && !pack(); }
 };
@@ -49,6 +50,7 @@ inline constexpr int MaxTimes = 20;
 inline constexpr std::size_t MaxDays = 400;
 inline constexpr int MaxMinutes = 60;
 inline constexpr std::size_t MaxTitle = 60;
+inline constexpr int MaxLearn = 10;
 
 // Finds the code of a training pack in a text, like EA84-ED56-A847-4B8E. "" if there
 // is none. Codes become part of a game command, so nothing else gets through.
@@ -85,6 +87,9 @@ public:
     bool paused() const { return active && held; }
     std::size_t step() const { return index; }
     double played() const { return total; }
+    // With the try that is going on.
+    double playedAt(double now) const { return total + (running() ? std::min(std::max(now - last, 0.0), MaxGap) : 0.0); }
+    bool isLastTry() const { return lastTry; }
     void begin(std::size_t step, double now) {
         active = true;
         held = false;
@@ -211,6 +216,7 @@ inline std::string Encode(const Data& data) {
             if (s.pack()) out << "pack " << s.minutes << ' ' << s.code << ' ' << s.title << '\n';
             else if (s.finisher()) out << "missed " << s.minutes << '\n';
             else out << "step " << s.mode << ' ' << s.minutes << ' ' << s.preset << '\n';
+            if (s.learn >= 0 && !s.preset.empty()) out << "learn " << s.learn << '\n'; // Older versions skip it.
         }
     }
     out << "use " << data.plan << '\n';
@@ -225,12 +231,18 @@ inline Data Decode(const std::string& text) {
     std::istringstream in(text);
     std::string line;
     bool full = false;
+    bool added = false; // Whether the line before was a step of the last plan.
     if (!std::getline(in, line) || line != "FPCTRAIN1") return data;
     while (std::getline(in, line)) {
         std::istringstream fields(line);
         std::string kind;
         fields >> kind;
-        if (kind == "plan") {
+        const bool afterStep = added;
+        added = false;
+        if (kind == "learn") {
+            int learn = 0;
+            if (afterStep && fields >> learn) data.plans.back().steps.back().learn = std::min(std::max(learn, 0), MaxLearn);
+        } else if (kind == "plan") {
             Plan p;
             fields.get();
             std::getline(fields, p.name);
@@ -265,7 +277,8 @@ inline Data Decode(const std::string& text) {
             }
             s.minutes = std::min(std::max(s.minutes, 1), MaxMinutes);
             if (data.plans.empty()) data.plans.push_back({"My plan"}); // From before plans had names.
-            if (!full && data.plans.back().steps.size() < MaxSteps) data.plans.back().steps.push_back(s);
+            added = !full && data.plans.back().steps.size() < MaxSteps;
+            if (added) data.plans.back().steps.push_back(s);
         } else if (kind == "day") {
             Day d;
             if ((fields >> d.date >> d.tries >> d.goals >> d.seconds) && d.date.size() == 10 && d.goals >= 0 &&

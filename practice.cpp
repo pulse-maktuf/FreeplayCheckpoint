@@ -39,6 +39,7 @@ void CheckpointPlugin::registerPracticeCVars() {
 	intvar("cpt_corner_size", "Size of the corner text in percent", &cornerSize, 100, 50, 150);
 	intvar("cpt_corner_x", "Position of the corner text from the left, in percent of the screen", &cornerX, 80, 0, 95);
 	intvar("cpt_corner_y", "Position of the corner text from the top, in percent of the screen", &cornerY, 8, 0, 90);
+	registerPanelCVars();
 	cvarManager->registerCvar("cpt_favorites", "", "Favorite presets, separated by |");
 	cvarManager->registerCvar("cpt_packs_added", "", "Shot packs that were added, separated by |");
 }
@@ -106,7 +107,15 @@ void CheckpointPlugin::touchBall(float now) {
 
 // Learned shots only make way for others during a practice plan.
 int CheckpointPlugin::planMastery() const {
-	return planRun.running() ? masteryGoals : 0;
+	return planRun.running() ? learnGoals() : 0;
+}
+
+// Goals to learn a shot: a step of the plan can have its own.
+int CheckpointPlugin::learnGoals() const {
+	if (planRun.running() && planRun.step() < planSteps().size() && planSteps()[planRun.step()].learn >= 0) {
+		return planSteps()[planRun.step()].learn;
+	}
+	return masteryGoals;
 }
 
 bool CheckpointPlugin::countsGoals() const {
@@ -135,7 +144,8 @@ void CheckpointPlugin::finishAttempt() {
 	if (countsGoals()) {
 		for (auto& info : shotInfo) {
 			if (info.id == id) {
-				const bool learned = Practice::Learned(info, masteryGoals);
+				const int needed = learnGoals();
+				const bool learned = Practice::Learned(info, needed);
 				info.add(success);
 				if (goal && (info.bestSeconds <= 0 || seconds < info.bestSeconds)) {
 					if (info.bestSeconds > 0) {
@@ -151,7 +161,7 @@ void CheckpointPlugin::finishAttempt() {
 				if (goal && goalSpeed > info.bestSpeed) {
 					info.bestSpeed = goalSpeed;
 				}
-				if (!learned && Practice::Learned(info, masteryGoals)) {
+				if (!learned && Practice::Learned(info, needed)) {
 					session.learned++;
 					if (planRun.running()) {
 						learnedShot = true;
@@ -165,6 +175,8 @@ void CheckpointPlugin::finishAttempt() {
 				if (planRun.running()) {
 					planTries++;
 					planGoals += success ? 1 : 0;
+					stepTries++;
+					stepGoals += success ? 1 : 0;
 				}
 				session.tries++;
 				session.goals += success ? 1 : 0;

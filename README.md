@@ -130,6 +130,9 @@ Point at the `(?)` next to a setting to see what it does.
     the last 10 tries. During a plan you then move on, and learned shots stop coming up until the rest are
     learned too. While this is on, scores show your last 10 tries. Messages about learned shots and new
     bests (your fastest goal, from the start of the shot) only appear during a plan.
+    Each step can have its own number under **Learned at**: less for hard shots, more for easy ones.
+  - **Panel** (`cpt_panel`): during a plan it shows the step, what you are practicing, the time left, your goals in
+    this step and how many shots you learned. Its size and place are on the Settings tab, or make it one line.
   - **Reset progress**: scores and personal bests of the presets you pick, and your daily history if you
     want. **Undo reset** works until you close the game. For single shots, use **More** on the Shots tab after ticking them.
   - Your progress per day, and your fastest goal, hardest shot and longest streak.

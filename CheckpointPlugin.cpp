@@ -1598,6 +1598,9 @@ void CheckpointPlugin::Render(CanvasWrapper canvas) {
 		show(canvas, &loc, "current: " + std::to_string(current));
 	}
 	renderGhost(canvas);
+	if (panelShow != 2 && planRun.running()) {
+		renderPanel(canvas);
+	}
 	if (!planNotice.empty()) {
 		if (steadySeconds() < planNoticeUntil) {
 			showMessage(canvas, planNotice);
@@ -1667,7 +1670,7 @@ void CheckpointPlugin::renderCorner(CanvasWrapper canvas) {
 	if (cornerShow != 0 || curCheckpoint >= shotInfo.size()) {
 		return;
 	}
-	if (planRun.running() && planRun.step() < planSteps().size()) {
+	if (panelShow == 2 && planRun.running() && planRun.step() < planSteps().size()) { // Otherwise it is on the panel.
 		text("Step " + std::to_string(planRun.step() + 1) + " of " + std::to_string(planSteps().size()) + ", " + planTimeLeft(), smallText);
 	}
 	if (shotMirrored) {

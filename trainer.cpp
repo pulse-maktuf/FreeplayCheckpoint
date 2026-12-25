@@ -165,6 +165,7 @@ bool CheckpointPlugin::beginStep(size_t from) {
 			}
 		}
 		planRun.begin(i, steadySeconds());
+		stepTries = stepGoals = 0;
 		hasQuickCheckpoint = false;
 		triesAtShot = 0;
 		shotMessage = stepMessage();
