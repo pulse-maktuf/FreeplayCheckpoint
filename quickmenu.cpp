@@ -213,7 +213,7 @@ void CheckpointPlugin::quickMenuChange(int by) {
 		const int current = at == presets.end() ? 0 : static_cast<int>(at - presets.begin());
 		cvarManager->getCvar("cpt_filename").setValue(presets[(current + by + count) % count]);
 		// Show the first shot, unless the player froze a moment of their own to save.
-		if (quickMenu.browse && !checkpoints.empty() && enabledLoads()) {
+		if (quickMenu.browse && !rewindState.atCheckpoint && !checkpoints.empty() && enabledLoads()) {
 			hasQuickCheckpoint = false;
 			loadCurCheckpoint();
 		}

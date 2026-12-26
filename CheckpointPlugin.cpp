@@ -211,10 +211,6 @@ void CheckpointPlugin::onLoad()
 		"Active Freeplay Checkpoint preset",
 		true, false, 0, false, 0, true);
 
-	// State should be reset before switching files to avoid user inconvenience.
-	// Quick state is specifically left untouched here so that it can remain global across presets.
-	// The idea being if someone has a shot they want for `air_dribbles.data`, they can freeze switch to that preset
-	// then save it.
 	filenameCV.addOnValueChanged([this](const std::string &old, CVarWrapper now) {
 		const std::string filename = now.getStringValue();
 		const auto presets = getPresetFiles();
@@ -223,16 +219,7 @@ void CheckpointPlugin::onLoad()
 			now.setValue(old);
 			return;
 		}
-		// The current frozen state/quick checkpoint remains global across presets.
-		// It is no longer considered a saved checkpoint in the newly selected preset
-		// setFrozen(false, false);
-		attempt.cancel();
-		flushShotInfo();
-		curCheckpoint = 0;
-		triesAtShot = 0;
-		shotLoaded = false;
-		detachFromCheckpoint();
-		loadCheckpointFile();
+		switchPreset();
 	});
 
 	registerVarianceCVars();
@@ -317,6 +304,9 @@ void CheckpointPlugin::onLoad()
 				countdownEnd = 0;
 			} else if (quickMenu.open) {
 				quickMenu.open = false;
+				if (quickMenu.browse && checkpoints.empty()) { // Browsed to an empty preset.
+					releaseShot();
+				}
 			} else {
 				openQuickMenu();
 			}
@@ -910,6 +900,51 @@ void CheckpointPlugin::detachFromCheckpoint() {
 	rewindState.justDeletedCheckpoint = false;
 	rewindState.deletion.cancel();
 	deletedGap = CheckpointCursor::NO_GAP;
+}
+
+// Loads the shots of the preset that was just selected.
+// A moment the player froze stays, so it can be saved in another preset. A saved
+// shot of the old preset doesn't: the save button would add it to the new one.
+void CheckpointPlugin::switchPreset() {
+	const bool onShot = rewindMode && rewindState.atCheckpoint;
+	const size_t shot = curCheckpoint;
+	const size_t count = checkpoints.size();
+	const auto key = onShot && shot < count ? ShotInfoStore::Fingerprint(checkpoints[shot]) : 0;
+	attempt.cancel();
+	flushShotInfo();
+	curCheckpoint = 0;
+	triesAtShot = 0;
+	shotLoaded = false;
+	if (!onShot) {
+		detachFromCheckpoint();
+	}
+	loadCheckpointFile();
+	if (!onShot) {
+		return;
+	}
+	rewindState.deletion.cancel();
+	deletedGap = CheckpointCursor::NO_GAP;
+	if (shot < count && checkpoints.size() == count && ShotInfoStore::Fingerprint(checkpoints[shot]) == key) {
+		curCheckpoint = shot; // Renamed or duplicated: still the same shot.
+		shotLoaded = true;
+	} else if (!checkpoints.empty() && enabledLoads()) {
+		loadCurCheckpoint();
+	} else if (quickMenu.open && enabledLoads()) {
+		rewindState.atCheckpoint = false; // Still choosing a preset. See cpt_freeze.
+	} else {
+		releaseShot();
+	}
+}
+
+// Back to playing, without keeping the shot that was on screen.
+void CheckpointPlugin::releaseShot() {
+	quickMenu.open = false;
+	countdownEnd = 0;
+	rewindState.atCheckpoint = false;
+	rewindState.justLoadedQuickCheckpoint = false;
+	hasQuickCheckpoint = false;
+	playingFromCheckpoint = false;
+	setFrozen(false, false);
 }
 
 void CheckpointPlugin::loadCurCheckpoint() {

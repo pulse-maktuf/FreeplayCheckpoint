@@ -101,7 +101,8 @@ Point at the `(?)` next to a setting to see what it does.
       several shots or a preset. The last 5 of each preset are kept. Restoring adds a new preset.
     - **Save all presets to one file** keeps every preset with its scores, for moving to another PC.
   - Quick checkpoints (*freezes*) stay available when switching presets, so you can
-    freeze a shot, switch to another preset and save it there.
+    freeze a shot, switch to another preset and save it there. On a saved shot, switching
+    takes you to the first shot of the new preset instead.
   - Tick shots to edit, reorder, lock, copy, move or delete them together. Point at a shot's name to see
     where it starts.
   - **Edit**: name, a note that shows on screen while the shot is frozen, type, boost and flip, or mirror left

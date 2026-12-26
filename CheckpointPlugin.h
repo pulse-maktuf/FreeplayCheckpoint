@@ -521,6 +521,8 @@ private:
 	void loadCurCheckpoint();
 	void loadShot(bool mirrored);
 	void detachFromCheckpoint();
+	void switchPreset();
+	void releaseShot();
 	void deleteCurCheckpoint();
 	bool deleteShots(const std::vector<bool>& removed);
 	bool showingDeletedShot();
