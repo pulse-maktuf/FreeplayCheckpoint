@@ -2368,8 +2368,15 @@ void SettingsMenu::settingsTab(SettingsMenuHost& host) {
 	}
 	if (panel != 2) {
 		slider(host, "Size##panel", "cpt_panel_size", 50, 150, "%d%%", "Start a plan to see it change.");
-		slider(host, "Left or right##panel", "cpt_panel_x", 0, 100, "%d%%", "0% is all the way to the left.");
-		slider(host, "Up or down##panel", "cpt_panel_y", 0, 100, "%d%%", "0% is all the way to the top.");
+		const int place = std::min(std::max(toInt(host.menuGet("cpt_panel_place")), 0), 2);
+		const int pickedPlace = combo("Place##panel", {"Bottom left", "Top right", "Somewhere else"}, place, "Where the panel is on your screen.");
+		if (pickedPlace >= 0) {
+			host.menuSet("cpt_panel_place", std::to_string(pickedPlace));
+		}
+		if (place == 2) {
+			slider(host, "Left or right##panel", "cpt_panel_x", 0, 100, "%d%%", "0% is all the way to the left.");
+			slider(host, "Up or down##panel", "cpt_panel_y", 0, 100, "%d%%", "0% is all the way to the top.");
+		}
 	}
 
 	ImGui::Dummy(ImVec2(0, ImGui::GetFontSize() * 0.4f));

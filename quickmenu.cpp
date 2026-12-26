@@ -246,7 +246,7 @@ void CheckpointPlugin::renderQuickMenu(CanvasWrapper canvas) {
 	const float scale = 1.9f * screen.Y / 1080.0f;
 	const int line = static_cast<int>(19 * scale);
 	const int pad = static_cast<int>(8 * scale);
-	const Vector2 corner = { static_cast<int>(screen.X * 0.04f), static_cast<int>(screen.Y * 0.28f) };
+	Vector2 corner = { static_cast<int>(screen.X * 0.04f), static_cast<int>(screen.Y * 0.28f) };
 	const int column = static_cast<int>(130 * scale);
 	const auto& hints = quickMenu.hints; // The edit page works the same way.
 	std::string title = quickMenu.editing ? "Edit this shot" : "Quick menu";
@@ -263,9 +263,13 @@ void CheckpointPlugin::renderQuickMenu(CanvasWrapper canvas) {
 		width = std::max(width, canvas.GetStringSize(hint, scale * 0.7f, scale * 0.7f).X + 2 * pad);
 	}
 	const int lines = static_cast<int>(rows.size()) + 1;
+	const int height = lines * line + static_cast<int>(hints.size()) * line * 7 / 10 + 3 * pad;
+	if (panelCovers(corner.X, corner.Y, static_cast<int>(width), height)) {
+		corner.Y = std::max(0, panel.y - height - pad); // A long menu starts higher.
+	}
 	canvas.SetColor(0, 0, 0, '\xbe');
 	canvas.SetPosition(corner);
-	canvas.FillBox(Vector2{ static_cast<int>(width), lines * line + static_cast<int>(hints.size()) * line * 7 / 10 + 3 * pad });
+	canvas.FillBox(Vector2{ static_cast<int>(width), height });
 	int y = corner.Y + pad;
 	const auto text = [&](int x, const std::string& s, float size) {
 		canvas.SetPosition(Vector2{ x, y });

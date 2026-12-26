@@ -354,6 +354,7 @@ private:
 	// Panel during a plan. See panel.cpp.
 	int panelShow = 0; // 0 = full, 1 = one line, 2 = off
 	int panelSize = 100;
+	int panelPlace = 0; // 0 = bottom left, 1 = top right, 2 = panelX and panelY
 	int panelX = 98;
 	int panelY = 40;
 	struct PanelText {
@@ -376,6 +377,7 @@ private:
 	void registerPanelCVars();
 	void refreshPanel(CanvasWrapper& canvas, double now);
 	void renderPanel(CanvasWrapper& canvas);
+	bool panelCovers(int x, int y, int width, int height) const;
 
 	// New players
 	bool newInstall = false;

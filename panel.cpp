@@ -25,6 +25,7 @@ void CheckpointPlugin::registerPanelCVars() {
 	};
 	intvar("cpt_panel", "Panel during a practice plan: 0 = full, 1 = one line, 2 = off", &panelShow, 0, 0, 2);
 	intvar("cpt_panel_size", "Size of the practice plan panel in percent", &panelSize, 100, 50, 150);
+	intvar("cpt_panel_place", "Place of the practice plan panel: 0 = bottom left, 1 = top right, 2 = cpt_panel_x and cpt_panel_y", &panelPlace, 0, 0, 2);
 	intvar("cpt_panel_x", "Position of the practice plan panel: 0 = left, 100 = right", &panelX, 98, 0, 100);
 	intvar("cpt_panel_y", "Position of the practice plan panel: 0 = top, 100 = bottom", &panelY, 40, 0, 100);
 }
@@ -108,8 +109,16 @@ void CheckpointPlugin::refreshPanel(CanvasWrapper& canvas, double now) {
 		}
 		panel.height = y + panel.pad / 2;
 	}
-	panel.x = std::max(0, screen.X - panel.width) * panelX / 100;
-	panel.y = std::max(0, screen.Y - panel.height) * panelY / 100;
+	const int x = panelPlace == 0 ? 1 : panelPlace == 1 ? 99 : panelX;
+	const int y = panelPlace == 0 ? 98 : panelPlace == 1 ? 2 : panelY;
+	panel.x = std::max(0, screen.X - panel.width) * x / 100;
+	panel.y = std::max(0, screen.Y - panel.height) * y / 100;
+}
+
+// Whether something drawn there would be on top of the panel.
+bool CheckpointPlugin::panelCovers(int x, int y, int width, int height) const {
+	return panelShow != 2 && planRun.running() && !planTrip.active() &&
+		x < panel.x + panel.width && panel.x < x + width && y < panel.y + panel.height && panel.y < y + height;
 }
 
 void CheckpointPlugin::renderPanel(CanvasWrapper& canvas) {

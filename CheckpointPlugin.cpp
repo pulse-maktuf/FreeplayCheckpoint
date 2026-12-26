@@ -1641,7 +1641,11 @@ void CheckpointPlugin::renderCorner(CanvasWrapper canvas) {
 	const float size = cornerSize / 100.0f;
 	const float big = 6 * size;
 	const float smallText = 1.6f * size * screen.Y / 1080.0f;
-	const Vector2 loc = { screen.X * cornerX / 100, screen.Y * cornerY / 100 };
+	Vector2 loc = { screen.X * cornerX / 100, screen.Y * cornerY / 100 };
+	if (panelCovers(loc.X, loc.Y, screen.X / 5, static_cast<int>(95 * size + 100 * smallText))) {
+		const int below = panel.y + panel.height + 10;
+		loc.Y = below < screen.Y / 2 ? below : std::max(0, panel.y - static_cast<int>(95 * size + 100 * smallText));
+	}
 	const int line = static_cast<int>(20 * smallText);
 	int y = loc.Y + static_cast<int>(95 * size);
 	// Long text starts further left, so it stays on the screen.
