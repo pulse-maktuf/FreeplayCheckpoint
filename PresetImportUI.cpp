@@ -14,7 +14,7 @@ std::string CheckpointPlugin::GetMenuName() {
 }
 
 std::string CheckpointPlugin::GetMenuTitle() {
-    return "Import Freeplay Checkpoint Preset";
+    return "Add a shot pack";
 }
 
 void CheckpointPlugin::SetImGuiContext(uintptr_t ctx) {

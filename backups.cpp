@@ -150,7 +150,7 @@ void CheckpointPlugin::menuExport(bool all) {
 	runMenuAction([this, all] {
 		const std::string current = cvarManager->getCvar("cpt_filename").getStringValue();
 		exportPresets(all ? getPresetFiles() : std::vector<std::string>{current},
-			all ? "All presets " + timestamp() : std::filesystem::path(current).stem().string(), all);
+			all ? "All shot packs " + timestamp() : std::filesystem::path(current).stem().string(), all);
 	});
 }
 
@@ -217,7 +217,7 @@ void CheckpointPlugin::menuSharePlans(const std::vector<size_t>& plans, const st
 			return;
 		}
 		if (missing > 0) {
-			report("a preset in this plan is empty or gone. Pick another one for that step first");
+			report("a shot pack in this plan is empty or gone. Pick another one for that step first");
 			return;
 		}
 		files.push_back({PLAN_FILE, Trainer::Encode(shared)});
@@ -286,7 +286,7 @@ bool CheckpointPlugin::updateSharedPreset(const std::filesystem::path& source, s
 int CheckpointPlugin::importPack(const std::filesystem::path& source) {
 	std::vector<PresetPack::File> files;
 	if (!PresetPack::Read(source, files)) {
-		report("that file is damaged or isn't a preset file");
+		report("that file is damaged or isn't a shot pack file");
 		return 0;
 	}
 	const auto directory = getDataDirectory("unpacked");
@@ -371,10 +371,10 @@ void CheckpointPlugin::menuImportPath(const std::string& text) {
 		if (failed == 0 && !plan.empty()) {
 			report(plan);
 		} else if (count > 1 || (count == 1 && failed > 0)) {
-			report("added " + std::to_string(count) + (count == 1 ? " preset" : " presets") +
+			report("added " + std::to_string(count) + (count == 1 ? " shot pack" : " shot packs") +
 				(failed > 0 ? ". " + std::to_string(failed) + " files could not be read" : ""));
 		} else if (count == 0 && failed == 0) {
-			report("there are no presets there");
+			report("there are no shot packs there");
 		}
 	});
 }

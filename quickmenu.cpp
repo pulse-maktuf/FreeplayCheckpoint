@@ -75,7 +75,7 @@ std::vector<std::string> CheckpointPlugin::quickMenuHints() {
 }
 
 std::vector<CheckpointPlugin::QuickMenuRow> CheckpointPlugin::quickMenuRows() {
-	static const char* modes[] = {"Same shot again", "Next one in the preset", "Random", "Ones I miss more often"};
+	static const char* modes[] = {"Same shot again", "Next one in the pack", "Random", "Ones I miss more often"};
 	std::vector<QuickMenuRow> rows;
 	if (quickMenu.editing) {
 		const bool changed = editingShot();
@@ -123,9 +123,9 @@ std::vector<CheckpointPlugin::QuickMenuRow> CheckpointPlugin::quickMenuRows() {
 	}
 	if (quickMenu.blocks.size() > 1) {
 		const std::string block = presetBlock(loadedPreset.filename().string());
-		rows.push_back({QuickMenuItem::Block, "Block", block.empty() ? "Other presets" : block});
+		rows.push_back({QuickMenuItem::Block, "Block", block.empty() ? "Other shot packs" : block});
 	}
-	rows.push_back({QuickMenuItem::Preset, "Preset", loadedPreset.stem().string()});
+	rows.push_back({QuickMenuItem::Preset, "Shot pack", loadedPreset.stem().string()});
 	if (!planRun.running() || playingPack()) {
 		rows.push_back({QuickMenuItem::NextShot, "Next shot", modes[currentPracticeMode()]});
 	}

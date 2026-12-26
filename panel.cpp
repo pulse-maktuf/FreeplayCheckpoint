@@ -31,7 +31,7 @@ void CheckpointPlugin::registerPanelCVars() {
 }
 
 void CheckpointPlugin::refreshPanel(CanvasWrapper& canvas, double now) {
-	static const char* modes[] = {"Same shot again", "Next one in the preset", "Random", "Ones I miss more often"};
+	static const char* modes[] = {"Same shot again", "Next one in the pack", "Random", "Ones I miss more often"};
 	const auto& steps = planSteps();
 	const auto& step = steps[planRun.step()];
 	const Vector2 screen = canvas.GetSize();
@@ -68,7 +68,7 @@ void CheckpointPlugin::refreshPanel(CanvasWrapper& canvas, double now) {
 		panel.width = width(text, scale) + 2 * panel.pad;
 		panel.height = panel.line + panel.pad;
 	} else {
-		const std::string how = step.pack() ? "Training pack" : step.finisher() ? "Until each is fixed" : step.tagged() && step.mode == Practice::InOrder ? "In order, every preset" : modes[step.mode];
+		const std::string how = step.pack() ? "Training pack" : step.finisher() ? "Until each is fixed" : step.tagged() && step.mode == Practice::InOrder ? "In order, every pack" : modes[step.mode];
 		const std::string score = stepTries > 0 ? std::to_string(stepGoals) + " of " + std::to_string(stepTries) + ", " + percent : "No tries yet";
 		std::string learned;
 		if (step.finisher()) {

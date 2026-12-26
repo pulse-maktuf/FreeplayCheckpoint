@@ -205,7 +205,7 @@ bool CheckpointPlugin::createEmptyPresetFile(
 ) {
 	std::ofstream out(path, std::ios::binary | std::ios::out | std::ios::trunc);
 	if (!out.is_open()) {
-		report("could not create preset file: " + path.string());
+		report("could not create shot pack file: " + path.string());
 		return false;
 	}
 	const auto version = SAVE_FILE_VERSION;
@@ -217,7 +217,7 @@ bool CheckpointPlugin::createEmptyPresetFile(
 		out.close();
 		std::error_code ec;
 		std::filesystem::remove(path, ec);
-		report("failed to write preset file: " + path.string());
+		report("failed to write shot pack file: " + path.string());
 		return false;
 	}
 	return true;
@@ -234,7 +234,7 @@ std::filesystem::path CheckpointPlugin::getPresetDirectory() {
 
 	if (ec) {
 		report(
-			"could not create preset directory: "
+			"could not create shot pack directory: "
 			+ presetDirectory.string()
 		);
 	}
@@ -253,7 +253,7 @@ std::filesystem::path CheckpointPlugin::getPresetPath(
 		safeFilename == "." ||
 		safeFilename == ".."
 	) {
-		report("rejected unsafe preset filename: " + filename);
+		report("rejected unsafe shot pack filename: " + filename);
 		return getPresetPath(DEFAULT_PRESET_FILE_NAME);
 	}
 	return getPresetDirectory() / safeFilename;
@@ -300,7 +300,7 @@ bool isSafePresetFilename(
 std::filesystem::path CheckpointPlugin::getCurrentPresetPath() {
 	auto filename = cvarManager->getCvar("cpt_filename").getStringValue();
 	if (!isSafePresetFilename(filename)) {
-		report("rejected unsafe preset filename: " + filename);
+		report("rejected unsafe shot pack filename: " + filename);
 		return getPresetPath(DEFAULT_PRESET_FILE_NAME);
 	}
 	return getPresetPath(filename);
@@ -315,7 +315,7 @@ std::vector<std::string> CheckpointPlugin::getPresetFiles() {
 	decltype(presetBlocks) blocks;
 
 	if (ec) {
-		report("could not enumerate preset directory: " + presetDirectory.string());
+		report("could not enumerate shot pack directory: " + presetDirectory.string());
 		return presets;
 	}
 
@@ -433,7 +433,7 @@ void CheckpointPlugin::menuRenameBlock(const std::string& from, const std::strin
 			}
 		}
 		if (!ok) {
-			report("could not change every preset of the block");
+			report("could not change every shot pack of the block");
 		}
 	});
 }
@@ -548,7 +548,7 @@ void CheckpointPlugin::createPreset(
 	std::string filename = sanitizePresetName(presetNameCvar.getStringValue());
 
 	if (filename.empty()) {
-		report("preset name cannot be empty");
+		report("shot pack name cannot be empty");
 		return;
 	}
 
@@ -558,17 +558,17 @@ void CheckpointPlugin::createPreset(
 	if (std::filesystem::exists(presetPath, ec)) {
 		// If the file already exists just switch to it, don't overwrite
 		if (!isValidPresetFile(presetPath)) {
-			report("existing preset file is invalid: " + filename);
+			report("existing shot pack file is invalid: " + filename);
 			return;
 		}
 		cvarManager->getCvar("cpt_filename").setValue(filename);
 		presetNameCvar.setValue("");
-		report("switched to existing preset " + filename);
+		report("switched to existing shot pack " + filename);
 		return;
 	}
 
 	if (ec) {
-		report("could not check preset path: " + presetPath.string());
+		report("could not check shot pack path: " + presetPath.string());
 		return;
 	}
 	// A new preset starts as an empty saved-checkpoint collection. The global quick checkpoint is intentionally preserved.
@@ -580,7 +580,7 @@ void CheckpointPlugin::createPreset(
 	cvarManager->getCvar("cpt_filename").setValue(filename);
 	presetNameCvar.setValue("");
 
-	report("created preset " + filename);
+	report("created shot pack " + filename);
 }
 
 void CheckpointPlugin::renamePreset(
@@ -592,7 +592,7 @@ void CheckpointPlugin::renamePreset(
 	}
 	const std::string newFilename = sanitizePresetName(renameCvar.getStringValue());
 	if (newFilename.empty()) {
-		report("new preset name cannot be empty");
+		report("new shot pack name cannot be empty");
 		return;
 	}
 
@@ -607,13 +607,13 @@ void CheckpointPlugin::renamePreset(
 
 	std::error_code ec;
 	if (!std::filesystem::exists(oldPath, ec) || ec) {
-		report("current preset file does not exist");
+		report("current shot pack file does not exist");
 		return;
 	}
 
 	ec.clear();
 	if (std::filesystem::exists(newPath, ec)) {
-		report("a preset with that name already exists");
+		report("a shot pack with that name already exists");
 		return;
 	}
 
@@ -626,7 +626,7 @@ void CheckpointPlugin::renamePreset(
 	std::filesystem::rename(oldPath, newPath, ec);
 
 	if (ec) {
-		report("could not rename preset: " + ec.message());
+		report("could not rename shot pack: " + ec.message());
 		return;
 	}
 
@@ -645,7 +645,7 @@ void CheckpointPlugin::renamePreset(
 	cvarManager->getCvar("cpt_filename").setValue(newFilename);
 	renameCvar.setValue("");
 
-	report("renamed preset to " + newFilename);
+	report("renamed shot pack to " + newFilename);
 }
 
 void CheckpointPlugin::deletePreset(
@@ -654,7 +654,7 @@ void CheckpointPlugin::deletePreset(
 	auto allowDeleteCvar = cvarManager->getCvar("cpt_allow_delete_preset");
 
 	if (allowDeleteCvar.IsNull() || !allowDeleteCvar.getBoolValue()) {
-		report("preset deletion is not enabled");
+		report("shot pack deletion is not enabled");
 		return;
 	}
 
@@ -662,7 +662,7 @@ void CheckpointPlugin::deletePreset(
 
 	if (presets.size() <= 1) {
 		allowDeleteCvar.setValue(false);
-		report("cannot delete the only preset");
+		report("cannot delete the only shot pack");
 		return;
 	}
 
@@ -674,7 +674,7 @@ void CheckpointPlugin::deletePreset(
 
 	if (currentIt == presets.end()) {
 		allowDeleteCvar.setValue(false);
-		report("current preset was not found");
+		report("current shot pack was not found");
 		return;
 	}
 
@@ -690,7 +690,7 @@ void CheckpointPlugin::deletePreset(
 	std::error_code ec;
 	if (!std::filesystem::remove(getCurrentPresetPath(), ec) || ec) {
 		allowDeleteCvar.setValue(false);
-		report("could not delete preset: " + ec.message());
+		report("could not delete shot pack: " + ec.message());
 		return;
 	}
 
@@ -706,7 +706,7 @@ void CheckpointPlugin::deletePreset(
 	// the replacement preset. It must NOT clear the global quick checkpoint.
 	cvarManager->getCvar("cpt_filename").setValue(replacementFilename);
 
-	report("deleted " + std::filesystem::path(currentFilename).stem().string() + ". You can bring it back on the Shots tab, with Preset options > Backups");
+	report("deleted " + std::filesystem::path(currentFilename).stem().string() + ". You can bring it back on the Shots tab, with Shot pack options > Backups");
 }
 
 bool CheckpointPlugin::importPresetFile(
@@ -732,7 +732,7 @@ bool CheckpointPlugin::importPresetFile(
 
     // Only accept valid Freeplay Checkpoint files.
     if (!isValidPresetFile(source)) {
-        report("selected file is not a valid preset");
+        report("selected file is not a valid shot pack");
         return false;
     }
 
@@ -745,7 +745,7 @@ bool CheckpointPlugin::importPresetFile(
     std::string filename =sanitizePresetName(source.filename().string());
 
     if (filename.empty()) {
-        report("imported preset has an invalid filename");
+        report("imported shot pack has an invalid filename");
         return false;
     }
 
@@ -786,7 +786,7 @@ bool CheckpointPlugin::importPresetFile(
     );
 
     if (ec) {
-        report("failed to import preset: "+ ec.message());
+        report("failed to import shot pack: "+ ec.message());
         return false;
     }
 
@@ -806,7 +806,7 @@ bool CheckpointPlugin::importPresetFile(
     cvarManager->getCvar("cpt_filename").setValue(filename);
 
 
-    report("imported preset " + filename);
+    report("imported shot pack " + filename);
 	return true;
 }
 
@@ -895,7 +895,7 @@ void CheckpointPlugin::clonePreset(
 	flushShotInfo();
 	const auto sourcePath = getCurrentPresetPath();
 	if (!isValidPresetFile(sourcePath)) {
-		report("current preset cannot be cloned because its file is invalid");
+		report("current shot pack cannot be duplicated because its file is invalid");
 		return;
 	}
 	std::string sourceStem = sourcePath.stem().string();
@@ -913,7 +913,7 @@ void CheckpointPlugin::clonePreset(
 		ec.clear();
 		const bool exists = std::filesystem::exists(destinationPath, ec);
 		if (ec) {
-			report("could not check clone destination: " + ec.message());
+			report("could not check the new file: " + ec.message());
 			return;
 		}
 		if (!exists) {
@@ -925,11 +925,11 @@ void CheckpointPlugin::clonePreset(
 	ec.clear();
 	std::filesystem::copy_file(sourcePath, destinationPath, std::filesystem::copy_options::none,ec);
 	if (ec) {
-		report("could not clone preset: " + ec.message());
+		report("could not duplicate the shot pack: " + ec.message());
 		return;
 	}
 	copySidecars(sourcePath, destinationPath);
 	// The clone now exists, so it is safe for the filename callback to load it.
 	cvarManager->getCvar("cpt_filename").setValue(filename);
-	report("cloned preset as " + filename);
+	report("duplicated the shot pack as " + filename);
 }

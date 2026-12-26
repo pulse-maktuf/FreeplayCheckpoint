@@ -46,7 +46,7 @@ Note: assumes default bindings from above.
 While frozen, a small mark in the corner shows whether you have a flip from that moment. A time next to
 it means the flip runs out, and no time means nothing limits it, like after a flip reset.
 
-**Quick menu:** press the freeze button again while frozen to change the preset, which shot comes
+**Quick menu:** press the freeze button again while frozen to change the shot pack, which shot comes
 next, random mirroring, training variance, and whether a landing ball loads the next try, or to start your practice plan without opening the plugin menu. Up/down picks a line, left/right changes it.
 Drive to close it and play. Nothing is saved or deleted while it is open.
 
@@ -70,7 +70,7 @@ and **Save as new shot** adds one new shot and leaves the original alone, for ma
 - `cpt_rand_checkpoint`: loads a random saved checkpoint
 - `cpt_lock_checkpoint`: locks/unlocks the current checkpoint to prevent/allow its deletion.
 - `cpt_mirror_state`: when frozen, mirrors car and ball to the opposite side of the field. A saved shot stays the same
-  shot, with its number and scores, and stays mirrored until you press it again, switch preset or close the game. The
+  shot, with its number and scores, and stays mirrored until you press it again, switch shot pack or close the game. The
   saved shot itself doesn't change. To change it for good, use **Edit** on the Shots tab.
 - `cpt_freeze_ball`:
   - In rewind mode: unfreezes the player's car while keeping the ball frozen
@@ -87,24 +87,24 @@ and **Save as new shot** adds one new shot and leaves the original alone, for ma
 
 Point at the `(?)` next to a setting to see what it does.
 
-- **Start here**: how it works, your controls and the preset to practice.
+- **Start here**: how it works, your controls and the shot pack to practice.
   - **Use recommended controls**: sets and turns on the default bindings listed above.
-- **Shots**: your presets (collections of shots) and the shots in them.
-  - Open the preset list to pick, search, or click a `*` to keep a preset at the top.
+- **Shots**: your shot packs and the shots in them.
+  - Open the shot pack list to pick, search, or click a `*` to keep a shot pack at the top.
   - **Add shots**: one or more `.data` or `.fpc` files, a folder, or copied text. It never overwrites a
-    preset. **Shot packs** has ready-made air dribble and reset presets, inside the plugin.
-  - **Preset options**: rename, duplicate, copy, reset or delete the preset. With **Block** you can sort presets into
+    shot pack. **Ready-made shot packs** has air dribbles and resets, inside the plugin.
+  - **Shot pack options**: rename, duplicate, copy, reset or delete the shot pack. With **Block** you can sort shot packs into
     blocks, change their order and share a whole block as one file. Without blocks the list is a plain one.
     - **Share as a file** saves it with its names, notes and tags as one `.fpc` file, without your scores.
       **Copy as text** does the same for pasting in a chat.
-    - **Backups** are made before a preset changes for the first time in a session, and before deleting
-      several shots or a preset. The last 5 of each preset are kept. Restoring adds a new preset.
-    - **Save all presets to one file** keeps every preset with its scores, for moving to another PC.
-  - Quick checkpoints (*freezes*) stay available when switching presets, so you can
-    freeze a shot, switch to another preset and save it there. On a saved shot, switching
-    takes you to the first shot of the new preset instead.
+    - **Backups** are made before a shot pack changes for the first time in a session, and before deleting
+      several shots or a shot pack. The last 5 of each shot pack are kept. Restoring adds a new shot pack.
+    - **Save all shot packs to one file** keeps every shot pack with its scores, for moving to another PC.
+  - Quick checkpoints (*freezes*) stay available when switching shot packs, so you can
+    freeze a shot, switch to another shot pack and save it there. On a saved shot, switching
+    takes you to the first shot of the new shot pack instead.
   - Tick shots to edit, reorder, lock, copy, move or delete them together. Point at a shot's name to see
-    where it starts. **Move to** takes them out of this preset, **Copy to** leaves them here too.
+    where it starts. **Move to** takes them out of this shot pack, **Copy to** leaves them here too.
   - **Edit**: name, a note that shows on screen while the shot is frozen, type, boost and flip, or mirror left
     to right. Click tags to add them, or type your own. Easy, medium and hard also show as a colored dot in the
     list. With several shots, only the tags you add or remove change.
@@ -116,9 +116,9 @@ Point at the `(?)` next to a setting to see what it does.
   - **Flip** sets whether you start with a flip, like after a flip reset.
   - **Go to** loads a shot, so you can check which one it is.
 - **Training**:
-  - **Practice plan**: plays presets one after another, each for the minutes you pick. Only time spent
+  - **Practice plan**: plays shot packs one after another, each for the minutes you pick. Only time spent
     practicing counts. Pick a ready-made plan or build your own, and keep up to 20.
-  - **Finisher**: a step that brings back the shots you missed since you opened the game, from every preset
+  - **Finisher**: a step that brings back the shots you missed since you opened the game, from every shot pack
     you played, until you make each one twice in a row.
   - **Training packs**: a step can also be a training pack of the game. Pick one of your favorites or paste a
     code. The plan opens it, lets you finish your shot when the time is up, and goes on with the next step.
@@ -136,7 +136,7 @@ Point at the `(?)` next to a setting to see what it does.
   - **Panel** (`cpt_panel`): during a plan it shows the step, what you are practicing, the time left, your goals in
     this step and how many shots you learned. It is in the bottom left corner. The Settings tab
     can move it to the top right or anywhere else, change its size, or make it one line.
-  - **Reset progress**: scores and personal bests of the presets you pick, and your daily history if you
+  - **Reset progress**: scores and personal bests of the shot packs you pick, and your daily history if you
     want. **Undo reset** works until you close the game. For single shots, use **More** on the Shots tab after ticking them.
   - Your progress per day, and your fastest goal, hardest shot and longest streak.
   - **Count my goals** (`cpt_track_goals`): tries and goals per shot, in Freeplay. A try that ends
@@ -147,7 +147,7 @@ Point at the `(?)` next to a setting to see what it does.
   - **Every try**: load the next try after a goal or a save, or when the ball lands, with an optional
     **countdown**. A save ends 2 seconds after your first touch, or right away if the ball goes in.
   - **Training variance**: varies the ball and car a little when the shot starts.
-- **Import a training pack**: on the Shots tab, **Add shots > From a training pack** makes a preset with every shot of
+- **Import a training pack**: on the Shots tab, **Add shots > From a training pack** makes a shot pack with every shot of
   a pack. Pick a favorite or one of your own, or paste any code. If the game has no copy of that pack yet, the plugin
   opens it for a few seconds and takes you back to Freeplay. Shots start with 100 boost, and time limits are left out.
 - **Controls**:
@@ -174,12 +174,12 @@ Point at the `(?)` next to a setting to see what it does.
 
 **Publishing a shot pack:**
 
-The packs in the plugin are the `.fpc` files in `shotpacks` (**Preset options** > **Block** > **Share this block as
+The ready-made shot packs are the `.fpc` files in `shotpacks` (**Shot pack options** > **Block** > **Share this block as
 a file** makes one). Their names are listed in `BuiltInPacks.h` and `CheckpointPlugin.rc`.
 
-New packs can also be published without a new version. **Look for new packs** reads the `packs` branch of this fork.
+New ones can also be published without a new version. **Look for more** reads the `packs` branch of this fork.
 
-1. Put the shots in one preset and click **Preset options** > **Share as a file**.
+1. Put the shots in one shot pack and click **Shot pack options** > **Share as a file**.
 2. Upload the `.fpc` file to the `packs` branch. Use only letters, numbers, `-` and `_` in its name.
 3. Add a line to `index.txt` on that branch: `file.fpc|2026-12-31|Title|https://youtu.be/...`
    The video link is optional and must be a YouTube link.

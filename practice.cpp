@@ -40,7 +40,7 @@ void CheckpointPlugin::registerPracticeCVars() {
 	intvar("cpt_corner_x", "Position of the corner text from the left, in percent of the screen", &cornerX, 80, 0, 95);
 	intvar("cpt_corner_y", "Position of the corner text from the top, in percent of the screen", &cornerY, 8, 0, 90);
 	registerPanelCVars();
-	cvarManager->registerCvar("cpt_favorites", "", "Favorite presets, separated by |");
+	cvarManager->registerCvar("cpt_favorites", "", "Favorite shot packs, separated by |");
 	cvarManager->registerCvar("cpt_packs_added", "", "Shot packs that were added, separated by |");
 }
 

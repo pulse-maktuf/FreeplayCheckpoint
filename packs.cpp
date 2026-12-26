@@ -79,7 +79,7 @@ void CheckpointPlugin::menuCopyText() {
 		flushShotInfo();
 		std::vector<PresetPack::File> files;
 		if (!packPreset(getCurrentPresetPath(), files, false)) {
-			report("could not read this preset");
+			report("could not read this shot pack");
 			return;
 		}
 		copyPack(files);
@@ -90,7 +90,7 @@ void CheckpointPlugin::menuPasteText() {
 	runMenuAction([this] {
 		std::string text, bytes;
 		if (!readClipboard(text) || !ShotPacks::FromText(text, bytes)) {
-			report("that isn't a complete copied preset or plan. Copy the whole text and try again");
+			report("that isn't a complete copied shot pack or plan. Copy the whole text and try again");
 			return;
 		}
 		installPack(bytes);
@@ -127,7 +127,7 @@ void CheckpointPlugin::menuListPacks(bool online) {
 		setPacks(nullptr, "");
 		return;
 	}
-	setPacks(nullptr, "Looking for new packs...");
+	setPacks(nullptr, "Looking for new shot packs...");
 	CurlRequest request;
 	request.url = PACKS_URL + "index.txt";
 	request.verb = "GET";
@@ -142,18 +142,18 @@ void CheckpointPlugin::menuListPacks(bool online) {
 				return;
 			}
 			if (code == 404) {
-				setPacks(std::make_shared<std::vector<SettingsMenuPack>>(), "There are no new packs right now.");
+				setPacks(std::make_shared<std::vector<SettingsMenuPack>>(), "There are no new shot packs right now.");
 				return;
 			}
 			if (code != 200 || text.size() > MAX_LIST_BYTES) {
-				setPacks(nullptr, "Could not look for new packs. Check your internet and try again.");
+				setPacks(nullptr, "Could not look for new shot packs. Check your internet and try again.");
 				return;
 			}
 			auto packs = std::make_shared<std::vector<SettingsMenuPack>>();
 			for (const auto& pack : ShotPacks::ParseIndex(text)) {
 				packs->push_back({pack, packAdded(pack.file)});
 			}
-			setPacks(packs, packs->empty() ? "There are no new packs right now." : "");
+			setPacks(packs, packs->empty() ? "There are no new shot packs right now." : "");
 		});
 	}));
 }
@@ -180,7 +180,7 @@ void CheckpointPlugin::menuAddPack(const std::string& file) {
 			runMenuAction([this, bytes, file] {
 				const int count = bytes.empty() ? 0 : installPack(bytes);
 				if (count == 0) {
-					setPacks(nullptr, "Could not add that pack. Nothing was changed.");
+					setPacks(nullptr, "Could not add that shot pack. Nothing was changed.");
 					return;
 				}
 				if (!packAdded(file)) {
@@ -195,7 +195,7 @@ void CheckpointPlugin::menuAddPack(const std::string& file) {
 				for (auto& pack : *packs) {
 					pack.added |= pack.pack.file == file;
 				}
-				setPacks(packs, "Added " + std::to_string(count) + (count == 1 ? " preset" : " presets") + ". You can find it in your presets." +
+				setPacks(packs, "Added " + std::to_string(count) + (count == 1 ? " shot pack" : " shot packs") + ". Look for it in your list of shot packs." +
 					std::string(planAdded.empty() ? "" : " Its plan is on the Training tab."));
 			});
 		});
@@ -239,7 +239,7 @@ void CheckpointPlugin::menuAddReadyPack(size_t index) {
 		std::istringstream in(builtInPack(index), std::ios::in | std::ios::binary);
 		std::vector<PresetPack::File> files;
 		if (!PresetPack::Decode(in, in.str().size(), files)) {
-			setPacks(nullptr, "Could not read that pack. Nothing was changed.");
+			setPacks(nullptr, "Could not add those shot packs. Nothing was changed.");
 			return;
 		}
 		int count = 0;
@@ -275,7 +275,7 @@ void CheckpointPlugin::menuAddReadyPack(size_t index) {
 					std::filesystem::remove(extra, ec);
 				}
 				listReadyPacks();
-				setPacks(nullptr, "Could not save every preset of that pack. Is your disk full?");
+				setPacks(nullptr, "Could not save all of them. Is your disk full?");
 				return;
 			}
 			count++;
@@ -284,8 +284,8 @@ void CheckpointPlugin::menuAddReadyPack(size_t index) {
 		if (count > 0) {
 			cvarManager->getCvar("cpt_filename").setValue(first);
 		}
-		setPacks(nullptr, count == 0 ? "You already have that pack." : "Added " + std::to_string(count) +
-			(count == 1 ? " preset. \"" : " presets. \"") + std::filesystem::path(first).stem().string() + "\" is selected, so you can play it right away.");
+		setPacks(nullptr, count == 0 ? "You already have those." : "Added " + std::to_string(count) +
+			(count == 1 ? " shot pack. \"" : " shot packs. \"") + std::filesystem::path(first).stem().string() + "\" is selected, so you can play it right away.");
 	});
 }
 
@@ -341,7 +341,7 @@ bool CheckpointPlugin::importTraining(const TrainingFiles::Pack& pack) {
 		return false;
 	}
 	cvarManager->getCvar("cpt_filename").setValue(filename);
-	importMessage = "Imported " + count + " into the preset \"" + filename.substr(0, filename.size() - 5) + "\"";
+	importMessage = "Imported " + count + " into the shot pack \"" + filename.substr(0, filename.size() - 5) + "\"";
 	report(importMessage);
 	return true;
 }

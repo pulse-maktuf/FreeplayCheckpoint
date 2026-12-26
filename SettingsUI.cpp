@@ -217,7 +217,7 @@ void CheckpointPlugin::menuDeletePreset(const std::string& filename) {
 	runMenuAction([this, filename] {
 		// Only delete the preset that the user confirmed.
 		if (cvarManager->getCvar("cpt_filename").getStringValue() != filename) {
-			report("the preset changed, so nothing was deleted");
+			report("the shot pack changed, so nothing was deleted");
 			return;
 		}
 		cvarManager->getCvar("cpt_allow_delete_preset").setValue("1");
@@ -228,12 +228,12 @@ void CheckpointPlugin::menuDeletePreset(const std::string& filename) {
 void CheckpointPlugin::menuDeleteAllShots(const std::string& filename) {
 	runMenuAction([this, filename] {
 		if (cvarManager->getCvar("cpt_filename").getStringValue() != filename) {
-			report("the preset changed, so nothing was deleted");
+			report("the shot pack changed, so nothing was deleted");
 			return;
 		}
 		cvarManager->getCvar("cpt_allow_delete_all").setValue("1");
 		deleteAllCheckpoints({});
-		report("deleted all shots in this preset");
+		report("deleted all shots in this shot pack");
 	});
 }
 
@@ -460,17 +460,17 @@ void CheckpointPlugin::menuSendShots(const ShotSelection& selection, const std::
 		const auto presets = getPresetFiles();
 		if (preset == cvarManager->getCvar("cpt_filename").getStringValue() ||
 			std::find(presets.begin(), presets.end(), preset) == presets.end()) {
-			report("could not find that preset, so nothing was done");
+			report("could not find that shot pack, so nothing was done");
 			return;
 		}
 		const auto path = getPresetPath(preset);
 		ShotCollection target;
 		if (!isValidPresetFile(path) || !readPresetFile(path, target)) {
-			report("could not read that preset, so nothing was done");
+			report("could not read that shot pack, so nothing was done");
 			return;
 		}
 		if (target.shots.size() + selection.shots.size() > static_cast<size_t>(MAX_IMPORTED_CHECKPOINTS)) {
-			report("that preset is full, so nothing was done");
+			report("that shot pack is full, so nothing was done");
 			return;
 		}
 		target.locks.resize(target.shots.size());
@@ -486,7 +486,7 @@ void CheckpointPlugin::menuSendShots(const ShotSelection& selection, const std::
 		backupPreset(path, true);
 		std::string warning;
 		if (!writePresetFile(path, target.shots, target.dodge, target.locks, target.info, warning)) {
-			report("could not save that preset, so nothing was done");
+			report("could not save that shot pack, so nothing was done");
 			return;
 		}
 		if (keep || applyShotOrder(ShotOrder::Without(selected))) {

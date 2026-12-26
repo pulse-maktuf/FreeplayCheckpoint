@@ -328,7 +328,7 @@ bool CheckpointPlugin::startPlan() {
 			[](const Trainer::Step& s) { return s.finisher(); });
 		const bool onlyTags = !steps.empty() && std::all_of(steps.begin(), steps.end(),
 			[](const Trainer::Step& s) { return s.tagged(); });
-		report(onlyTags ? "no shots have those tags yet. Add tags on the Shots tab first" : onlyMissed ? "you have no missed shots to fix yet. Play some first" : "the plan needs a preset with shots in it, or a training pack");
+		report(onlyTags ? "no shots have those tags yet. Add tags on the Shots tab first" : onlyMissed ? "you have no missed shots to fix yet. Play some first" : "the plan needs a shot pack with shots in it, or a training pack");
 		return false;
 	}
 	afterStep();
@@ -486,8 +486,8 @@ void CheckpointPlugin::menuResetPresets(const std::vector<std::string>& presets,
 			saveTrainer();
 		}
 		const size_t done = resetUndo.size();
-		report(failed > 0 ? "could not reset " + std::to_string(failed) + " of the presets" :
-			"reset the progress of " + std::to_string(done) + (done == 1 ? " preset" : " presets") + (history ? " and your daily history" : ""));
+		report(failed > 0 ? "could not reset " + std::to_string(failed) + " of the shot packs" :
+			"reset the progress of " + std::to_string(done) + (done == 1 ? " shot pack" : " shot packs") + (history ? " and your daily history" : ""));
 	});
 }
 

@@ -58,8 +58,8 @@ namespace {
 			"Freezes the game so you can go back in time.\nDrive to carry on from the moment you picked.\nPress it again while frozen for the quick menu."},
 		{"cpt_do_checkpoint", "Save or load shot", "XboxTypeS_DPad_Down",
 			"While frozen: saves this moment as a shot.\nWhile playing: loads your last shot.\nHold it on a saved shot to delete the shot. Press again to undo."},
-		{"cpt_prev_checkpoint", "Previous shot", "XboxTypeS_DPad_Left", "Goes to the previous saved shot in this preset."},
-		{"cpt_next_checkpoint", "Next shot", "XboxTypeS_DPad_Right", "Goes to the next saved shot in this preset."},
+		{"cpt_prev_checkpoint", "Previous shot", "XboxTypeS_DPad_Left", "Goes to the previous saved shot in this shot pack."},
+		{"cpt_next_checkpoint", "Next shot", "XboxTypeS_DPad_Right", "Goes to the next saved shot in this shot pack."},
 		{"cpt_mirror_state", "Mirror shot", "XboxTypeS_DPad_Up", "While frozen: flips the shot to the other side of the field, and back. It stays the same shot."},
 		{"cpt_copy", "Copy shot", "C", "Copies the shot so you can paste it to a friend."},
 		{"cpt_paste", "Paste shot", "V", "Loads a shot that you copied or that a friend sent you."},
@@ -310,7 +310,7 @@ void SettingsMenu::blockTitle(size_t preset) {
 		if (preset > 0) {
 			ImGui::Separator();
 		}
-		ImGui::TextDisabled("%s", name.empty() ? "Other presets" : name.c_str());
+		ImGui::TextDisabled("%s", name.empty() ? "Other shot packs" : name.c_str());
 	}
 }
 
@@ -323,7 +323,7 @@ const char* SettingsMenu::blockOptions(SettingsMenuHost& host) {
 		blockName[0] = '\0';
 		open = "New block";
 	}
-	tooltip("Blocks keep presets that belong together in one place, like all your air dribbles.");
+	tooltip("Blocks keep shot packs that belong together in one place, like all your air dribbles.");
 	if (!names.empty()) {
 		ImGui::Separator();
 	}
@@ -341,10 +341,10 @@ const char* SettingsMenu::blockOptions(SettingsMenuHost& host) {
 	}
 	ImGui::Separator();
 	const size_t at = static_cast<size_t>(std::find(state.presets.begin(), state.presets.end(), state.currentPreset) - state.presets.begin());
-	if (ImGui::MenuItem("Move this preset up", nullptr, false, at > 0 && PresetBlocks::Same(state.presetBlocks[at - 1], mine))) {
+	if (ImGui::MenuItem("Move this shot pack up", nullptr, false, at > 0 && PresetBlocks::Same(state.presetBlocks[at - 1], mine))) {
 		host.menuMovePreset(state.currentPreset, true);
 	}
-	if (ImGui::MenuItem("Move this preset down", nullptr, false, at + 1 < state.presetBlocks.size() && PresetBlocks::Same(state.presetBlocks[at + 1], mine))) {
+	if (ImGui::MenuItem("Move this shot pack down", nullptr, false, at + 1 < state.presetBlocks.size() && PresetBlocks::Same(state.presetBlocks[at + 1], mine))) {
 		host.menuMovePreset(state.currentPreset, false);
 	}
 	if (ImGui::MenuItem("Rename this block...")) {
@@ -355,7 +355,7 @@ const char* SettingsMenu::blockOptions(SettingsMenuHost& host) {
 	if (ImGui::MenuItem("Share this block as a file")) {
 		host.menuExportBlock(mine);
 	}
-	tooltip("Every preset of this block in one file. Whoever adds it gets the block too.\nYour scores are not included.");
+	tooltip("Every shot pack of this block in one file. Whoever adds it gets the block too.\nYour scores are not included.");
 	return open;
 }
 
@@ -363,7 +363,7 @@ const char* SettingsMenu::blockOptions(SettingsMenuHost& host) {
 bool SettingsMenu::presetList(SettingsMenuHost& host) {
 	const float font = ImGui::GetFontSize();
 	ImGui::SetNextItemWidth(font * 20.0f);
-	ImGui::InputTextWithHint("##search", "Search your presets", presetSearch, sizeof(presetSearch));
+	ImGui::InputTextWithHint("##search", "Search your shot packs", presetSearch, sizeof(presetSearch));
 	ImGui::SameLine();
 	ImGui::TextDisabled("Click a * to keep it at the top.");
 	bool picked = false;
@@ -392,7 +392,7 @@ bool SettingsMenu::presetList(SettingsMenuHost& host) {
 			host.menuSet("cpt_favorites", list);
 		}
 		ImGui::PopStyleColor();
-		tooltip(favorite ? "Remove from favorites" : "Keep this preset at the top");
+		tooltip(favorite ? "Remove from favorites" : "Keep this shot pack at the top");
 		ImGui::SameLine(font * 2.0f);
 		const bool current = preset == state.currentPreset;
 		if (ImGui::Selectable(presetLabel(preset).c_str(), current, 0, ImVec2(font * 28.0f, 0))) {
@@ -460,11 +460,11 @@ void SettingsMenu::presetRows(SettingsMenuHost& host, bool opened, const std::st
 			group.clear();
 			std::copy_if(rows.begin(), rows.end(), std::back_inserter(group), [&](size_t i) {
 				return PresetBlocks::Same(blockOf(state.presets[i]), name); });
-			section(name.empty() ? "Other presets" : name, group, PresetBlocks::Same(name, mine));
+			section(name.empty() ? "Other shot packs" : name, group, PresetBlocks::Same(name, mine));
 		}
 	}
 	if (rows.empty()) {
-		ImGui::TextDisabled("No preset has that in its name.");
+		ImGui::TextDisabled("No shot pack has that in its name.");
 	}
 }
 
@@ -484,12 +484,12 @@ void SettingsMenu::sendPopup(SettingsMenuHost& host, const ShotSelection& select
 	ImGui::TextColored(HEADING, "%s %s to:", keep ? "Copy" : "Move", shots.c_str());
 	ImGui::SameLine();
 	ImGui::TextDisabled(keep ? (count == 1 ? "It also stays here." : "They also stay here.") :
-		(count == 1 ? "It leaves this preset." : "They leave this preset."));
+		(count == 1 ? "It leaves this shot pack." : "They leave this shot pack."));
 	if (state.presets.size() < 2) {
-		ImGui::TextUnformatted("Make another preset first.");
+		ImGui::TextUnformatted("Make another shot pack first.");
 	} else {
 		ImGui::SetNextItemWidth(font * 20.0f);
-		ImGui::InputTextWithHint("##search", "Search your presets", presetSearch, sizeof(presetSearch));
+		ImGui::InputTextWithHint("##search", "Search your shot packs", presetSearch, sizeof(presetSearch));
 		ImGui::BeginChild("presets", ImVec2(font * 32.0f, font * (state.presetBlocks.empty() ? 14.0f : 20.0f)), true);
 		bool sent = false;
 		presetRows(host, opened, state.currentPreset, [&](size_t i) {
@@ -515,21 +515,21 @@ void SettingsMenu::presetBar(SettingsMenuHost& host) {
 	presetPicker(host);
 	const char* open = nullptr; // Windows can't open from inside a menu.
 	ImGui::SameLine();
-	if (ImGui::Button("New preset")) {
+	if (ImGui::Button("New shot pack")) {
 		newName[0] = '\0';
-		open = "Name your preset";
+		open = "Name your shot pack";
 	}
-	tooltip("Makes an empty preset, for example one for air dribbles and one for flicks.");
+	tooltip("Makes an empty shot pack, for example one for air dribbles and one for flicks.");
 	ImGui::SameLine();
 	if (ImGui::Button("Add shots...")) {
 		ImGui::OpenPopup("add shots");
 	}
 	tooltip("Shots from a friend, ready-made ones, or your own.");
 	ImGui::SameLine();
-	if (ImGui::Button("Preset options...")) {
+	if (ImGui::Button("Shot pack options...")) {
 		ImGui::OpenPopup("preset options");
 	}
-	tooltip("Rename, share, copy, reset or delete this preset, or bring one back.");
+	tooltip("Rename, share, copy, reset or delete this shot pack, or bring one back.");
 	if (ImGui::BeginPopup("add shots")) {
 		if (ImGui::MenuItem("From a file or copied text...")) {
 			importPath[0] = '\0';
@@ -540,9 +540,9 @@ void SettingsMenu::presetBar(SettingsMenuHost& host) {
 			host.menuListTraining();
 			open = "Import a training pack";
 		}
-		if (ImGui::MenuItem("Shot packs...")) {
+		if (ImGui::MenuItem("Ready-made shot packs...")) {
 			host.menuListPacks(false);
-			open = "Shot packs";
+			open = "Ready-made shot packs";
 		}
 		ImGui::Separator();
 		ImGui::TextDisabled("To save your own, freeze in Freeplay and %s.\nFor replays, see the Controls tab.",
@@ -553,7 +553,7 @@ void SettingsMenu::presetBar(SettingsMenuHost& host) {
 		const bool empty = state.shotCount == 0;
 		if (ImGui::MenuItem("Rename...")) {
 			std::snprintf(renameName, sizeof(renameName), "%s", presetLabel(state.currentPreset).c_str());
-			open = "Rename preset";
+			open = "Rename shot pack";
 		}
 		if (ImGui::MenuItem("Duplicate")) {
 			host.menuClonePreset();
@@ -577,7 +577,7 @@ void SettingsMenu::presetBar(SettingsMenuHost& host) {
 				}
 			}
 			if (state.presets.size() <= 1) {
-				ImGui::TextUnformatted("Make another preset first.");
+				ImGui::TextUnformatted("Make another shot pack first.");
 			}
 			ImGui::EndMenu();
 		}
@@ -585,11 +585,11 @@ void SettingsMenu::presetBar(SettingsMenuHost& host) {
 		if (ImGui::MenuItem("Share as a file")) {
 			host.menuExport(false);
 		}
-		tooltip("Saves this preset as one file that you can send to a friend. They add it with Add shots.\nNames, notes and tags are included. Your scores are not.");
+		tooltip("Saves this shot pack as one file that you can send to a friend. They add it with Add shots.\nNames, notes and tags are included. Your scores are not.");
 		if (ImGui::MenuItem("Copy as text", nullptr, false, !empty)) {
 			host.menuCopyText();
 		}
-		tooltip("Copies the preset so you can paste it in a chat. Best for a few shots.");
+		tooltip("Copies the shot pack so you can paste it in a chat. Best for a few shots.");
 		ImGui::Separator();
 		if (ImGui::MenuItem("Reset progress...")) {
 			resetPresets = {state.currentPreset};
@@ -603,18 +603,18 @@ void SettingsMenu::presetBar(SettingsMenuHost& host) {
 			confirmTarget = state.currentPreset;
 			open = "Delete all shots?";
 		}
-		if (ImGui::MenuItem("Delete preset...", nullptr, false, state.presets.size() > 1)) {
+		if (ImGui::MenuItem("Delete shot pack...", nullptr, false, state.presets.size() > 1)) {
 			confirmTarget = state.currentPreset;
-			open = "Delete preset?";
+			open = "Delete shot pack?";
 		}
-		tooltip(state.presets.size() > 1 ? nullptr : "You need at least one preset, so this one can't be deleted.");
+		tooltip(state.presets.size() > 1 ? nullptr : "You need at least one shot pack, so this one can't be deleted.");
 		ImGui::Separator();
 		if (ImGui::MenuItem("Backups...")) {
 			host.menuListBackups();
 			open = "Backups";
 		}
-		tooltip("Brings back a deleted preset or an older version of one.");
-		if (ImGui::MenuItem("Save all presets to one file")) {
+		tooltip("Brings back a deleted shot pack or an older version of one.");
+		if (ImGui::MenuItem("Save all shot packs to one file")) {
 			host.menuExport(true);
 		}
 		tooltip("For moving to another PC or keeping somewhere safe.");
@@ -623,19 +623,19 @@ void SettingsMenu::presetBar(SettingsMenuHost& host) {
 	if (open != nullptr) {
 		ImGui::OpenPopup(open);
 	}
-	if (namePopup("Name your preset", "Name for the new preset:", newName, sizeof(newName), "Create")) {
+	if (namePopup("Name your shot pack", "Name for the new shot pack:", newName, sizeof(newName), "Create")) {
 		host.menuCreatePreset(newName);
 	}
-	if (namePopup("Rename preset", "New name:", renameName, sizeof(renameName), "Save name")) {
+	if (namePopup("Rename shot pack", "New name:", renameName, sizeof(renameName), "Save name")) {
 		host.menuRenamePreset(renameName);
 	}
-	if (namePopup("New block", "Name of the block. This preset goes in it:", blockName, sizeof(blockName), "Create")) {
+	if (namePopup("New block", "Name of the block. This shot pack goes in it:", blockName, sizeof(blockName), "Create")) {
 		host.menuSetBlock(state.currentPreset, blockName);
 	}
 	if (namePopup("Rename block", "New name of the block:", blockName, sizeof(blockName), "Save name")) {
 		host.menuRenameBlock(blockBefore, blockName);
 	}
-	if (confirmPopup("Delete preset?", "Delete \"" + presetLabel(confirmTarget) +
+	if (confirmPopup("Delete shot pack?", "Delete \"" + presetLabel(confirmTarget) +
 		"\" and every shot in it? A backup is kept, so you can bring it back with Backups.", "Delete it")) {
 		host.menuDeletePreset(confirmTarget);
 	}
@@ -644,7 +644,7 @@ void SettingsMenu::presetBar(SettingsMenuHost& host) {
 		host.menuDeleteAllShots(confirmTarget);
 	}
 	SettingsMenuTraining training;
-	if (pickTraining("Import a training pack", "Makes a preset with every shot of a training pack.", true, training)) {
+	if (pickTraining("Import a training pack", "Makes a shot pack with every shot of a training pack.", true, training)) {
 		host.menuImportTraining(training.code, training.file);
 	}
 	importPopup(host);
@@ -658,14 +658,14 @@ void SettingsMenu::backupsPopup(SettingsMenuHost& host) {
 		return;
 	}
 	const float font = ImGui::GetFontSize();
-	ImGui::TextUnformatted("Made automatically before your presets change. The last 5 of each are kept.");
-	ImGui::TextUnformatted("Restoring adds the backup as its own preset. Nothing gets replaced.");
+	ImGui::TextUnformatted("Made automatically before your shot packs change. The last 5 of each are kept.");
+	ImGui::TextUnformatted("Restoring adds the backup as its own shot pack. Nothing gets replaced.");
 	ImGui::Spacing();
 	ImGui::BeginChild("backups", ImVec2(font * 46.0f, font * 16.0f), true);
 	if (!state.backups) {
 		ImGui::TextDisabled("Looking for backups...");
 	} else if (state.backups->empty()) {
-		ImGui::TextDisabled("No backups yet. The first one is made when you change a preset.");
+		ImGui::TextDisabled("No backups yet. The first one is made when you change a shot pack.");
 	} else {
 		for (const auto& backup : *state.backups) {
 			ImGui::PushID(backup.file.c_str());
@@ -690,11 +690,11 @@ void SettingsMenu::backupsPopup(SettingsMenuHost& host) {
 }
 
 void SettingsMenu::packsPopup(SettingsMenuHost& host) {
-	if (!ImGui::BeginPopupModal("Shot packs", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
+	if (!ImGui::BeginPopupModal("Ready-made shot packs", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
 		return;
 	}
 	const float font = ImGui::GetFontSize();
-	ImGui::TextUnformatted("Ready-made shots, from easy to hard. Your own presets stay as they are.");
+	ImGui::TextUnformatted("Shots from easy to hard. Your own shot packs stay as they are.");
 	ImGui::Spacing();
 	ImGui::BeginChild("packs", ImVec2(font * 48.0f, font * 16.0f), true);
 	if (state.readyPacks) {
@@ -706,7 +706,7 @@ void SettingsMenu::packsPopup(SettingsMenuHost& host) {
 			}
 			endDisabled();
 			const int count = static_cast<int>(pack.presets.size());
-			tooltip(pack.missing == 0 ? "You have these presets." : pack.missing < count ? "Adds the ones you don't have." : nullptr);
+			tooltip(pack.missing == 0 ? "You have these." : pack.missing < count ? "Adds the ones you don't have." : nullptr);
 			ImGui::SameLine(font * 5.0f);
 			ImGui::TextUnformatted(pack.title.c_str());
 			std::string names;
@@ -715,7 +715,7 @@ void SettingsMenu::packsPopup(SettingsMenuHost& host) {
 			}
 			tooltip(names.c_str());
 			ImGui::SameLine(font * 32.0f);
-			ImGui::TextDisabled(count == 1 ? "%d preset, %d shots" : "%d presets, %d shots", count, pack.shots);
+			ImGui::TextDisabled(count == 1 ? "%d shot pack, %d shots" : "%d shot packs, %d shots", count, pack.shots);
 			ImGui::PopID();
 		}
 	}
@@ -743,10 +743,10 @@ void SettingsMenu::packsPopup(SettingsMenuHost& host) {
 	if (!state.packStatus.empty()) {
 		ImGui::TextDisabled("%s", state.packStatus.c_str());
 	}
-	if (ImGui::Button("Look for new packs")) {
+	if (ImGui::Button("Look for more")) {
 		host.menuListPacks(true);
 	}
-	tooltip("Checks online. The packs above work without internet.");
+	tooltip("Checks online. The ones above work without internet.");
 	ImGui::SameLine();
 	if (ImGui::Button("Close")) {
 		ImGui::CloseCurrentPopup();
@@ -845,10 +845,10 @@ void SettingsMenu::startTab(SettingsMenuHost& host) {
 	presetPicker(host);
 	if (state.shotCount == 0) {
 		ImGui::Spacing();
-		ImGui::TextWrapped("This preset is empty. Save your own shots in it, or start with some that are ready to play:");
-		if (ImGui::Button("GET SHOT PACKS", ImVec2(ImGui::GetFontSize() * 24.0f, ImGui::GetFontSize() * 2.0f))) {
+		ImGui::TextWrapped("This shot pack is empty. Save your own shots in it, or start with some that are ready to play:");
+		if (ImGui::Button("GET READY-MADE SHOT PACKS", ImVec2(ImGui::GetFontSize() * 24.0f, ImGui::GetFontSize() * 2.0f))) {
 			host.menuListPacks(false);
-			ImGui::OpenPopup("Shot packs");
+			ImGui::OpenPopup("Ready-made shot packs");
 		}
 	}
 	packsPopup(host);
@@ -1040,12 +1040,12 @@ void SettingsMenu::tagButtons() {
 
 void SettingsMenu::shotsTab(SettingsMenuHost& host) {
 	updateSelection();
-	heading("Preset");
+	heading("Shot pack");
 	presetBar(host);
 
 	heading("Shots");
 	if (selected.empty()) {
-		ImGui::TextWrapped("This preset has no shots yet. To add one, freeze in Freeplay and %s.", press("cpt_do_checkpoint").c_str());
+		ImGui::TextWrapped("This shot pack has no shots yet. To add one, freeze in Freeplay and %s.", press("cpt_do_checkpoint").c_str());
 	}
 
 	const auto view = visibleShots();
@@ -1169,12 +1169,12 @@ void SettingsMenu::shotsTab(SettingsMenuHost& host) {
 		if (ImGui::Button("Move to...")) {
 			ImGui::OpenPopup("move shots");
 		}
-		tooltip("Puts the ticked shots in another preset and takes them out of this one.");
+		tooltip("Puts the ticked shots in another shot pack and takes them out of this one.");
 		ImGui::SameLine();
 		if (ImGui::Button("Copy to...")) {
 			ImGui::OpenPopup("copy shots");
 		}
-		tooltip("Puts a copy in another preset. The shots also stay here.");
+		tooltip("Puts a copy in another shot pack. The shots also stay here.");
 		endDisabled();
 		ImGui::SameLine();
 		beginDisabled(busy || allLocked);
@@ -1294,7 +1294,7 @@ void SettingsMenu::shotsTab(SettingsMenuHost& host) {
 		shotEdit.flip = pick("Flip", "##editflip", shotEdit.flip, "No flip", "Has a flip");
 		shotEdit.mirror = pick("Mirror", "##editmirror", shotEdit.mirror ? 0 : -1, "Swap left and right", nullptr) == 0;
 		if (shotEdit.mirror) {
-			ImGui::TextDisabled("Mirror them again to go back.\nTo keep both sides, duplicate the preset first.");
+			ImGui::TextDisabled("Mirror them again to go back.\nTo keep both sides, duplicate the shot pack first.");
 		}
 		ImGui::Spacing();
 		const bool saves = shotEdit.boost >= 0 || shotEdit.flip >= 0 || shotEdit.mirror;
@@ -1554,7 +1554,7 @@ void SettingsMenu::controlsTab(SettingsMenuHost& host) {
 	const std::string copy = press("cpt_copy");
 	const std::string paste = press("cpt_paste");
 	ImGui::TextWrapped("Open a replay, watch the player with their own camera, and pause at the right moment.");
-	ImGui::BulletText("To save the shot in the preset you are using, %s.", save.c_str());
+	ImGui::BulletText("To save the shot in the shot pack you are using, %s.", save.c_str());
 	ImGui::BulletText("Or to copy it, %s. You can paste it in a chat.", copy.c_str());
 	ImGui::BulletText("To try a copied shot, go to Freeplay and %s.", paste.c_str());
 
@@ -1698,7 +1698,7 @@ bool SettingsMenu::planTemplates(SettingsMenuHost& host) {
 	}
 	const bool empty = shots == 0;
 	if (empty) {
-		ImGui::TextColored(WARN, "This preset has no shots yet. Pick another one, or get shot packs with Add shots... on the Shots tab.");
+		ImGui::TextColored(WARN, "This shot pack has no shots yet. Pick another one, or get a ready-made one with Add shots... on the Shots tab.");
 	}
 	ImGui::Spacing();
 	const std::string& p = planPreset;
@@ -1770,7 +1770,7 @@ bool SettingsMenu::tagsPopup(std::vector<Trainer::Step>& steps) {
 	}
 	const float font = ImGui::GetFontSize(), right = font * 40.0f, gap = font * 0.35f;
 	bool changed = false;
-	ImGui::TextUnformatted("Click the tags to practice. The shots come from all your presets.");
+	ImGui::TextUnformatted("Click the tags to practice. The shots come from all your shot packs.");
 	ImGui::Spacing();
 	const bool listed = state.tagged != nullptr;
 	const auto count = [this](const ShotTags::List& tags, bool all) {
@@ -1859,7 +1859,7 @@ bool SettingsMenu::tagsPopup(std::vector<Trainer::Step>& steps) {
 				ImGui::TextColored(WARN, "No shot has this combination. Pick fewer tags.");
 			} else {
 				ImGui::Text("%s\n%d %s from %d %s", TagShots::Text(ShotTags::Join(pickedTags), allTags).c_str(), shots, shots == 1 ? "shot" : "shots",
-					static_cast<int>(from.size()), from.size() == 1 ? "preset" : "presets");
+					static_cast<int>(from.size()), from.size() == 1 ? "shot pack" : "shot packs");
 			}
 			ImGui::PopTextWrapPos();
 		}
@@ -1972,10 +1972,10 @@ bool SettingsMenu::pickTraining(const char* popup, const char* text, bool import
 
 // The steps of the plan in use. Returns true if something changed.
 bool SettingsMenu::planSteps(SettingsMenuHost& host, std::vector<Trainer::Step>& steps) {
-	static const char* modes[] = {"Same shot again", "Next one in the preset", "Random", "Ones I miss more often"};
+	static const char* modes[] = {"Same shot again", "Next one in the pack", "Random", "Ones I miss more often"};
 	const float font = ImGui::GetFontSize();
 	bool changed = false;
-	static const char* tagModes[] = {"Same shot again", "In order, every preset", "Random", "Ones I miss more often"};
+	static const char* tagModes[] = {"Same shot again", "In order, every pack", "Random", "Ones I miss more often"};
 	bool pickTags = false;
 	const auto openTags = [&](size_t row) {
 		tagsRow = row;
@@ -2041,7 +2041,7 @@ bool SettingsMenu::planSteps(SettingsMenuHost& host, std::vector<Trainer::Step>&
 			ImGui::EndCombo();
 		}
 		if (step.tagged()) {
-			tooltip(("Every shot with these tags, from all your presets:\n" + stepLabel(step) + "\nPick \"Shots with certain tags...\" again to change them.").c_str());
+			tooltip(("Every shot with these tags, from all your shot packs:\n" + stepLabel(step) + "\nPick \"Shots with certain tags...\" again to change them.").c_str());
 		}
 		ImGui::SameLine(howAt);
 		if (step.pack()) {
@@ -2051,7 +2051,7 @@ bool SettingsMenu::planSteps(SettingsMenuHost& host, std::vector<Trainer::Step>&
 		} else if (step.finisher()) {
 			ImGui::AlignTextToFramePadding();
 			ImGui::TextDisabled("Until each is fixed");
-			tooltip("From every preset you played. A shot is fixed when you make it twice in a row.\nEnds early when all of them are fixed.");
+			tooltip("From every shot pack you played. A shot is fixed when you make it twice in a row.\nEnds early when all of them are fixed.");
 		} else {
 			ImGui::SetNextItemWidth(font * 13.5f);
 			changed |= ImGui::Combo("##how", &step.mode, step.tagged() ? tagModes : modes, 4);
@@ -2129,15 +2129,15 @@ bool SettingsMenu::planSteps(SettingsMenuHost& host, std::vector<Trainer::Step>&
 	tooltip(steps.size() >= Trainer::MaxSteps ? "This plan is full." : nullptr);
 	bool pickPack = false;
 	if (ImGui::BeginPopup("add step")) {
-		if (ImGui::MenuItem("Preset")) {
+		if (ImGui::MenuItem("Shot pack")) {
 			steps.push_back({state.currentPreset, 1, 5});
 			changed = true;
 		}
-		tooltip("Plays a preset for some minutes. Choose which one in the list.");
+		tooltip("Plays a shot pack for some minutes. Choose which one in the list.");
 		if (ImGui::MenuItem("Shots with certain tags...")) {
 			openTags(steps.size());
 		}
-		tooltip("Practices every shot with the tags you pick, from all your presets.");
+		tooltip("Practices every shot with the tags you pick, from all your shot packs.");
 		if (ImGui::MenuItem("Training pack...")) {
 			trainingSearch[0] = 0;
 			host.menuListTraining();
@@ -2148,7 +2148,7 @@ bool SettingsMenu::planSteps(SettingsMenuHost& host, std::vector<Trainer::Step>&
 			steps.push_back({"", 1, 5});
 			changed = true;
 		}
-		tooltip("Brings back the shots you missed this session, from every preset you played.");
+		tooltip("Brings back the shots you missed this session, from every shot pack you played.");
 		ImGui::EndPopup();
 	}
 	if (pickPack) {
@@ -2487,7 +2487,7 @@ void SettingsMenu::planSection(SettingsMenuHost& host) {
 	}
 	importPopup(host);
 	sharePlansPopup(host);
-	if (confirmPopup("Delete plan?", "Delete the plan \"" + plans[current].name + "\"? Your presets and shots stay.", "Delete it")) {
+	if (confirmPopup("Delete plan?", "Delete the plan \"" + plans[current].name + "\"? Your shot packs and shots stay.", "Delete it")) {
 		plans.erase(plans.begin() + static_cast<std::ptrdiff_t>(current));
 		host.menuSetPlans(plans, 0);
 		return;
@@ -2545,8 +2545,8 @@ void SettingsMenu::resetPopup(SettingsMenuHost& host) {
 	if (!ImGui::BeginPopupModal("Reset progress", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
 		return;
 	}
-	ImGui::TextUnformatted("Start fresh in which presets?");
-	if (ImGui::Button("All presets")) {
+	ImGui::TextUnformatted("Start fresh in which shot packs?");
+	if (ImGui::Button("All shot packs")) {
 		resetPresets = state.presets;
 	}
 	ImGui::SameLine();
@@ -2620,7 +2620,7 @@ void SettingsMenu::progressSection(SettingsMenuHost& host) {
 		ImGui::TextDisabled("Your last days of practice. Green is goals and saves, gray is tries. Point at a day for more.");
 	}
 
-	heading("Personal bests in this preset");
+	heading("Personal bests in this shot pack");
 	int fastest = -1, hardest = -1, longest = -1;
 	const auto shots = state.shots;
 	for (int i = 0; shots && i < static_cast<int>(shots->size()); i++) {
@@ -2675,7 +2675,7 @@ void SettingsMenu::trainingTab(SettingsMenuHost& host) {
 		if (state.planRunning) {
 			ImGui::TextColored(GOOD, "Your plan picks the shots now. This is for when it ends.");
 		}
-		const int picked = combo("Next shot", {"Same shot again", "Next one in the preset", "Random", "Ones I miss more often"}, mode,
+		const int picked = combo("Next shot", {"Same shot again", "Next one in the pack", "Random", "Ones I miss more often"}, mode,
 			"Which shot you get after a try.\n\"Ones I miss more often\" counts your goals and brings back the shots you struggle with.");
 		if (picked >= 0) {
 			host.menuSet("cpt_practice_mode", std::to_string(picked));
@@ -2706,7 +2706,7 @@ void SettingsMenu::trainingTab(SettingsMenuHost& host) {
 		if (mastery > 0 && state.shots && !state.shots->empty()) {
 			const auto learned = std::count_if(state.shots->begin(), state.shots->end(),
 				[mastery](const SettingsMenuShot& s) { return s.recentGoals >= mastery; });
-			ImGui::Text("%d of %d shots learned in this preset", static_cast<int>(learned), static_cast<int>(state.shots->size()));
+			ImGui::Text("%d of %d shots learned in this shot pack", static_cast<int>(learned), static_cast<int>(state.shots->size()));
 		}
 		progressSection(host);
 		ImGui::Spacing();
@@ -2777,7 +2777,7 @@ void SettingsMenu::settingsTab(SettingsMenuHost& host) {
 		checkbox(host, "Forget what came after the point I resume from", "cpt_clean_history",
 			"When you resume from an earlier moment, you can no longer go forward to what happened after it.");
 		checkbox(host, "Keep flips when resuming (experimental)", "cpt_restore_active_dodge",
-			"If you freeze in the middle of a flip, the flip carries on when you resume.\nAlso saves an extra .dodge file next to your presets.");
+			"If you freeze in the middle of a flip, the flip carries on when you resume.\nAlso saves an extra .dodge file next to your shot packs.");
 		checkbox(host, "Show debug information", "cpt_debug", "For reporting bugs.");
 		checkbox(host, "Log recording performance", "cpt_history_profile", "Writes timings to the BakkesMod console (F6). For developers.");
 	}

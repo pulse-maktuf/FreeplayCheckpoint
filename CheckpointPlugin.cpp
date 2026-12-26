@@ -160,7 +160,7 @@ void CheckpointPlugin::onLoad()
     cvarManager->registerCvar("cpt_overlay_last_flip", "FA1,0,0.0000,0.0000,0.0000,0", "Versioned last-flip data: FA1,valid,degrees,x,y,active", false);
     boolvar("cpt_history_profile", "Log capture cost, sample rate and history duration every 600 samples", &profileHistory);
 
-	presetFileDialog.SetTitle("Import Freeplay Checkpoint Preset");
+	presetFileDialog.SetTitle("Add a shot pack");
 	presetFileDialog.SetAcceptableFileTypes("data|fpc");
 
 	auto snapshotIntervalCV = cvarManager->registerCvar(
@@ -196,26 +196,26 @@ void CheckpointPlugin::onLoad()
     });
     historyLenCV.notify();
 
-	cvarManager->registerCvar("cpt_new_preset_name", "", "Name for a new Freeplay Checkpoint preset");
-	cvarManager->registerCvar("cpt_rename_preset_name", "", "New name for the active checkpoint preset");
+	cvarManager->registerCvar("cpt_new_preset_name", "", "Name for a new shot pack");
+	cvarManager->registerCvar("cpt_rename_preset_name", "", "New name for the active shot pack");
 	cvarManager->registerCvar(
 		"cpt_allow_delete_preset",
 		"0",
-		"Enables the delete preset button",
+		"Enables the delete shot pack button",
 		false,true,0,true,1,false);
 
 
 	auto filenameCV = cvarManager->registerCvar(
 		"cpt_filename",
 		static_cast<std::string>(DEFAULT_SAVE_FILE_NAME),
-		"Active Freeplay Checkpoint preset",
+		"Active shot pack",
 		true, false, 0, false, 0, true);
 
 	filenameCV.addOnValueChanged([this](const std::string &old, CVarWrapper now) {
 		const std::string filename = now.getStringValue();
 		const auto presets = getPresetFiles();
 		if (std::find(presets.begin(), presets.end(), filename) == presets.end()) {
-			cvarManager->log("Freeplay Checkpoint: rejected nonexistent preset: " + filename);
+			cvarManager->log("Freeplay Checkpoint: rejected nonexistent shot pack: " + filename);
 			now.setValue(old);
 			return;
 		}
@@ -335,11 +335,11 @@ void CheckpointPlugin::onLoad()
 	cvarManager->registerNotifier("cpt_freeze_ball", std::bind(&CheckpointPlugin::freezeBallUnfreezeCar, this, _1), "Freezes/unfreezes the ball", PERMISSION_ALL);
 	cvarManager->registerNotifier("cpt_copy", std::bind(&CheckpointPlugin::copyShot, this, _1), "Copies the frozen state / quick checkpoint / last checkpoint to the clipboard", PERMISSION_ALL);
 	cvarManager->registerNotifier("cpt_paste", std::bind(&CheckpointPlugin::pasteShot, this, _1), "Loads a checkpoint from the clipboard as a quick checkpoint", PERMISSION_ALL);
-	cvarManager->registerNotifier("cpt_create_preset", std::bind(&CheckpointPlugin::createPreset, this, _1),"Creates a new checkpoint preset", PERMISSION_ALL);
-	cvarManager->registerNotifier("cpt_clone_preset", std::bind(&CheckpointPlugin::clonePreset, this, _1), "Clones the active checkpoint preset", PERMISSION_ALL);
-	cvarManager->registerNotifier("cpt_rename_preset",std::bind(&CheckpointPlugin::renamePreset, this, _1),"Renames the active checkpoint preset",PERMISSION_ALL);
-	cvarManager->registerNotifier("cpt_delete_preset",std::bind(&CheckpointPlugin::deletePreset, this, _1),"Deletes the active checkpoint preset",PERMISSION_ALL);
-	cvarManager->registerNotifier("cpt_import_preset",std::bind(&CheckpointPlugin::importPreset, this, _1),"Imports a checkpoint preset",PERMISSION_ALL);
+	cvarManager->registerNotifier("cpt_create_preset", std::bind(&CheckpointPlugin::createPreset, this, _1),"Creates a new shot pack", PERMISSION_ALL);
+	cvarManager->registerNotifier("cpt_clone_preset", std::bind(&CheckpointPlugin::clonePreset, this, _1), "Duplicates the active shot pack", PERMISSION_ALL);
+	cvarManager->registerNotifier("cpt_rename_preset",std::bind(&CheckpointPlugin::renamePreset, this, _1),"Renames the active shot pack",PERMISSION_ALL);
+	cvarManager->registerNotifier("cpt_delete_preset",std::bind(&CheckpointPlugin::deletePreset, this, _1),"Deletes the active shot pack",PERMISSION_ALL);
+	cvarManager->registerNotifier("cpt_import_preset",std::bind(&CheckpointPlugin::importPreset, this, _1),"Imports a shot pack",PERMISSION_ALL);
 
 	// Add default bindings.
 	registerBindingCVars();
@@ -1754,7 +1754,7 @@ void CheckpointPlugin::loadCheckpointFile() {
 	std::error_code ec;
 	const bool exists = std::filesystem::exists(path, ec);
 	if (ec) {
-		cvarManager->log("Freeplay Checkpoint: could not check preset file: " + path.string());
+		cvarManager->log("Freeplay Checkpoint: could not check shot pack file: " + path.string());
 		return;
 	}
 	if (!exists) {
@@ -1763,7 +1763,7 @@ void CheckpointPlugin::loadCheckpointFile() {
 	}
 	ShotCollection loaded;
 	if (!isValidPresetFile(path) || !readPresetFile(path, loaded)) {
-		cvarManager->log("Freeplay Checkpoint: preset file is invalid: " + path.string());
+		cvarManager->log("Freeplay Checkpoint: shot pack file is invalid: " + path.string());
 		return;
 	}
 	checkpoints = std::move(loaded.shots);
@@ -1778,7 +1778,7 @@ bool CheckpointPlugin::saveCheckpointFile() {
 	backupPreset(getCurrentPresetPath(), false);
 	std::string warning;
 	if (!writePresetFile(getCurrentPresetPath(), checkpoints, checkpointDodge, locks, shotInfo, warning)) {
-		report("could not save your shots. The preset file on disk still has the old ones");
+		report("could not save your shots. The shot pack file on disk still has the old ones");
 		return false;
 	}
 	infoChanged = false;
