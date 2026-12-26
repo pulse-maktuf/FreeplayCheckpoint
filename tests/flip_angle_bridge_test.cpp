@@ -43,6 +43,19 @@ int main() {
     assert(!tracker.observe(dodge).valid); // Wait for actual direction.
     dodge.direction = {-1,0,0};
     assert(std::abs(tracker.observe(dodge).degrees - 180.0f) < 0.001f);
+    // The stick is kept from the tick that started the flip, not from later ones.
+    tracker.reset(); dodge.active = true; dodge.direction = {0.6f, 0.8f, 0};
+    const auto soft = tracker.observe(dodge, true, 0.4f, -0.3f, 0.0f);
+    assert(EncodeStick(soft) == "FS1,1,0.4000,-0.3000,0.0000");
+    assert(EncodeStick(tracker.observe(dodge, true, -1, 1, 1)) == EncodeStick(soft));
+    dodge.active = false;
+    assert(EncodeStick(tracker.observe(dodge, true, 0, 0, 0)) == EncodeStick(soft));
+    dodge.active = true; // Same direction, stronger stick: still something new to show.
+    const auto hard = tracker.observe(dodge, true, 0.8f, -0.6f, 0.0f);
+    assert(hard.degrees == soft.degrees && !(hard == soft) && EncodeStick(hard) == "FS1,1,0.8000,-0.6000,0.0000");
+    tracker.reset(); assert(EncodeStick(tracker.last()) == "FS1,0,0,0,0");
+    assert(EncodeStick(tracker.observe(dodge)) == "FS1,0,0,0,0" && tracker.last().valid);
+    tracker.adopt(soft); assert(EncodeStick(tracker.last()) == EncodeStick(soft));
     tracker.adopt(ended);
     assert(tracker.last().valid && !tracker.last().active);
     assert(!tracker.observe(DodgeHistoryState{}).active);

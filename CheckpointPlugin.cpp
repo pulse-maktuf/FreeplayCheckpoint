@@ -156,6 +156,7 @@ void CheckpointPlugin::onLoad()
     // measured in degrees (-180..180). Valid=0 means no known flip, NOT 0 deg.
     cvarManager->registerCvar("cpt_overlay_last_flip_valid", "0", "A flip direction has been recorded", false);
     cvarManager->registerCvar("cpt_overlay_last_flip_angle", "0", "Last dodge direction angle (degrees, SDK XY basis)", false);
+    cvarManager->registerCvar("cpt_overlay_last_flip_stick", "FS1,0,0,0,0", "Stick position at the start of the last flip: FS1,known,yaw,pitch,roll", false);
     cvarManager->registerCvar("cpt_overlay_last_flip", "FA1,0,0.0000,0.0000,0.0000,0", "Versioned last-flip data: FA1,valid,degrees,x,y,active", false);
     boolvar("cpt_history_profile", "Log capture cost, sample rate and history duration every 600 samples", &profileHistory);
 
@@ -1352,15 +1353,17 @@ std::size_t CheckpointPlugin::historyCursorIndex() const {
 }
 
 void CheckpointPlugin::publishFlipAngle(const FlipAngleBridge::Sample& sample) {
-    const std::string wire = FlipAngleBridge::Encode(sample);
-    if (wire == publishedFlipWire) return;
-    publishedFlipWire = wire;
+    if (flipPublished && sample == publishedFlip) return; // Nearly always: nothing is written out as text then.
+    flipPublished = true;
+    publishedFlip = sample;
     auto valid = cvarManager->getCvar("cpt_overlay_last_flip_valid");
     auto degrees = cvarManager->getCvar("cpt_overlay_last_flip_angle");
     auto payload = cvarManager->getCvar("cpt_overlay_last_flip");
     if (!valid.IsNull()) valid.setValue(sample.valid ? 1 : 0);
     if (!degrees.IsNull()) degrees.setValue(sample.valid ? sample.degrees : 0.0f);
-    if (!payload.IsNull()) payload.setValue(wire);
+    auto stick = cvarManager->getCvar("cpt_overlay_last_flip_stick");
+    if (!stick.IsNull()) stick.setValue(FlipAngleBridge::EncodeStick(sample));
+    if (!payload.IsNull()) payload.setValue(FlipAngleBridge::Encode(sample));
 }
 
 void CheckpointPlugin::resetFlipAngle() {
@@ -1485,7 +1488,7 @@ void CheckpointPlugin::record(ServerWrapper sw, const ControllerInput& appliedIn
     historyBoundaryPending = false;
     frame.input = frame.startsSegment ? ControllerInput{} : appliedInput;
     frame.dodge = captureDodgeHistory(sw.GetGameCar());
-    frame.lastFlipAngle = flipAngleTracker.observe(frame.dodge);
+    frame.lastFlipAngle = flipAngleTracker.observe(frame.dodge, !frame.startsSegment, frame.input.Yaw, frame.input.Pitch, frame.input.Roll);
     publishFlipAngle(frame.lastFlipAngle);
     frame.physicsFrame = resultPhysicsFrame;
     frame.timestamp = history.empty() ? 0.0 : history.back().timestamp + ShotHistory::Elapsed(elapsed, frame.startsSegment);

@@ -17,6 +17,12 @@ struct Sample {
     float directionX = 0.0f;
     float directionY = 0.0f;
     bool active = false;    // Is the dodge still active at this physics frame?
+    bool stickKnown = false; // Stick position of the input that started the dodge.
+    float yaw = 0.0f, pitch = 0.0f, roll = 0.0f;
+    bool operator==(const Sample& o) const {
+        return valid == o.valid && degrees == o.degrees && directionX == o.directionX && directionY == o.directionY &&
+            active == o.active && stickKnown == o.stickKnown && yaw == o.yaw && pitch == o.pitch && roll == o.roll;
+    }
 };
 
 // Only active dodges with a nonzero finite XY direction yield an angle.
@@ -43,13 +49,19 @@ Sample FromActiveDodge(const Dodge& dodge) {
 class Tracker {
 public:
     template<class Dodge>
-    Sample observe(const Dodge& dodge) {
+    Sample observe(const Dodge& dodge) { return observe(dodge, false, 0.0f, 0.0f, 0.0f); }
+    template<class Dodge>
+    Sample observe(const Dodge& dodge, bool stickKnown, float yaw, float pitch, float roll) {
         const bool active = dodge.valid && dodge.active;
         if (active && !previousActive_) waitingForDirection_ = true;
         if (active && waitingForDirection_) {
             const Sample current = FromActiveDodge(dodge);
             if (current.valid) {
                 last_ = current;
+                if (stickKnown && std::isfinite(yaw) && std::isfinite(pitch) && std::isfinite(roll)) {
+                    last_.stickKnown = true;
+                    last_.yaw = yaw; last_.pitch = pitch; last_.roll = roll;
+                }
                 waitingForDirection_ = false;
             }
         }
@@ -77,6 +89,15 @@ inline std::string Encode(const Sample& sample) {
         << std::fixed << std::setprecision(4) << sample.degrees << ','
         << sample.directionX << ',' << sample.directionY << ','
         << (sample.active ? 1 : 0);
+    return out.str();
+}
+
+// Stick position at the start of the last flip: FS1,known,yaw,pitch,roll
+// Separate from FA1, so overlays that read FA1 keep working.
+inline std::string EncodeStick(const Sample& s) {
+    if (!s.valid || !s.stickKnown) return "FS1,0,0,0,0";
+    std::ostringstream out;
+    out << "FS1,1," << std::fixed << std::setprecision(4) << s.yaw << ',' << s.pitch << ',' << s.roll;
     return out.str();
 }
 

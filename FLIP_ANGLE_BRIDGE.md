@@ -30,6 +30,11 @@ cpt_overlay_last_flip_angle       -> 45.0
 cpt_overlay_last_flip             -> FA1,1,45.0000,0.7071,0.7071,0
 ```
 
+`cpt_overlay_last_flip_stick` — where the stick was when that flip started:
+`FS1,<known>,<yaw>,<pitch>,<roll>`, each from -1 to 1. It is the recorded input of
+the physics tick that started the dodge. `known=0` for a flip that was loaded with
+a shot, since presets don't store the stick.
+
 `active=0` here means the dodge is over but the most recent angle is retained.
 A flip which hasn't yet been recorded produces `FA1,0,0.0000,0.0000,0.0000,0`.
 

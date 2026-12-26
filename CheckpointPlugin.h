@@ -494,7 +494,8 @@ private:
     void publishFlipAngle(const FlipAngleBridge::Sample& sample);
     void resetFlipAngle();
     FlipAngleBridge::Tracker flipAngleTracker;
-    std::string publishedFlipWire;
+    FlipAngleBridge::Sample publishedFlip;
+    bool flipPublished = false;
     PhysicsInputPairing::Pairer<ControllerInput> physicsInputPairer;
     std::uintptr_t trackedCarAddress = 0;
     std::uintptr_t trackedServerAddress = 0;
