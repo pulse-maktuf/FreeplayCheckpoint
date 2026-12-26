@@ -135,6 +135,7 @@ void CheckpointPlugin::refreshMenuState() {
 	next.message = sharedMenuState.message;
 	next.backups = sharedMenuState.backups;
 	next.packs = sharedMenuState.packs;
+	next.readyPacks = sharedMenuState.readyPacks;
 	next.training = sharedMenuState.training;
 	next.tagged = sharedMenuState.tagged;
 	next.packStatus = sharedMenuState.packStatus;

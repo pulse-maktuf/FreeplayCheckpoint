@@ -540,10 +540,8 @@ void SettingsMenu::presetBar(SettingsMenuHost& host) {
 			host.menuListTraining();
 			open = "Import a training pack";
 		}
-		if (ImGui::MenuItem("Starter shots and shot packs...")) {
-			if (!state.packs) {
-				host.menuListPacks();
-			}
+		if (ImGui::MenuItem("Shot packs...")) {
+			host.menuListPacks(false);
 			open = "Shot packs";
 		}
 		ImGui::Separator();
@@ -696,15 +694,31 @@ void SettingsMenu::packsPopup(SettingsMenuHost& host) {
 		return;
 	}
 	const float font = ImGui::GetFontSize();
-	ImGui::TextUnformatted("Ready-made shots. Each pack is added as its own presets, so yours stay as they are.");
+	ImGui::TextUnformatted("Ready-made shots, from easy to hard. Your own presets stay as they are.");
 	ImGui::Spacing();
 	ImGui::BeginChild("packs", ImVec2(font * 48.0f, font * 16.0f), true);
-	if (ImGui::Button("Add")) {
-		host.menuAddStarterShots();
-		ImGui::CloseCurrentPopup();
+	if (state.readyPacks) {
+		for (const auto& pack : *state.readyPacks) {
+			ImGui::PushID(pack.title.c_str());
+			beginDisabled(pack.missing == 0);
+			if (ImGui::Button(pack.missing == 0 ? "Added" : "Add")) {
+				host.menuAddReadyPack(pack.index);
+			}
+			endDisabled();
+			const int count = static_cast<int>(pack.presets.size());
+			tooltip(pack.missing == 0 ? "You have these presets." : pack.missing < count ? "Adds the ones you don't have." : nullptr);
+			ImGui::SameLine(font * 5.0f);
+			ImGui::TextUnformatted(pack.title.c_str());
+			std::string names;
+			for (const auto& name : pack.presets) {
+				names += (names.empty() ? "" : "\n") + name;
+			}
+			tooltip(names.c_str());
+			ImGui::SameLine(font * 32.0f);
+			ImGui::TextDisabled(count == 1 ? "%d preset, %d shots" : "%d presets, %d shots", count, pack.shots);
+			ImGui::PopID();
+		}
 	}
-	ImGui::SameLine(font * 5.0f);
-	ImGui::TextUnformatted("Starter shots for new players");
 	if (state.packs) {
 		for (const auto& entry : *state.packs) {
 			ImGui::PushID(entry.pack.file.c_str());
@@ -729,9 +743,10 @@ void SettingsMenu::packsPopup(SettingsMenuHost& host) {
 	if (!state.packStatus.empty()) {
 		ImGui::TextDisabled("%s", state.packStatus.c_str());
 	}
-	if (ImGui::Button("Check again")) {
-		host.menuListPacks();
+	if (ImGui::Button("Look for new packs")) {
+		host.menuListPacks(true);
 	}
+	tooltip("Checks online. The packs above work without internet.");
 	ImGui::SameLine();
 	if (ImGui::Button("Close")) {
 		ImGui::CloseCurrentPopup();
@@ -831,10 +846,12 @@ void SettingsMenu::startTab(SettingsMenuHost& host) {
 	if (state.shotCount == 0) {
 		ImGui::Spacing();
 		ImGui::TextWrapped("This preset is empty. Save your own shots in it, or start with some that are ready to play:");
-		if (ImGui::Button("TRY THE STARTER SHOTS", ImVec2(ImGui::GetFontSize() * 24.0f, ImGui::GetFontSize() * 2.0f))) {
-			host.menuTryStarterShots();
+		if (ImGui::Button("GET SHOT PACKS", ImVec2(ImGui::GetFontSize() * 24.0f, ImGui::GetFontSize() * 2.0f))) {
+			host.menuListPacks(false);
+			ImGui::OpenPopup("Shot packs");
 		}
 	}
+	packsPopup(host);
 	ImGui::TextDisabled("Your shots are on the Shots tab. For a guided session, go to Training.");
 	ImGui::Spacing();
 	ImGui::TextDisabled("Plugins only run offline. To play online, start Rocket League with Easy Anti-Cheat on.");
@@ -1681,7 +1698,7 @@ bool SettingsMenu::planTemplates(SettingsMenuHost& host) {
 	}
 	const bool empty = shots == 0;
 	if (empty) {
-		ImGui::TextColored(WARN, "This preset has no shots yet. Pick another one, or add starter shots with Add shots... on the Shots tab.");
+		ImGui::TextColored(WARN, "This preset has no shots yet. Pick another one, or get shot packs with Add shots... on the Shots tab.");
 	}
 	ImGui::Spacing();
 	const std::string& p = planPreset;

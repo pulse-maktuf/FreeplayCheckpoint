@@ -3,7 +3,6 @@
 #include "FlipStatus.h"
 #include "PresetPack.h"
 #include "ShotPacks.h"
-#include "StarterShots.h"
 #include "Trainer.h"
 #include <cmath>
 #include <cassert>
@@ -230,22 +229,5 @@ int main() {
         assert(ShotPacks::FromText(wrapped, out3) && out3 == bytes3);
         text[200] = text[200] == 'A' ? 'B' : 'A';
         assert(!ShotPacks::FromText(text, out3));
-    }
-    // Starter shots: roll the ball without anyone touching it.
-    for (const auto& preset : StarterShots::All()) for (const auto& s : preset.shots) {
-        double p[3], v[3], time = 0, reach = 1e9;
-        for (int k = 0; k < 3; ++k) { p[k] = s.ball[k]; v[k] = s.ballSpeed[k]; }
-        bool inGoal = false;
-        for (; time < 4 && !inGoal; time += 1 / 120.0) {
-            v[2] -= 650 / 120.0;
-            for (int k = 0; k < 3; ++k) { v[k] *= 1 - 0.03 / 120; p[k] += v[k] / 120; }
-            if (p[2] < 93) { p[2] = 93; v[2] = std::abs(v[2]) * 0.6; }
-            inGoal = std::abs(p[1]) > 5213 && std::abs(p[0]) < 800 && p[2] < 550;
-            if (!inGoal && std::abs(p[1]) > 5027) { p[1] = p[1] > 0 ? 5027 : -5027; if (!preset.saves) v[1] *= -0.6; else inGoal = std::abs(p[0]) < 800 && p[2] < 550; }
-            const double far = std::hypot(p[0] - s.car[0], p[1] - s.car[1]);
-            if (time > 0.3) reach = std::min(reach, far / time);
-            assert(std::abs(p[0]) < 4000 && p[2] < 1900);
-        }
-        assert(inGoal == preset.saves && reach < 1700);
     }
 }

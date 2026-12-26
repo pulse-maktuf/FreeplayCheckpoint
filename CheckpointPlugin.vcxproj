@@ -141,6 +141,7 @@
     <ClCompile Include="quickmenu.cpp" />
     <ClCompile Include="shotedit.cpp" />
     <ClCompile Include="packs.cpp" />
+    <ClCompile Include="BuiltInPacks.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="pch.h" />
@@ -168,7 +169,7 @@
     <ClInclude Include="SharedKeys.h" />
     <ClInclude Include="ShotTags.h" />
     <ClInclude Include="ShotPacks.h" />
-    <ClInclude Include="StarterShots.h" />
+    <ClInclude Include="BuiltInPacks.h" />
     <ClInclude Include="FlipStatus.h" />
     <ClInclude Include="PhysicsInputPairing.h" />
     <ClInclude Include="HistoryTimeline.h" />

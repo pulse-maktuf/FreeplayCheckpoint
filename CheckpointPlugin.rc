@@ -45,6 +45,10 @@ END
 
 #endif    // APSTUDIO_INVOKED
 
+// Shot packs. See BuiltInPacks.h.
+201 RCDATA "shotpacks\\Air dribbles.fpc"
+202 RCDATA "shotpacks\\Resets.fpc"
+
 #endif    // English (United States) resources
 /////////////////////////////////////////////////////////////////////////////
 

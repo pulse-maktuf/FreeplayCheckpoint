@@ -92,7 +92,7 @@ Point at the `(?)` next to a setting to see what it does.
 - **Shots**: your presets (collections of shots) and the shots in them.
   - Open the preset list to pick, search, or click a `*` to keep a preset at the top.
   - **Add shots**: one or more `.data` or `.fpc` files, a folder, or copied text. It never overwrites a
-    preset. Starter shots and presets published online (see below) are here too.
+    preset. **Shot packs** has ready-made air dribble and reset presets, inside the plugin.
   - **Preset options**: rename, duplicate, copy, reset or delete the preset. With **Block** you can sort presets into
     blocks, change their order and share a whole block as one file. Without blocks the list is a plain one.
     - **Share as a file** saves it with its names, notes and tags as one `.fpc` file, without your scores.
@@ -174,7 +174,10 @@ Point at the `(?)` next to a setting to see what it does.
 
 **Publishing a shot pack:**
 
-The **Shot packs** list is read from the `packs` branch of this fork when a player opens it.
+The packs in the plugin are the `.fpc` files in `shotpacks` (**Preset options** > **Block** > **Share this block as
+a file** makes one). Their names are listed in `BuiltInPacks.h` and `CheckpointPlugin.rc`.
+
+New packs can also be published without a new version. **Look for new packs** reads the `packs` branch of this fork.
 
 1. Put the shots in one preset and click **Preset options** > **Share as a file**.
 2. Upload the `.fpc` file to the `packs` branch. Use only letters, numbers, `-` and `_` in its name.

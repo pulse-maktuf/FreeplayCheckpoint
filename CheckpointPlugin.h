@@ -472,7 +472,7 @@ private:
 	int installPack(const std::string& bytes);
 	void setPacks(std::shared_ptr<const std::vector<SettingsMenuPack>> packs, const std::string& status);
 	bool packAdded(const std::string& file);
-	int createStarterPresets();
+	void listReadyPacks();
 
 	ImGui::FileBrowser presetFileDialog{
 		ImGuiFileBrowserFlags_CloseOnEsc |
@@ -599,11 +599,10 @@ private:
 	void menuStartPlan(bool start) override;
 	void menuCopyText() override;
 	void menuPasteText() override;
-	void menuListPacks() override;
+	void menuListPacks(bool online) override;
 	void menuAddPack(const std::string& file) override;
 	void menuOpenVideo(const std::string& link) override;
-	void menuAddStarterShots() override;
-	void menuTryStarterShots() override;
+	void menuAddReadyPack(size_t index) override;
 	void menuResumePlan() override;
 	void menuListTraining() override;
 	void menuListTags() override;
@@ -629,6 +628,7 @@ private:
 
 inline constexpr std::int32_t MAX_IMPORTED_CHECKPOINTS = 50000;
 std::vector<std::filesystem::path> presetSidecars(const std::filesystem::path& preset);
+int shotsInBytes(const std::string& preset);
 int countShotsInFile(const std::filesystem::path& preset);
 double steadySeconds();
 bool writeClipboard(const std::string& text);

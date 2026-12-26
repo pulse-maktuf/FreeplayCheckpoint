@@ -29,14 +29,14 @@ namespace {
 		std::strftime(text, sizeof(text), "%Y-%m-%d %H-%M-%S", &local);
 		return text;
 	}
+}
 
-	int shotsInBytes(const std::string& preset) {
-		int32_t count = 0;
-		if (preset.size() >= 8) {
-			std::memcpy(&count, preset.data() + 4, sizeof(count));
-		}
-		return count;
+int shotsInBytes(const std::string& preset) {
+	int32_t count = 0;
+	if (preset.size() >= 8) {
+		std::memcpy(&count, preset.data() + 4, sizeof(count));
 	}
+	return count;
 }
 
 // scores: whether to include the player's own scores, or only what belongs to the shots.

@@ -56,6 +56,15 @@ struct SettingsMenuPack {
 	bool added = false;
 };
 
+// A shot pack that is inside the plugin.
+struct SettingsMenuReadyPack {
+	std::string title;
+	size_t index = 0;
+	std::vector<std::string> presets;
+	int shots = 0;
+	int missing = 0; // Presets the player doesn't have.
+};
+
 // A training pack of the game.
 struct SettingsMenuTraining {
 	std::string name;
@@ -113,6 +122,7 @@ struct SettingsMenuState {
 	bool canUndoDelete = false;
 	std::shared_ptr<const std::vector<SettingsMenuBackup>> backups; // Newest first, after menuListBackups().
 	std::shared_ptr<const std::vector<SettingsMenuPack>> packs; // After menuListPacks().
+	std::shared_ptr<const std::vector<SettingsMenuReadyPack>> readyPacks;
 	std::string packStatus;
 	std::vector<Trainer::Plan> plans;
 	size_t plan = 0; // The one in use.
@@ -181,11 +191,10 @@ public:
 	virtual void menuStartPlan(bool start) = 0;
 	virtual void menuCopyText() = 0;
 	virtual void menuPasteText() = 0;
-	virtual void menuListPacks() = 0;
+	virtual void menuListPacks(bool online) = 0; // Without online: only the ones in the plugin.
 	virtual void menuAddPack(const std::string& file) = 0;
 	virtual void menuOpenVideo(const std::string& link) = 0;
-	virtual void menuAddStarterShots() = 0;
-	virtual void menuTryStarterShots() = 0;
+	virtual void menuAddReadyPack(size_t index) = 0;
 	virtual void menuResumePlan() = 0;
 	virtual void menuListTraining() = 0;
 	virtual void menuListTags() = 0;

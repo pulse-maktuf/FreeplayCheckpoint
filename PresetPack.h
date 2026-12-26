@@ -67,12 +67,8 @@ inline bool Write(const std::filesystem::path& path, const std::vector<File>& fi
 }
 
 // Rejects damaged files. Names can be anything: check them before use.
-inline bool Read(const std::filesystem::path& path, std::vector<File>& files) {
+inline bool Decode(std::istream& in, std::uint64_t size, std::vector<File>& files) {
     files.clear();
-    std::error_code ec;
-    const std::uint64_t size = std::filesystem::file_size(path, ec);
-    if (ec || size > MaxBytes) return false;
-    std::ifstream in(path, std::ios::binary);
     char magic[8]{};
     std::uint64_t count = 0;
     if (!in.read(magic, 8) || std::memcmp(magic, Magic, 8) != 0 || !Get(in, count) || count > MaxFiles) return false;
@@ -92,6 +88,15 @@ inline bool Read(const std::filesystem::path& path, std::vector<File>& files) {
     if (in.peek() != EOF) return false;
     files = std::move(result);
     return true;
+}
+
+inline bool Read(const std::filesystem::path& path, std::vector<File>& files) {
+    files.clear();
+    std::error_code ec;
+    const std::uint64_t size = std::filesystem::file_size(path, ec);
+    if (ec || size > MaxBytes) return false;
+    std::ifstream in(path, std::ios::binary);
+    return Decode(in, size, files);
 }
 
 // Splits what "Copy as path" gives for one or more files.

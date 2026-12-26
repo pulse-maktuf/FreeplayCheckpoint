@@ -9,13 +9,13 @@
 #include "pch.h"
 #include "CheckpointPlugin.h"
 #include "PresetPack.h"
-#include "StarterShots.h"
+#include "BuiltInPacks.h"
 #include "TrainingFiles.h"
 #include "bakkesmod/wrappers/http/HttpWrapper.h"
 #include <cmath>
 #include <shellapi.h>
 
-// Shot packs from the internet, starter shots, and presets as text. Everything
+// Shot packs, in the plugin and from the internet, and presets as text. Everything
 // here starts with a click in the menu. Downloads run in the background.
 
 namespace {
@@ -121,8 +121,13 @@ bool CheckpointPlugin::packAdded(const std::string& file) {
 	return ("|" + cvarManager->getCvar("cpt_packs_added").getStringValue() + "|").find("|" + file + "|") != std::string::npos;
 }
 
-void CheckpointPlugin::menuListPacks() {
-	setPacks(nullptr, "Looking for shot packs...");
+void CheckpointPlugin::menuListPacks(bool online) {
+	runMenuAction([this] { listReadyPacks(); });
+	if (!online) {
+		setPacks(nullptr, "");
+		return;
+	}
+	setPacks(nullptr, "Looking for new packs...");
 	CurlRequest request;
 	request.url = PACKS_URL + "index.txt";
 	request.verb = "GET";
@@ -137,18 +142,18 @@ void CheckpointPlugin::menuListPacks() {
 				return;
 			}
 			if (code == 404) {
-				setPacks(std::make_shared<std::vector<SettingsMenuPack>>(), "There are no shot packs yet.");
+				setPacks(std::make_shared<std::vector<SettingsMenuPack>>(), "There are no new packs right now.");
 				return;
 			}
 			if (code != 200 || text.size() > MAX_LIST_BYTES) {
-				setPacks(nullptr, "Could not reach the list. Check your internet and try again.");
+				setPacks(nullptr, "Could not look for new packs. Check your internet and try again.");
 				return;
 			}
 			auto packs = std::make_shared<std::vector<SettingsMenuPack>>();
 			for (const auto& pack : ShotPacks::ParseIndex(text)) {
 				packs->push_back({pack, packAdded(pack.file)});
 			}
-			setPacks(packs, packs->empty() ? "There are no shot packs yet." : "");
+			setPacks(packs, packs->empty() ? "There are no new packs right now." : "");
 		});
 	}));
 }
@@ -203,40 +208,85 @@ void CheckpointPlugin::menuOpenVideo(const std::string& link) {
 	}
 }
 
-// Writes the starter presets that aren't there yet. Returns how many.
-int CheckpointPlugin::createStarterPresets() {
-	int count = 0;
-	for (const auto& preset : StarterShots::All()) {
-		const auto path = getPresetPath(std::string(preset.name) + ".data");
-		std::error_code ec;
-		if (std::filesystem::exists(path, ec)) {
+// The packs inside the plugin. Read when the list opens and after adding one.
+void CheckpointPlugin::listReadyPacks() {
+	auto list = std::make_shared<std::vector<SettingsMenuReadyPack>>();
+	for (size_t i = 0; i < BuiltInPacks::Titles().size(); i++) {
+		std::istringstream in(builtInPack(i), std::ios::in | std::ios::binary);
+		std::vector<PresetPack::File> files;
+		if (!PresetPack::Decode(in, in.str().size(), files)) {
 			continue;
 		}
-		ShotCollection c;
-		for (const auto& shot : preset.shots) {
-			GameState state;
-			state.ball.location = Vector{shot.ball[0], shot.ball[1], shot.ball[2]};
-			state.ball.velocity = Vector{shot.ballSpeed[0], shot.ballSpeed[1], shot.ballSpeed[2]};
-			auto& car = state.car.actorState;
-			const float angle = std::atan2(shot.aim[1] - shot.car[1], shot.aim[0] - shot.car[0]);
-			car.location = Vector{shot.car[0], shot.car[1], 17};
-			car.velocity = Vector{std::cos(angle) * shot.carSpeed, std::sin(angle) * shot.carSpeed, 0};
-			car.rotation = Rotator{0, static_cast<int>(angle * 32768.0f / 3.14159265f), 0};
-			state.car.boostAmount = 1.0f;
-			state.car.hasDodge = true;
-			state.car.lastJumped = -1;
-			ShotInfo info;
-			info.name = shot.name;
-			info.note = shot.note;
-			info.save = preset.saves;
-			c.shots.push_back(state);
-			c.dodge.emplace_back();
-			c.info.push_back(info);
+		SettingsMenuReadyPack pack{BuiltInPacks::Titles()[i], i};
+		for (const auto& file : files) {
+			const std::filesystem::path name(file.name);
+			if (name.extension() == ".data") {
+				std::error_code ec;
+				pack.presets.push_back(name.stem().string());
+				pack.shots += shotsInBytes(file.bytes);
+				pack.missing += std::filesystem::exists(getPresetPath(file.name), ec) ? 0 : 1;
+			}
 		}
-		std::string warning;
-		count += writePresetFile(path, c.shots, c.dodge, c.locks, c.info, warning) ? 1 : 0;
+		list->push_back(pack);
 	}
-	return count;
+	std::lock_guard<std::mutex> lock(menuMutex);
+	sharedMenuState.readyPacks = list;
+}
+
+// Adds the presets of a pack that aren't there yet, and selects its first one.
+void CheckpointPlugin::menuAddReadyPack(size_t index) {
+	runMenuAction([this, index] {
+		std::istringstream in(builtInPack(index), std::ios::in | std::ios::binary);
+		std::vector<PresetPack::File> files;
+		if (!PresetPack::Decode(in, in.str().size(), files)) {
+			setPacks(nullptr, "Could not read that pack. Nothing was changed.");
+			return;
+		}
+		int count = 0;
+		std::string first;
+		for (const auto& preset : files) {
+			const std::filesystem::path name(preset.name);
+			std::error_code ec;
+			if (name.extension() != ".data") {
+				continue;
+			}
+			first = first.empty() ? preset.name : first;
+			if (std::filesystem::exists(getPresetPath(preset.name), ec)) {
+				continue;
+			}
+			bool written = true;
+			const auto write = [&](const PresetPack::File& file) {
+				std::ofstream out(getPresetPath(file.name), std::ios::binary | std::ios::trunc);
+				out.write(file.bytes.data(), static_cast<std::streamsize>(file.bytes.size()));
+				out.close();
+				written = written && out;
+			};
+			for (const auto& file : files) { // The shots last, so there is never half a preset.
+				if (std::filesystem::path(file.name).stem() == name.stem() && file.name != preset.name) {
+					write(file);
+				}
+			}
+			if (written) {
+				write(preset);
+			}
+			if (!written) {
+				std::filesystem::remove(getPresetPath(preset.name), ec);
+				for (const auto& extra : presetSidecars(getPresetPath(preset.name))) {
+					std::filesystem::remove(extra, ec);
+				}
+				listReadyPacks();
+				setPacks(nullptr, "Could not save every preset of that pack. Is your disk full?");
+				return;
+			}
+			count++;
+		}
+		listReadyPacks();
+		if (count > 0) {
+			cvarManager->getCvar("cpt_filename").setValue(first);
+		}
+		setPacks(nullptr, count == 0 ? "You already have that pack." : "Added " + std::to_string(count) +
+			(count == 1 ? " preset. \"" : " presets. \"") + std::filesystem::path(first).stem().string() + "\" is selected, so you can play it right away.");
+	});
 }
 
 // Makes a preset from a training pack and selects it.
@@ -294,20 +344,4 @@ bool CheckpointPlugin::importTraining(const TrainingFiles::Pack& pack) {
 	importMessage = "Imported " + count + " into the preset \"" + filename.substr(0, filename.size() - 5) + "\"";
 	report(importMessage);
 	return true;
-}
-
-// For a new player with an empty preset: something to play right away.
-void CheckpointPlugin::menuTryStarterShots() {
-	runMenuAction([this] {
-		createStarterPresets();
-		cvarManager->getCvar("cpt_filename").setValue(std::string(StarterShots::All().front().name) + ".data");
-		report("the starter shots are ready. Go into Freeplay, close this menu and load your first shot");
-	});
-}
-
-void CheckpointPlugin::menuAddStarterShots() {
-	runMenuAction([this] {
-		const int count = createStarterPresets();
-		report(count > 0 ? "added " + std::to_string(count) + " starter presets" : "you already have the starter presets");
-	});
 }
