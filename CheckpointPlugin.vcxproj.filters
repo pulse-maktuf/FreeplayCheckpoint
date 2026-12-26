@@ -122,6 +122,9 @@
     <ClInclude Include="ShotInfo.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="PresetBlocks.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="PresetPack.h">
       <Filter>Header Files</Filter>
     </ClInclude>

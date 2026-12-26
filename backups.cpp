@@ -61,7 +61,7 @@ bool CheckpointPlugin::packPreset(const std::filesystem::path& path, std::vector
 
 std::vector<std::filesystem::path> presetSidecars(const std::filesystem::path& preset) {
 	return {DodgeCheckpointStore::SidecarPath(preset), TrainingCheckpointStore::SidecarPath(preset),
-		ShotInfoStore::SidecarPath(preset)};
+		ShotInfoStore::SidecarPath(preset), PresetBlocks::SidecarPath(preset)};
 }
 
 int countShotsInFile(const std::filesystem::path& preset) {
@@ -148,22 +148,40 @@ void CheckpointPlugin::menuRestoreBackup(const std::string& file) {
 
 void CheckpointPlugin::menuExport(bool all) {
 	runMenuAction([this, all] {
-		flushShotInfo();
 		const std::string current = cvarManager->getCvar("cpt_filename").getStringValue();
-		std::vector<PresetPack::File> files;
-		size_t count = 0;
-		for (const auto& preset : all ? getPresetFiles() : std::vector<std::string>{current}) {
-			count += packPreset(getPresetPath(preset), files, all) ? 1 : 0;
-		}
-		const auto directory = getDataDirectory("exports");
-		const std::string name = (all ? "All presets " + timestamp() : std::filesystem::path(current).stem().string()) + ".fpc";
-		if (count == 0 || !PresetPack::Write(directory / name, files)) {
-			report("could not create the file");
-			return;
-		}
-		report("saved \"" + name + "\". The folder is open in Windows");
-		ShellExecuteW(nullptr, L"open", directory.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+		exportPresets(all ? getPresetFiles() : std::vector<std::string>{current},
+			all ? "All presets " + timestamp() : std::filesystem::path(current).stem().string(), all);
 	});
+}
+
+void CheckpointPlugin::menuExportBlock(const std::string& block) {
+	runMenuAction([this, block] {
+		std::vector<std::string> presets;
+		for (const auto& entry : blockEntries()) {
+			if (!block.empty() && PresetBlocks::Same(entry.block.name, block)) {
+				presets.push_back(entry.preset);
+			}
+		}
+		const std::string name = sanitizePresetName(block);
+		exportPresets(presets, (name.empty() ? "Block" : name.substr(0, name.size() - 5)) + " (block)", false);
+	});
+}
+
+void CheckpointPlugin::exportPresets(const std::vector<std::string>& presets, const std::string& title, bool scores) {
+	flushShotInfo();
+	std::vector<PresetPack::File> files;
+	size_t count = 0;
+	for (const auto& preset : presets) {
+		count += packPreset(getPresetPath(preset), files, scores) ? 1 : 0;
+	}
+	const auto directory = getDataDirectory("exports");
+	const std::string name = title + ".fpc";
+	if (count == 0 || !PresetPack::Write(directory / name, files)) {
+		report("could not create the file");
+		return;
+	}
+	report("saved \"" + name + "\". The folder is open in Windows");
+	ShellExecuteW(nullptr, L"open", directory.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
 }
 
 // Plans with every preset they use, for example from a coach to a student.
@@ -255,6 +273,9 @@ bool CheckpointPlugin::updateSharedPreset(const std::filesystem::path& source, s
 		} else {
 			ShotInfoStore::Save(path, mine.shots, info);
 		}
+		if (PresetBlocks::Read(path).name.empty()) { // The player's own sorting stays.
+			PresetBlocks::Write(path, PresetBlocks::Read(source));
+		}
 		preset = candidate;
 		return true;
 	}
@@ -287,7 +308,7 @@ int CheckpointPlugin::importPack(const std::filesystem::path& source) {
 		std::vector<std::filesystem::path> written;
 		for (const auto& file : files) {
 			const std::filesystem::path name(file.name);
-			for (const char* extension : {".data", ".dodge", ".training", ".info"}) {
+			for (const char* extension : {".data", ".dodge", ".training", ".info", ".block"}) {
 				if (name.extension() == extension && name.stem() == std::filesystem::path(preset.name).stem()) {
 					auto path = target;
 					path.replace_extension(extension);

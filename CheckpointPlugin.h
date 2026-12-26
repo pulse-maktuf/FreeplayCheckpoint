@@ -41,6 +41,7 @@
 #include <cstddef>
 #include "IMGUI/imgui.h"
 #include "IMGUI/imfilebrowser.h"
+#include "PresetBlocks.h"
 #include "SettingsMenu.h"
 #include "bakkesmod/plugin/bakkesmodplugin.h"
 #include "bakkesmod/plugin/pluginwindow.h"
@@ -222,7 +223,11 @@ private:
 	std::filesystem::path getPresetPath(const std::string& filename);
 	std::filesystem::path getCurrentPresetPath();
 
-	std::vector<std::string> getPresetFiles();
+	std::vector<std::string> getPresetFiles(); // Sorted by block, then by name.
+	std::map<std::string, std::pair<std::filesystem::file_time_type, PresetBlocks::Block>> presetBlocks; // By preset, as of getPresetFiles().
+	std::string presetBlock(const std::string& preset);
+	std::vector<PresetBlocks::Entry> blockEntries();
+	void exportPresets(const std::vector<std::string>& presets, const std::string& name, bool scores);
 	bool createEmptyPresetFile(const std::filesystem::path& path);
 	std::string sanitizePresetName(const std::string& rawName);
 
@@ -406,7 +411,7 @@ private:
 	// Quick menu
 	bool quickMenuEnabled();
 	bool packMenuUsed = false; // In this training pack.
-	enum class QuickMenuItem { Preset, NextShot, Tries, Skip, Type, PlanName, SkipStep, Mirror, Variation, BallLands, Plan,
+	enum class QuickMenuItem { Block, Preset, NextShot, Tries, Skip, Type, PlanName, SkipStep, Mirror, Variation, BallLands, Plan,
 		TimeLeft, ToFreeplay,
 		Edit, BallRight, BallAway, BallUp, BallSpeed, Boost, Flip, SwapSides, SaveEdit, SaveNew, UndoEdit, Back };
 	struct QuickMenuRow {
@@ -420,6 +425,7 @@ private:
 		int row = 0;
 		bool browse = false; // Whether a saved shot was on screen.
 		std::vector<std::string> presets;
+		std::vector<std::string> blocks; // In order, "" for presets without one. Empty if none are used.
 		std::vector<std::string> hints; // Which buttons to use.
 		::Variation::Amount variation = ::Variation::Off;
 		::Variation::Settings custom; // Your own amounts, to come back to. Empty if there are none.
@@ -572,6 +578,10 @@ private:
 	void menuImportPath(const std::string& path) override;
 	void menuBrowseImport() override;
 	void menuExport(bool all) override;
+	void menuExportBlock(const std::string& block) override;
+	void menuSetBlock(const std::string& preset, const std::string& block) override;
+	void menuRenameBlock(const std::string& from, const std::string& to) override;
+	void menuMovePreset(const std::string& preset, bool up) override;
 	void menuListBackups() override;
 	void menuRestoreBackup(const std::string& file) override;
 	void menuResetShots(const ShotSelection& selection) override;

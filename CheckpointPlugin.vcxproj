@@ -155,6 +155,7 @@
     <ClInclude Include="ShotCollection.h" />
     <ClInclude Include="ShotOrder.h" />
     <ClInclude Include="ShotInfo.h" />
+    <ClInclude Include="PresetBlocks.h" />
     <ClInclude Include="PresetPack.h" />
     <ClInclude Include="Practice.h" />
     <ClInclude Include="TagShots.h" />

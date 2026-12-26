@@ -312,6 +312,7 @@ std::vector<std::string> CheckpointPlugin::getPresetFiles() {
 
 	std::error_code ec;
 	std::filesystem::directory_iterator iterator(presetDirectory, ec);
+	decltype(presetBlocks) blocks;
 
 	if (ec) {
 		report("could not enumerate preset directory: " + presetDirectory.string());
@@ -329,11 +330,20 @@ std::vector<std::string> CheckpointPlugin::getPresetFiles() {
 			continue;
 		}
 		const auto filename = entry.path().filename().string();
+		if (entry.path().extension() == ".block") { // Only reads files that changed.
+			const auto changed = entry.last_write_time(entryError);
+			auto preset = entry.path().filename();
+			const auto known = presetBlocks.find(preset.replace_extension(".data").string());
+			blocks[preset.string()] = known != presetBlocks.end() && known->second.first == changed ? known->second :
+				std::make_pair(changed, PresetBlocks::Read(entry.path()));
+			continue;
+		}
 		if (!isSafePresetFilename(filename)) {
 			continue;
 		}
 		presets.push_back(filename);
 	}
+	presetBlocks = std::move(blocks);
 
 	std::sort(
 		presets.begin(),
@@ -355,7 +365,85 @@ std::vector<std::string> CheckpointPlugin::getPresetFiles() {
 				return lowerLeft < lowerRight;
 		}
 	);
+	if (!presetBlocks.empty()) {
+		std::vector<PresetBlocks::Entry> entries;
+		for (const auto& preset : presets) {
+			const auto block = presetBlocks.find(preset);
+			entries.push_back({preset, block == presetBlocks.end() ? PresetBlocks::Block{} : block->second.second});
+		}
+		PresetBlocks::Sort(entries);
+		for (size_t i = 0; i < presets.size(); i++) {
+			presets[i] = entries[i].preset;
+		}
+	}
 	return presets;
+}
+
+std::string CheckpointPlugin::presetBlock(const std::string& preset) {
+	const auto block = presetBlocks.find(preset);
+	return block == presetBlocks.end() ? "" : block->second.second.name;
+}
+
+std::vector<PresetBlocks::Entry> CheckpointPlugin::blockEntries() {
+	std::vector<PresetBlocks::Entry> entries;
+	for (const auto& preset : getPresetFiles()) {
+		const auto block = presetBlocks.find(preset);
+		entries.push_back({preset, block == presetBlocks.end() ? PresetBlocks::Block{} : block->second.second});
+	}
+	return entries;
+}
+
+// Puts a preset at the end of a block, or in none for an empty name.
+void CheckpointPlugin::menuSetBlock(const std::string& preset, const std::string& block) {
+	runMenuAction([this, preset, block] {
+		PresetBlocks::Block next{ShotInfoStore::CleanName(block, PresetBlocks::MaxName), 1};
+		bool found = false;
+		for (const auto& entry : blockEntries()) {
+			found = found || entry.preset == preset;
+			if (!next.name.empty() && PresetBlocks::Same(entry.block.name, next.name)) {
+				if (entry.preset == preset) {
+					return;
+				}
+				next.name = entry.block.name; // Written the same way everywhere.
+				next.place = std::max(next.place, entry.block.place + 1);
+			}
+		}
+		if (found && !PresetBlocks::Write(getPresetPath(preset), next)) {
+			report("could not change the block");
+		}
+	});
+}
+
+// An empty name takes the presets out of the block. The presets themselves stay.
+void CheckpointPlugin::menuRenameBlock(const std::string& from, const std::string& to) {
+	runMenuAction([this, from, to] {
+		const auto entries = blockEntries();
+		std::string name = ShotInfoStore::CleanName(to, PresetBlocks::MaxName);
+		int last = 0; // Another block may have that name already: go after its presets.
+		for (const auto& entry : entries) {
+			if (!name.empty() && !PresetBlocks::Same(from, name) && PresetBlocks::Same(entry.block.name, name)) {
+				name = entry.block.name;
+				last = std::max(last, entry.block.place);
+			}
+		}
+		bool ok = true;
+		for (const auto& entry : entries) {
+			if (!from.empty() && PresetBlocks::Same(entry.block.name, from)) {
+				ok = PresetBlocks::Write(getPresetPath(entry.preset), {name, entry.block.place + last}) && ok;
+			}
+		}
+		if (!ok) {
+			report("could not change every preset of the block");
+		}
+	});
+}
+
+void CheckpointPlugin::menuMovePreset(const std::string& preset, bool up) {
+	runMenuAction([this, preset, up] {
+		for (const auto& entry : PresetBlocks::Move(blockEntries(), preset, up)) {
+			PresetBlocks::Write(getPresetPath(entry.preset), entry.block);
+		}
+	});
 }
 
 std::string CheckpointPlugin::sanitizePresetName(

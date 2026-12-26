@@ -93,7 +93,8 @@ Point at the `(?)` next to a setting to see what it does.
   - Open the preset list to pick, search, or click a `*` to keep a preset at the top.
   - **Add shots**: one or more `.data` or `.fpc` files, a folder, or copied text. It never overwrites a
     preset. Starter shots and presets published online (see below) are here too.
-  - **Preset options**: rename, duplicate, copy, reset or delete the preset.
+  - **Preset options**: rename, duplicate, copy, reset or delete the preset. With **Block** you can sort presets into
+    blocks, change their order and share a whole block as one file. Without blocks the list is a plain one.
     - **Share as a file** saves it with its names, notes and tags as one `.fpc` file, without your scores.
       **Copy as text** does the same for pasting in a chat.
     - **Backups** are made before a preset changes for the first time in a session, and before deleting
@@ -124,8 +125,8 @@ Point at the `(?)` next to a setting to see what it does.
     step, or takes you back to Freeplay. If you leave by yourself, the plan waits until you continue it.
   - **Program**: several plans to do in order. When a plan was done as often as asked, the next one is picked.
   - **Plan options**: a name, a message for whoever does the plan, and how often to do it.
-  - **Share** saves plans as one `.fpc` file (or as text) with every shot they need, without your scores.
-    Others add it with **Import plan**. Sending it again updates it: no copies, and progress stays.
+  - **Plan options** > **Share** saves plans as one `.fpc` file (or as text) with every shot they need, without your scores.
+    Others add it with **Add plan** > **Import plan**. Sending it again updates it: no copies, and progress stays.
   - **Learn your shots** (`cpt_mastery`, 6 by default): a shot is learned after this many goals or saves in
     the last 10 tries. During a plan you then move on, and learned shots stop coming up until the rest are
     learned too. While this is on, scores show your last 10 tries. Messages about learned shots and new

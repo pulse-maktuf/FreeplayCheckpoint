@@ -36,6 +36,16 @@ void CheckpointPlugin::openQuickMenu() {
 	}
 	// Favorites first. Read once, not every frame.
 	quickMenu.presets = getPresetFiles();
+	quickMenu.blocks.clear();
+	for (const auto& preset : quickMenu.presets) {
+		const std::string block = presetBlock(preset);
+		if (quickMenu.blocks.empty() || !PresetBlocks::Same(quickMenu.blocks.back(), block)) {
+			quickMenu.blocks.push_back(block);
+		}
+	}
+	if (quickMenu.blocks.size() == 1 && quickMenu.blocks.front().empty()) {
+		quickMenu.blocks.clear();
+	}
 	const std::string favorites = "|" + cvarManager->getCvar("cpt_favorites").getStringValue() + "|";
 	std::stable_partition(quickMenu.presets.begin(), quickMenu.presets.end(), [&favorites](const std::string& preset) {
 		return favorites.find("|" + preset + "|") != std::string::npos;
@@ -111,6 +121,10 @@ std::vector<CheckpointPlugin::QuickMenuRow> CheckpointPlugin::quickMenuRows() {
 		addPlan();
 		return rows;
 	}
+	if (quickMenu.blocks.size() > 1) {
+		const std::string block = presetBlock(loadedPreset.filename().string());
+		rows.push_back({QuickMenuItem::Block, "Block", block.empty() ? "Other presets" : block});
+	}
 	rows.push_back({QuickMenuItem::Preset, "Preset", loadedPreset.stem().string()});
 	if (!planRun.running() || playingPack()) {
 		rows.push_back({QuickMenuItem::NextShot, "Next shot", modes[currentPracticeMode()]});
@@ -174,8 +188,23 @@ void CheckpointPlugin::quickMenuChange(int by) {
 	} else if (item == QuickMenuItem::Edit) {
 		quickMenu.editing = true;
 		quickMenu.row = 0;
-	} else if (item == QuickMenuItem::Preset) {
-		const auto& presets = quickMenu.presets;
+	} else if (item == QuickMenuItem::Preset || item == QuickMenuItem::Block) {
+		std::string block = presetBlock(loadedPreset.filename().string());
+		if (item == QuickMenuItem::Block) {
+			const int count = static_cast<int>(quickMenu.blocks.size());
+			int next = 0;
+			while (next < count - 1 && !PresetBlocks::Same(quickMenu.blocks[next], block)) {
+				next++;
+			}
+			block = quickMenu.blocks[(next + by + count) % count];
+			by = 0; // The first preset of that block.
+		}
+		std::vector<std::string> presets; // Stays in the block.
+		for (const auto& preset : quickMenu.presets) {
+			if (PresetBlocks::Same(presetBlock(preset), block)) {
+				presets.push_back(preset);
+			}
+		}
 		const auto at = std::find(presets.begin(), presets.end(), loadedPreset.filename().string());
 		if (presets.empty()) {
 			return;

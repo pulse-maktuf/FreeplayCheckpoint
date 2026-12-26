@@ -75,6 +75,11 @@ static SettingsMenuShot describeShot(const GameState& state, bool locked, const 
 void CheckpointPlugin::refreshMenuState() {
 	SettingsMenuState next;
 	next.presets = getPresetFiles();
+	if (!presetBlocks.empty()) {
+		for (const auto& preset : next.presets) {
+			next.presetBlocks.push_back(presetBlock(preset));
+		}
+	}
 	next.currentPreset = cvarManager->getCvar("cpt_filename").getStringValue();
 	next.shotCount = static_cast<int>(checkpoints.size());
 	next.shotsRevision = shotsRevision;

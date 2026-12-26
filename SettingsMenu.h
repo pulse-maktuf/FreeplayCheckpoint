@@ -103,6 +103,7 @@ struct SettingsMenuTagged {
 struct SettingsMenuState {
 	std::vector<std::string> presets; // File names, including ".data".
 	std::vector<int> presetShots; // Number of shots, in the same order.
+	std::vector<std::string> presetBlocks; // The block of each, "" for none. Empty if there are no blocks.
 	std::string currentPreset;
 	int shotCount = 0;
 	std::shared_ptr<const std::vector<SettingsMenuShot>> shots; // Replaced, never changed.
@@ -160,6 +161,10 @@ public:
 	virtual void menuImportPath(const std::string& path) = 0;
 	virtual void menuBrowseImport() = 0;
 	virtual void menuExport(bool all) = 0;
+	virtual void menuExportBlock(const std::string& block) = 0;
+	virtual void menuSetBlock(const std::string& preset, const std::string& block) = 0;
+	virtual void menuRenameBlock(const std::string& from, const std::string& to) = 0;
+	virtual void menuMovePreset(const std::string& preset, bool up) = 0;
 	virtual void menuListBackups() = 0;
 	virtual void menuRestoreBackup(const std::string& file) = 0;
 	virtual void menuResetShots(const ShotSelection& selection) = 0;
@@ -223,6 +228,10 @@ private:
 
 	void presetPicker(SettingsMenuHost& host);
 	bool presetList(SettingsMenuHost& host);
+	std::string blockOf(const std::string& preset);
+	std::vector<std::string> blockNames();
+	void blockTitle(size_t preset);
+	const char* blockOptions(SettingsMenuHost& host);
 	void presetBar(SettingsMenuHost& host);
 	void backupsPopup(SettingsMenuHost& host);
 	void variationSection(SettingsMenuHost& host);
@@ -254,6 +263,8 @@ private:
 	double changeSent = -10.0; // When we asked for a change that isn't visible yet.
 	char newName[128] = "";
 	char renameName[128] = "";
+	char blockName[41] = "";
+	std::string blockBefore; // The block being renamed.
 	char importPath[8192] = "";
 	char presetSearch[64] = "";
 	char trainingSearch[64] = "";
