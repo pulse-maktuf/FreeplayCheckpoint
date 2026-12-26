@@ -25,6 +25,7 @@
 #include "BallNudge.h"
 #include "RoundTracker.h"
 #include "PlanTrip.h"
+#include "TrainingFiles.h"
 #include "SharedKeys.h"
 #include "ShotTags.h"
 #include "PresetPack.h"
@@ -350,6 +351,18 @@ private:
 	bool resumePlan();
 	void packRound();
 	void packTry(bool goal);
+	void rememberFreeplayMap();
+	std::string openTrainingCode();
+
+	// Training packs as presets. See trainingimport.cpp.
+	PlanTrip importTrip; // Only for packs that have to be opened first.
+	std::string importCode;
+	std::string importMessage; // How it went.
+	double importUntil = 0; // Gives up then.
+	double importNext = 0;
+	bool importTraining(const TrainingFiles::Pack& pack);
+	void goImport(const std::string& command);
+	void updateImport();
 
 	// Panel during a plan. See panel.cpp.
 	int panelShow = 0; // 0 = full, 1 = one line, 2 = off
@@ -573,6 +586,7 @@ private:
 	void menuTryStarterShots() override;
 	void menuResumePlan() override;
 	void menuListTraining() override;
+	void menuImportTraining(const std::string& code, const std::string& file) override;
 	void menuUseRecommendedControls() override;
 	void menuApplyControls() override;
 	void menuRemoveControls() override;

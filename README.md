@@ -145,6 +145,9 @@ Point at the `(?)` next to a setting to see what it does.
   - **Every try**: load the next try after a goal or a save, or when the ball lands, with an optional
     **countdown**. A save ends 2 seconds after your first touch, or right away if the ball goes in.
   - **Training variance**: varies the ball and car a little when the shot starts.
+- **Import a training pack**: on the Shots tab, **Add shots > From a training pack** makes a preset with every shot of
+  a pack. Pick a favorite or one of your own, or paste any code. If the game has no copy of that pack yet, the plugin
+  opens it for a few seconds and takes you back to Freeplay. Shots start with 100 boost, and time limits are left out.
 - **Controls**:
   - In Freeplay, click "Change" and press the controller button or keyboard key to use.
   - Recommended: do *not* use the same button as "reset shot" to save or load shots.

@@ -134,6 +134,7 @@
     <ClCompile Include="trainer.cpp" />
     <ClCompile Include="plantrip.cpp" />
     <ClCompile Include="panel.cpp" />
+    <ClCompile Include="trainingimport.cpp" />
     <ClCompile Include="TrainingFiles.cpp">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
     </ClCompile>

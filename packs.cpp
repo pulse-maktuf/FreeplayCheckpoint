@@ -10,6 +10,7 @@
 #include "CheckpointPlugin.h"
 #include "PresetPack.h"
 #include "StarterShots.h"
+#include "TrainingFiles.h"
 #include "bakkesmod/wrappers/http/HttpWrapper.h"
 #include <cmath>
 #include <shellapi.h>
@@ -236,6 +237,63 @@ int CheckpointPlugin::createStarterPresets() {
 		count += writePresetFile(path, c.shots, c.dodge, c.locks, c.info, warning) ? 1 : 0;
 	}
 	return count;
+}
+
+// Makes a preset from a training pack and selects it.
+bool CheckpointPlugin::importTraining(const TrainingFiles::Pack& pack) {
+	ShotCollection c;
+	for (const auto& shot : pack.list) {
+		GameState state;
+		state.ball.location = Vector{shot.ball[0], shot.ball[1], shot.ball[2]};
+		state.ball.velocity = Vector{shot.ballSpeed[0], shot.ballSpeed[1], shot.ballSpeed[2]};
+		auto& car = state.car.actorState;
+		car.location = Vector{shot.car[0], shot.car[1], shot.car[2]};
+		car.velocity = Vector{shot.carSpeed[0], shot.carSpeed[1], shot.carSpeed[2]};
+		car.rotation = Rotator{shot.carRotation[0], shot.carRotation[1], shot.carRotation[2]};
+		state.car.boostAmount = 1.0f; // Packs don't say how much.
+		state.car.hasDodge = true;
+		state.car.lastJumped = -1;
+		ShotInfo info;
+		info.save = pack.goalie;
+		if (c.info.empty()) { // Who made it goes along when the preset is shared.
+			info.note = "Training pack" + (pack.code.empty() ? "" : " " + pack.code) +
+				(pack.creator.empty() ? "" : " by " + ShotInfoStore::CleanName(pack.creator, 40));
+		}
+		c.shots.push_back(state);
+		c.dodge.emplace_back();
+		c.locks.push_back(false);
+		c.info.push_back(info);
+	}
+	const std::string name = ShotInfoStore::CleanName(pack.name, Trainer::MaxTitle);
+	std::string filename = sanitizePresetName(name);
+	if (filename.empty()) {
+		filename = pack.code.empty() ? "Training pack.data" : pack.code + ".data";
+	}
+	const std::string stem = filename.substr(0, filename.size() - 5);
+	const std::string count = std::to_string(c.shots.size()) + (c.shots.size() == 1 ? " shot" : " shots");
+	std::error_code ec;
+	for (int copy = 2; std::filesystem::exists(getPresetPath(filename), ec); copy++) {
+		ShotCollection old;
+		if (readPresetFile(getPresetPath(filename), old) && old.shots.size() == c.shots.size() &&
+				std::equal(old.shots.begin(), old.shots.end(), c.shots.begin(), [](const GameState& a, const GameState& b) {
+					return ShotInfoStore::Fingerprint(a) == ShotInfoStore::Fingerprint(b); })) {
+			cvarManager->getCvar("cpt_filename").setValue(filename);
+			importMessage = "You already have \"" + filename.substr(0, filename.size() - 5) + "\", so it is selected now";
+			report(importMessage);
+			return true;
+		}
+		filename = stem + "_" + std::to_string(copy) + ".data";
+	}
+	std::string warning;
+	if (c.shots.empty() || !writePresetFile(getPresetPath(filename), c.shots, c.dodge, c.locks, c.info, warning)) {
+		importMessage = "Couldn't save the shots of that training pack";
+		report(importMessage);
+		return false;
+	}
+	cvarManager->getCvar("cpt_filename").setValue(filename);
+	importMessage = "Imported " + count + " into the preset \"" + filename.substr(0, filename.size() - 5) + "\"";
+	report(importMessage);
+	return true;
 }
 
 // For a new player with an empty preset: something to play right away.

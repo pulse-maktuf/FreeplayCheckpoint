@@ -1048,6 +1048,7 @@ void CheckpointPlugin::OnPreAsync(std::string funcName)
         clearOverlayInput();
         resetFlipAngle();
         if (planTrip.active()) planTrip.left();
+        if (importTrip.active()) importTrip.left();
         return;
     }
 	ServerWrapper sw = gameWrapper->GetGameEventAsServer();
@@ -1092,6 +1093,9 @@ void CheckpointPlugin::OnPreAsync(std::string funcName)
 	}
 	if (planTrip.active()) {
 		updateTrip();
+	}
+	if (importTrip.active()) {
+		updateImport();
 	}
 
 	updateDelete();

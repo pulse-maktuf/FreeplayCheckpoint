@@ -367,6 +367,11 @@ void SettingsMenu::presetBar(SettingsMenuHost& host) {
 			importPath[0] = '\0';
 			open = "Import";
 		}
+		if (ImGui::MenuItem("From a training pack...")) {
+			trainingSearch[0] = 0;
+			host.menuListTraining();
+			open = "Import a training pack";
+		}
 		if (ImGui::MenuItem("Starter shots and shot packs...")) {
 			if (!state.packs) {
 				host.menuListPacks();
@@ -458,6 +463,10 @@ void SettingsMenu::presetBar(SettingsMenuHost& host) {
 	if (confirmPopup("Delete all shots?", "Delete every shot in \"" + presetLabel(confirmTarget) +
 		"\", including locked ones? A backup is kept, so you can bring them back with Backups.", "Delete them all")) {
 		host.menuDeleteAllShots(confirmTarget);
+	}
+	SettingsMenuTraining training;
+	if (pickTraining("Import a training pack", "Makes a preset with every shot of a training pack.", true, training)) {
+		host.menuImportTraining(training.code, training.file);
 	}
 	importPopup(host);
 	packsPopup(host);
@@ -1553,19 +1562,29 @@ bool SettingsMenu::planTemplates(SettingsMenuHost& host) {
 	return false;
 }
 
-// Picks a training pack of the game. Returns true if one was added.
+// For a plan. Returns true if one was added.
 bool SettingsMenu::trainingPopup(std::vector<Trainer::Step>& steps) {
-	if (!ImGui::BeginPopupModal("Add a training pack", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
+	SettingsMenuTraining pack;
+	if (!pickTraining("Add a training pack", "The plan opens the training pack for you, and goes on by itself when the time is up.", false, pack)) {
+		return false;
+	}
+	steps.push_back({"", 1, 5, pack.code, pack.name});
+	return true;
+}
+
+// Picks a training pack of the game: a favorite, one of your own, or any code.
+bool SettingsMenu::pickTraining(const char* popup, const char* text, bool import, SettingsMenuTraining& picked) {
+	if (!ImGui::BeginPopupModal(popup, nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
 		return false;
 	}
 	const float font = ImGui::GetFontSize();
 	bool added = false;
-	const auto add = [&](const std::string& name, const std::string& code) {
-		steps.push_back({"", 1, 5, code, name});
+	const auto add = [&](const SettingsMenuTraining& pack) {
+		picked = pack;
 		added = true;
 		ImGui::CloseCurrentPopup();
 	};
-	ImGui::TextUnformatted("The plan opens the training pack for you, and goes on by itself when the time is up.");
+	ImGui::TextUnformatted(text);
 	ImGui::Spacing();
 	ImGui::SetNextItemWidth(font * 26.0f);
 	ImGui::InputTextWithHint("##trainingsearch", "Search, or paste the code of any pack", trainingSearch, sizeof(trainingSearch));
@@ -1573,16 +1592,20 @@ bool SettingsMenu::trainingPopup(std::vector<Trainer::Step>& steps) {
 	const bool listed = state.training != nullptr;
 	ImGui::BeginChild("traininglist", ImVec2(font * 42.0f, font * 18.0f), true);
 	if (!code.empty()) {
-		std::string name = code;
+		SettingsMenuTraining known{code, code};
 		if (listed) {
 			for (const auto& pack : *state.training) {
 				if (pack.code == code) {
-					name = pack.name;
+					known = pack;
 				}
 			}
 		}
-		if (ImGui::Button(("Add " + name).c_str())) {
-			add(name, code);
+		if (ImGui::Button(((import ? "Import " : "Add ") + known.name).c_str())) {
+			add(known);
+		}
+		if (import && known.file.empty()) {
+			ImGui::Spacing();
+			ImGui::TextWrapped("If the game has no copy of this pack yet, it opens for a few seconds. Then you are back in Freeplay with its shots.");
 		}
 	} else if (!listed) {
 		ImGui::TextDisabled("Looking for your favorites...");
@@ -1592,7 +1615,7 @@ bool SettingsMenu::trainingPopup(std::vector<Trainer::Step>& steps) {
 			bool title = false;
 			for (size_t i = 0; i < state.training->size(); i++) {
 				const auto& pack = (*state.training)[i];
-				if (pack.own != own || !containsText(pack.name, trainingSearch)) {
+				if (pack.own != own || !containsText(pack.name, trainingSearch) || (!import && pack.code.empty())) {
 					continue;
 				}
 				if (!title) {
@@ -1602,7 +1625,7 @@ bool SettingsMenu::trainingPopup(std::vector<Trainer::Step>& steps) {
 				shown++;
 				ImGui::PushID(static_cast<int>(i));
 				if (ImGui::Selectable("##training", false, 0, ImVec2(font * 38.0f, 0))) {
-					add(pack.name, pack.code);
+					add(pack);
 				}
 				ImGui::SameLine(font * 1.0f);
 				ImGui::TextUnformatted(pack.name.c_str());
@@ -1618,7 +1641,8 @@ bool SettingsMenu::trainingPopup(std::vector<Trainer::Step>& steps) {
 		}
 	}
 	ImGui::EndChild();
-	ImGui::TextDisabled("Packs you made are only here after you published them in the game.");
+	ImGui::TextDisabled(import ? "Every shot starts with 100 boost. You can change that for all of them on the Shots tab." :
+		"Packs you made are only here after you published them in the game.");
 	if (ImGui::Button("Cancel")) {
 		ImGui::CloseCurrentPopup();
 	}

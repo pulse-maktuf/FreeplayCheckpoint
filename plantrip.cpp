@@ -65,22 +65,31 @@ void CheckpointPlugin::openFreeplay() {
 	cvarManager->executeCommand("load_freeplay " + map);
 }
 
+void CheckpointPlugin::rememberFreeplayMap() {
+	const std::string map = gameWrapper->GetCurrentMap();
+	auto server = gameWrapper->GetGameEventAsServer();
+	const bool workshop = server && PlaylistIds(server.GetPlaylist().GetPlaylistId()) == PlaylistIds::Workshop;
+	const bool plain = std::all_of(map.begin(), map.end(), [](unsigned char c) { return std::isalnum(c) || c == '_'; });
+	freeplayMap = plain && !workshop ? map : "";
+}
+
+std::string CheckpointPlugin::openTrainingCode() {
+	return openPackCode(gameWrapper.get());
+}
+
 // Goes to where this step is played, unless we are there already.
 void CheckpointPlugin::travelTo(const Trainer::Step& step) {
 	const bool freeplay = gameWrapper->IsInFreeplay();
 	const bool nowhere = !freeplay && !gameWrapper->IsInCustomTraining();
 	planTrip.cancel();
+	importTrip.cancel();
 	const std::string code = Trainer::PackCode(step.code); // Nothing else may end up in a command.
 	if (step.pack()) {
 		if (code.empty() || openPackCode(gameWrapper.get()) == code) {
 			return;
 		}
 		if (freeplay) { // To come back to the same map.
-			const std::string map = gameWrapper->GetCurrentMap();
-			auto server = gameWrapper->GetGameEventAsServer();
-			const bool workshop = server && PlaylistIds(server.GetPlaylist().GetPlaylistId()) == PlaylistIds::Workshop;
-			const bool plain = std::all_of(map.begin(), map.end(), [](unsigned char c) { return std::isalnum(c) || c == '_'; });
-			freeplayMap = plain && !workshop ? map : "";
+			rememberFreeplayMap();
 		}
 		planTrip.start(PlanTrip::Place::Pack, nowhere, steadySeconds());
 	} else {
@@ -169,6 +178,9 @@ void CheckpointPlugin::pausePlan(const std::string& why) {
 
 // The player, or a trip, left the match.
 void CheckpointPlugin::planLeft() {
+	if (importTrip.active()) {
+		importTrip.left();
+	}
 	if (planTrip.active()) {
 		planTrip.left();
 	} else if (planRun.running()) {
@@ -241,7 +253,7 @@ void CheckpointPlugin::menuListTraining() {
 		auto list = std::make_shared<std::vector<SettingsMenuTraining>>();
 		for (const auto& pack : TrainingFiles::List()) {
 			const std::string name = ShotInfoStore::CleanName(pack.name, Trainer::MaxTitle);
-			list->push_back({name.empty() ? pack.code : name, pack.code, pack.shots, pack.own});
+			list->push_back({!name.empty() ? name : pack.code.empty() ? "Without a name" : pack.code, pack.code, pack.shots, pack.own, pack.file});
 		}
 		std::lock_guard<std::mutex> lock(menuMutex);
 		sharedMenuState.training = list;

@@ -61,6 +61,7 @@ struct SettingsMenuTraining {
 	std::string code;
 	int shots = 0;
 	bool own = false; // Made by the player, otherwise a favorite.
+	std::string file;
 };
 
 struct SettingsMenuSession {
@@ -174,6 +175,7 @@ public:
 	virtual void menuTryStarterShots() = 0;
 	virtual void menuResumePlan() = 0;
 	virtual void menuListTraining() = 0;
+	virtual void menuImportTraining(const std::string& code, const std::string& file) = 0;
 
 	virtual void menuUseRecommendedControls() = 0;
 	virtual void menuApplyControls() = 0;
@@ -197,6 +199,7 @@ private:
 	bool planTemplates(SettingsMenuHost& host);
 	bool planSteps(SettingsMenuHost& host, std::vector<Trainer::Step>& steps);
 	bool trainingPopup(std::vector<Trainer::Step>& steps);
+	bool pickTraining(const char* popup, const char* text, bool import, SettingsMenuTraining& picked);
 	void resetButton(SettingsMenuHost& host);
 	void resetPopup(SettingsMenuHost& host);
 	void importPopup(SettingsMenuHost& host);
