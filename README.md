@@ -104,7 +104,7 @@ Point at the `(?)` next to a setting to see what it does.
     freeze a shot, switch to another preset and save it there. On a saved shot, switching
     takes you to the first shot of the new preset instead.
   - Tick shots to edit, reorder, lock, copy, move or delete them together. Point at a shot's name to see
-    where it starts.
+    where it starts. **Move to** takes them out of this preset, **Copy to** leaves them here too.
   - **Edit**: name, a note that shows on screen while the shot is frozen, type, boost and flip, or mirror left
     to right. Click tags to add them, or type your own. Easy, medium and hard also show as a colored dot in the
     list. With several shots, only the tags you add or remove change.

@@ -12,6 +12,7 @@
 #include "Trainer.h"
 #include "Variation.h"
 #include "ShotTags.h"
+#include <functional>
 #include <map>
 #include <memory>
 #include <string>
@@ -228,6 +229,8 @@ private:
 
 	void presetPicker(SettingsMenuHost& host);
 	bool presetList(SettingsMenuHost& host);
+	void presetRows(SettingsMenuHost& host, bool opened, const std::string& without, const std::function<void(size_t)>& show);
+	void sendPopup(SettingsMenuHost& host, const ShotSelection& selection, bool keep);
 	std::string blockOf(const std::string& preset);
 	std::vector<std::string> blockNames();
 	void blockTitle(size_t preset);

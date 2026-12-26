@@ -372,19 +372,8 @@ bool SettingsMenu::presetList(SettingsMenuHost& host) {
 	auto isFavorite = [&favorites](const std::string& preset) {
 		return std::find(favorites.begin(), favorites.end(), preset) != favorites.end();
 	};
-	std::vector<size_t> rows;
-	for (size_t i = 0; i < state.presets.size(); i++) {
-		if (containsText(presetLabel(state.presets[i]), trimmed(presetSearch, " "))) {
-			rows.push_back(i);
-		}
-	}
-	const bool blocks = !state.presetBlocks.empty();
-	if (!blocks) {
-		std::stable_partition(rows.begin(), rows.end(), [&](size_t i) { return isFavorite(state.presets[i]); });
-	}
-
 	const bool opened = ImGui::IsWindowAppearing();
-	ImGui::BeginChild("presets", ImVec2(font * 38.0f, font * (blocks ? 24.0f : 17.0f)), true);
+	ImGui::BeginChild("presets", ImVec2(font * 38.0f, font * (state.presetBlocks.empty() ? 17.0f : 24.0f)), true);
 	const auto show = [&](size_t i) {
 		const auto& preset = state.presets[i];
 		const bool favorite = isFavorite(preset);
@@ -417,6 +406,27 @@ bool SettingsMenu::presetList(SettingsMenuHost& host) {
 		ImGui::TextDisabled(shots == 1 ? "%d shot" : "%d shots", shots);
 		ImGui::PopID();
 	};
+	presetRows(host, opened, "", show);
+	ImGui::EndChild();
+	return picked;
+}
+
+// Every preset that matches the search, in its block. "without" is left out.
+void SettingsMenu::presetRows(SettingsMenuHost& host, bool opened, const std::string& without, const std::function<void(size_t)>& show) {
+	const auto favorites = splitFavorites(host.menuGet("cpt_favorites"));
+	auto isFavorite = [&favorites](const std::string& preset) {
+		return std::find(favorites.begin(), favorites.end(), preset) != favorites.end();
+	};
+	std::vector<size_t> rows;
+	for (size_t i = 0; i < state.presets.size(); i++) {
+		if (state.presets[i] != without && containsText(presetLabel(state.presets[i]), trimmed(presetSearch, " "))) {
+			rows.push_back(i);
+		}
+	}
+	const bool blocks = !state.presetBlocks.empty();
+	if (!blocks) {
+		std::stable_partition(rows.begin(), rows.end(), [&](size_t i) { return isFavorite(state.presets[i]); });
+	}
 	if (!blocks) {
 		for (size_t i : rows) {
 			show(i);
@@ -456,8 +466,49 @@ bool SettingsMenu::presetList(SettingsMenuHost& host) {
 	if (rows.empty()) {
 		ImGui::TextDisabled("No preset has that in its name.");
 	}
-	ImGui::EndChild();
-	return picked;
+}
+
+// Where the ticked shots go. Moving and copying each have their own button, and
+// the title says which one it is.
+void SettingsMenu::sendPopup(SettingsMenuHost& host, const ShotSelection& selection, bool keep) {
+	if (!ImGui::BeginPopup(keep ? "copy shots" : "move shots")) {
+		return;
+	}
+	const float font = ImGui::GetFontSize();
+	const bool opened = ImGui::IsWindowAppearing();
+	if (opened) {
+		presetSearch[0] = '\0';
+	}
+	const size_t count = selection.shots.size();
+	const std::string shots = count == 1 ? "1 shot" : std::to_string(count) + " shots";
+	ImGui::TextColored(HEADING, "%s %s to:", keep ? "Copy" : "Move", shots.c_str());
+	ImGui::SameLine();
+	ImGui::TextDisabled(keep ? (count == 1 ? "It also stays here." : "They also stay here.") :
+		(count == 1 ? "It leaves this preset." : "They leave this preset."));
+	if (state.presets.size() < 2) {
+		ImGui::TextUnformatted("Make another preset first.");
+	} else {
+		ImGui::SetNextItemWidth(font * 20.0f);
+		ImGui::InputTextWithHint("##search", "Search your presets", presetSearch, sizeof(presetSearch));
+		ImGui::BeginChild("presets", ImVec2(font * 32.0f, font * (state.presetBlocks.empty() ? 14.0f : 20.0f)), true);
+		bool sent = false;
+		presetRows(host, opened, state.currentPreset, [&](size_t i) {
+			ImGui::PushID(static_cast<int>(i));
+			if (ImGui::Selectable(presetLabel(state.presets[i]).c_str()) && !sent && count > 0) {
+				sent = true;
+				host.menuSendShots(selection, state.presets[i], keep);
+				if (!keep) {
+					changeSent = ImGui::GetTime();
+				}
+			}
+			ImGui::PopID();
+		});
+		ImGui::EndChild();
+		if (sent) {
+			ImGui::CloseCurrentPopup();
+		}
+	}
+	ImGui::EndPopup();
 }
 
 void SettingsMenu::presetBar(SettingsMenuHost& host) {
@@ -1097,6 +1148,18 @@ void SettingsMenu::shotsTab(SettingsMenuHost& host) {
 			ImGui::SameLine();
 		}
 		endDisabled();
+		beginDisabled(busy);
+		if (ImGui::Button("Move to...")) {
+			ImGui::OpenPopup("move shots");
+		}
+		tooltip("Puts the ticked shots in another preset and takes them out of this one.");
+		ImGui::SameLine();
+		if (ImGui::Button("Copy to...")) {
+			ImGui::OpenPopup("copy shots");
+		}
+		tooltip("Puts a copy in another preset. The shots also stay here.");
+		endDisabled();
+		ImGui::SameLine();
 		beginDisabled(busy || allLocked);
 		if (ImGui::Button("Delete")) {
 			if (selection.shots.size() > 1) {
@@ -1114,7 +1177,7 @@ void SettingsMenu::shotsTab(SettingsMenuHost& host) {
 			ImGui::OpenPopup("more");
 		}
 		endDisabled();
-		tooltip("Copy or move to another preset, lock, or reset progress.");
+		tooltip("Lock, or reset progress.");
 	}
 	if (state.canUndoDelete) {
 		ImGui::SameLine();
@@ -1126,6 +1189,8 @@ void SettingsMenu::shotsTab(SettingsMenuHost& host) {
 		endDisabled();
 		tooltip("Brings back the shots you just deleted, in their old places.\nWorks until you change the list again or close the game.");
 	}
+	sendPopup(host, selection, false);
+	sendPopup(host, selection, true);
 	if (ImGui::BeginPopup("practice")) {
 		if (ImGui::MenuItem("Practice only the ticked shots", nullptr, false, !none)) {
 			host.menuSkipShots(selection, false, true);
@@ -1158,30 +1223,6 @@ void SettingsMenu::shotsTab(SettingsMenuHost& host) {
 		if (ImGui::MenuItem(!none && allLocked ? "Unlock" : "Lock, so they can't be deleted", nullptr, false, !none)) {
 			host.menuLockShots(selection, !allLocked);
 			expect(selected);
-		}
-		for (const bool keep : {true, false}) {
-			if (ImGui::BeginMenu(keep ? "Copy to" : "Move to", !none)) {
-				int others = 0;
-				for (size_t i = 0; i < state.presets.size(); i++) {
-					blockTitle(i);
-					if (state.presets[i] == state.currentPreset) {
-						continue;
-					}
-					others++;
-					ImGui::PushID(static_cast<int>(i));
-					if (ImGui::MenuItem(presetLabel(state.presets[i]).c_str())) {
-						host.menuSendShots(selection, state.presets[i], keep);
-						if (!keep) {
-							changeSent = ImGui::GetTime();
-						}
-					}
-					ImGui::PopID();
-				}
-				if (others == 0) {
-					ImGui::TextUnformatted("Make another preset first.");
-				}
-				ImGui::EndMenu();
-			}
 		}
 		ImGui::EndPopup();
 	}
