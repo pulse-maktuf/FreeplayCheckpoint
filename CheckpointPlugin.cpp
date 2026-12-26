@@ -565,7 +565,9 @@ void CheckpointPlugin::prevCheckpoint(std::vector<std::string> command) {
 	if (ignorePrev && !rewindMode) {
 		return;
 	}
-	curCheckpoint = CheckpointCursor::Previous(curCheckpoint, deletedGap, checkpoints.size());
+	if (!stepTagShot(-1)) {
+		curCheckpoint = CheckpointCursor::Previous(curCheckpoint, deletedGap, checkpoints.size());
+	}
 	loadCurCheckpoint();
 }
 
@@ -580,7 +582,9 @@ void CheckpointPlugin::nextCheckpoint(std::vector<std::string> command) {
 	if (ignoreNext && !rewindMode) {
 		return;
 	}
-	curCheckpoint = CheckpointCursor::Next(curCheckpoint, deletedGap, checkpoints.size());
+	if (!stepTagShot(1)) {
+		curCheckpoint = CheckpointCursor::Next(curCheckpoint, deletedGap, checkpoints.size());
+	}
 	loadCurCheckpoint();
 }
 

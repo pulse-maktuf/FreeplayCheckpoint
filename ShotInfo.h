@@ -172,15 +172,12 @@ inline std::string WithoutScores(const std::string& bytes) {
     return result;
 }
 
-// Matches by content rather than position, so names stay with their shots even
-// if another version of the plugin added or removed some.
-template<class State>
-std::vector<ShotInfo> Load(const std::filesystem::path& preset, const std::vector<State>& shots) {
-    std::vector<ShotInfo> result(shots.size());
+// What the file says, in the order of the shots. The key is the fingerprint.
+inline std::vector<std::pair<std::uint64_t, ShotInfo>> ReadAll(const std::filesystem::path& preset) {
+    std::vector<std::pair<std::uint64_t, ShotInfo>> saved;
     std::ifstream in(SidecarPath(preset), std::ios::binary);
     std::string line;
-    if (!in || !std::getline(in, line) || line != Header) return result;
-    std::unordered_map<std::uint64_t, std::vector<ShotInfo>> saved;
+    if (!in || !std::getline(in, line) || line != Header) return saved;
     ShotInfo* last = nullptr;
     for (std::size_t count = 0; count < 200000 && std::getline(in, line); ++count) {
         std::istringstream fields(line);
@@ -212,9 +209,19 @@ std::vector<ShotInfo> Load(const std::filesystem::path& preset, const std::vecto
         fields.get();
         std::getline(fields, info.name);
         info.name = CleanName(info.name);
-        saved[key].push_back(info);
-        last = &saved[key].back();
+        saved.emplace_back(key, info);
+        last = &saved.back().second;
     }
+    return saved;
+}
+
+// Matches by content rather than position, so names stay with their shots even
+// if another version of the plugin added or removed some.
+template<class State>
+std::vector<ShotInfo> Load(const std::filesystem::path& preset, const std::vector<State>& shots) {
+    std::vector<ShotInfo> result(shots.size());
+    std::unordered_map<std::uint64_t, std::vector<ShotInfo>> saved;
+    for (auto& entry : ReadAll(preset)) saved[entry.first].push_back(std::move(entry.second));
     std::unordered_map<std::uint64_t, std::size_t> used;
     for (std::size_t i = 0; i < shots.size(); ++i) {
         const auto key = Fingerprint(shots[i]);

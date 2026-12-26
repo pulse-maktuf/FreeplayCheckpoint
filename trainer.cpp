@@ -61,7 +61,7 @@ void CheckpointPlugin::flushHistory() {
 }
 
 static std::string stepName(const Trainer::Step& step) {
-	return step.pack() ? step.title : step.finisher() ? "Shots you missed" : std::filesystem::path(step.preset).stem().string();
+	return step.pack() ? step.title : step.tagged() ? TagShots::Text(step.tags, step.all) : step.finisher() ? "Shots you missed" : std::filesystem::path(step.preset).stem().string();
 }
 
 // Names end up in a text file with one item per line.
@@ -73,6 +73,7 @@ static void cleanPlan(Trainer::Plan& plan) {
 		plan.name = "Plan";
 	}
 	for (auto& step : plan.steps) {
+		step.tags = ShotInfoStore::CleanName(step.tags, ShotInfoStore::MaxNote);
 		if (step.pack()) {
 			step.title = ShotInfoStore::CleanName(step.title, Trainer::MaxTitle);
 			step.title = step.title.empty() ? step.code : step.title;
@@ -120,6 +121,10 @@ bool CheckpointPlugin::playingFinisher() const {
 	return planRun.running() && planRun.step() < planSteps().size() && planSteps()[planRun.step()].finisher();
 }
 
+bool CheckpointPlugin::playingTags() const {
+	return planRun.running() && planRun.step() < planSteps().size() && planSteps()[planRun.step()].tagged();
+}
+
 bool CheckpointPlugin::playingPack() const {
 	return planRun.step() < planSteps().size() && planSteps()[planRun.step()].pack();
 }
@@ -143,6 +148,11 @@ bool CheckpointPlugin::beginStep(size_t from) {
 		const auto& step = steps[i];
 		if (step.pack()) {
 			if (Trainer::PackCode(step.code).empty()) {
+				continue;
+			}
+		} else if (step.tagged()) {
+			tagShots = findTagShots(step);
+			if (tagShots.empty()) {
 				continue;
 			}
 		} else if (step.finisher()) {
@@ -237,6 +247,74 @@ bool CheckpointPlugin::pickMissedShot() {
 	return false;
 }
 
+// Reads the small text files next to the presets, never the shots themselves.
+TagShots::List CheckpointPlugin::findTagShots(const Trainer::Step& step) {
+	flushShotInfo();
+	TagShots::List found;
+	const auto wanted = ShotTags::Split(step.tags);
+	for (const auto& preset : getPresetFiles()) {
+		const auto shots = ShotInfoStore::ReadAll(getPresetPath(preset));
+		for (size_t i = 0; i < shots.size(); i++) {
+			const auto& info = shots[i].second;
+			if (!info.skip && !info.tags.empty() && TagShots::Match(ShotTags::Split(info.tags), wanted, step.all)) {
+				found.add({preset, shots[i].first, i}, info);
+			}
+		}
+	}
+	return found;
+}
+
+// Selects the current shot of the list, also in another preset. False if there are none left.
+bool CheckpointPlugin::goToTagShot() {
+	while (!tagShots.empty()) {
+		const auto shot = tagShots.shots[tagShots.at];
+		if (loadedPreset.filename().string() != shot.preset && countShotsInFile(getPresetPath(shot.preset)) > 0) {
+			cvarManager->getCvar("cpt_filename").setValue(shot.preset);
+		}
+		if (loadedPreset.filename().string() == shot.preset) {
+			const auto here = [&](size_t i) {
+				return i < checkpoints.size() && !shotInfo[i].skip && ShotInfoStore::Fingerprint(checkpoints[i]) == shot.key;
+			};
+			size_t i = shot.index;
+			if (!here(i)) { // The preset changed since the step started.
+				for (i = 0; i < checkpoints.size() && !here(i); i++) {}
+			}
+			if (i < checkpoints.size()) {
+				tagShots.shots[tagShots.at].index = i;
+				tagShots.fresh = false;
+				curCheckpoint = i;
+				return true;
+			}
+		}
+		tagShots.remove(tagShots.at); // Deleted, changed or skipped.
+	}
+	return false;
+}
+
+// For a step with tags: the next shot, picked the way the step says.
+bool CheckpointPlugin::pickTagShot() {
+	const auto& step = planSteps()[planRun.step()];
+	const bool next = tagShots.fresh || triesAtShot >= triesPerShot || learnedShot;
+	if (next && (step.mode != Practice::SameShot || tagShots.fresh || learnedShot)) {
+		const auto mode = step.mode == Practice::SameShot ? Practice::InOrder : static_cast<Practice::Mode>(step.mode);
+		tagShots.next(mode, rand() / (RAND_MAX + 1.0), planMastery());
+		triesAtShot = 0;
+	}
+	const int tries = triesAtShot;
+	const bool found = goToTagShot();
+	triesAtShot = tries; // Switching presets starts counting again.
+	return found;
+}
+
+// Next and previous stay inside the shots of the step.
+bool CheckpointPlugin::stepTagShot(int by) {
+	if (!playingTags() || tagShots.empty()) {
+		return false;
+	}
+	tagShots.step(by);
+	return goToTagShot();
+}
+
 bool CheckpointPlugin::startPlan() {
 	if (!canStartPlan()) {
 		return false;
@@ -248,7 +326,9 @@ bool CheckpointPlugin::startPlan() {
 		const auto& steps = planSteps();
 		const bool onlyMissed = !steps.empty() && std::all_of(steps.begin(), steps.end(),
 			[](const Trainer::Step& s) { return s.finisher(); });
-		report(onlyMissed ? "you have no missed shots to fix yet. Play some first" : "the plan needs a preset with shots in it, or a training pack");
+		const bool onlyTags = !steps.empty() && std::all_of(steps.begin(), steps.end(),
+			[](const Trainer::Step& s) { return s.tagged(); });
+		report(onlyTags ? "no shots have those tags yet. Add tags on the Shots tab first" : onlyMissed ? "you have no missed shots to fix yet. Play some first" : "the plan needs a preset with shots in it, or a training pack");
 		return false;
 	}
 	afterStep();
@@ -439,5 +519,22 @@ void CheckpointPlugin::menuUndoReset() {
 		resetUndo.clear();
 		resetDays.clear();
 		report("brought your progress back");
+	});
+}
+
+// Every shot with tags, for picking the tags of a step.
+void CheckpointPlugin::menuListTags() {
+	runMenuAction([this] {
+		flushShotInfo();
+		auto list = std::make_shared<std::vector<SettingsMenuTagged>>();
+		for (const auto& preset : getPresetFiles()) {
+			for (const auto& shot : ShotInfoStore::ReadAll(getPresetPath(preset))) {
+				if (!shot.second.skip && !shot.second.tags.empty()) {
+					list->push_back({preset, ShotTags::Split(shot.second.tags)});
+				}
+			}
+		}
+		std::lock_guard<std::mutex> lock(menuMutex);
+		sharedMenuState.tagged = list;
 	});
 }

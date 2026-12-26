@@ -9,7 +9,7 @@ namespace ShotTags {
 constexpr const char* Difficulty[] = {"Easy", "Medium", "Hard"};
 constexpr const char* Common[] = {
     "Ground", "Dribble", "Flick", "Power shot", "Flip cancel", "Wave dash", "Wall", "Aerial", "Fast aerial",
-    "Air dribble", "Flip reset", "Double tap", "Backboard", "Redirect", "Ceiling", "Pinch", "Freestyle", "Finish"};
+    "Air dribble", "Flip reset", "Double tap", "Backboard", "Redirect", "Ceiling", "Pinch", "Freestyle", "Finish", "Neutral position"};
 using List = std::vector<std::string>;
 
 inline bool Same(const std::string& a, const std::string& b) {

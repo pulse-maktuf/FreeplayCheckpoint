@@ -21,6 +21,7 @@
 #include "ShotCollection.h"
 #include "ShotOrder.h"
 #include "Practice.h"
+#include "TagShots.h"
 #include "Variation.h"
 #include "BallNudge.h"
 #include "RoundTracker.h"
@@ -297,6 +298,12 @@ private:
 	Trainer::Data trainer;
 	Trainer::Run planRun;
 	std::vector<Trainer::Missed> missed; // Since the game was opened.
+	TagShots::List tagShots; // For a step with tags. Gathered once, when the step starts.
+	bool playingTags() const;
+	TagShots::List findTagShots(const Trainer::Step& step);
+	bool goToTagShot();
+	bool pickTagShot();
+	bool stepTagShot(int by);
 	int planTries = 0;
 	int planGoals = 0;
 	int stepTries = 0; // In the current step.
@@ -586,6 +593,7 @@ private:
 	void menuTryStarterShots() override;
 	void menuResumePlan() override;
 	void menuListTraining() override;
+	void menuListTags() override;
 	void menuImportTraining(const std::string& code, const std::string& file) override;
 	void menuUseRecommendedControls() override;
 	void menuApplyControls() override;

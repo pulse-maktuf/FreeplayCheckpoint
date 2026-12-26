@@ -93,6 +93,12 @@ struct ShotEdit {
 	bool mirror = false;
 };
 
+// A shot with tags, in any preset.
+struct SettingsMenuTagged {
+	std::string preset;
+	std::vector<std::string> tags;
+};
+
 // Copied from the game thread, so the menu never touches game state directly.
 struct SettingsMenuState {
 	std::vector<std::string> presets; // File names, including ".data".
@@ -109,6 +115,7 @@ struct SettingsMenuState {
 	std::vector<Trainer::Plan> plans;
 	size_t plan = 0; // The one in use.
 	std::shared_ptr<const std::vector<SettingsMenuTraining>> training; // After menuListTraining().
+	std::shared_ptr<const std::vector<SettingsMenuTagged>> tagged; // After menuListTags().
 	bool planRunning = false; // Also while paused.
 	bool planPaused = false;
 	bool planTravelling = false; // The game is loading the place of the step.
@@ -175,6 +182,7 @@ public:
 	virtual void menuTryStarterShots() = 0;
 	virtual void menuResumePlan() = 0;
 	virtual void menuListTraining() = 0;
+	virtual void menuListTags() = 0;
 	virtual void menuImportTraining(const std::string& code, const std::string& file) = 0;
 
 	virtual void menuUseRecommendedControls() = 0;
@@ -199,6 +207,7 @@ private:
 	bool planTemplates(SettingsMenuHost& host);
 	bool planSteps(SettingsMenuHost& host, std::vector<Trainer::Step>& steps);
 	bool trainingPopup(std::vector<Trainer::Step>& steps);
+	bool tagsPopup(std::vector<Trainer::Step>& steps);
 	bool pickTraining(const char* popup, const char* text, bool import, SettingsMenuTraining& picked);
 	void resetButton(SettingsMenuHost& host);
 	void resetPopup(SettingsMenuHost& host);
@@ -248,6 +257,9 @@ private:
 	char importPath[8192] = "";
 	char presetSearch[64] = "";
 	char trainingSearch[64] = "";
+	size_t tagsRow = 0; // Step whose tags are being picked, or the number of steps for a new one.
+	std::vector<std::string> pickedTags;
+	bool allTags = false;
 	int minutesRow = -1; // Step whose minutes are being changed; applied when done.
 	int minutesValue = 0;
 	std::string planPreset; // For a new plan, "" for the one in use.

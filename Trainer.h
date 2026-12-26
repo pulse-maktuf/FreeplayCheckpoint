@@ -15,8 +15,11 @@ struct Step {
     std::string code;  // Of a training pack of the game, then there is no preset.
     std::string title; // Name of that pack.
     int learn = -1;    // Goals in the last 10 tries to learn a shot. 0 for never, -1 for the usual setting.
+    std::string tags = {}; // Shots with these tags from every preset, then there is no preset.
+    bool all = false; // They need all of the tags.
+    bool tagged() const { return !tags.empty(); }
     bool pack() const { return !code.empty(); }
-    bool finisher() const { return preset.empty() && !pack(); }
+    bool finisher() const { return preset.empty() && !pack() && !tagged(); }
 };
 
 struct Plan {
@@ -214,9 +217,10 @@ inline std::string Encode(const Data& data) {
         if (p.times > 0 || p.done > 0) out << "times " << p.times << ' ' << p.done << '\n';
         for (const auto& s : p.steps) {
             if (s.pack()) out << "pack " << s.minutes << ' ' << s.code << ' ' << s.title << '\n';
+            else if (s.tagged()) out << "tags " << s.mode << ' ' << s.minutes << ' ' << s.all << ' ' << s.tags << '\n';
             else if (s.finisher()) out << "missed " << s.minutes << '\n';
             else out << "step " << s.mode << ' ' << s.minutes << ' ' << s.preset << '\n';
-            if (s.learn >= 0 && !s.preset.empty()) out << "learn " << s.learn << '\n'; // Older versions skip it.
+            if (s.learn >= 0 && (!s.preset.empty() || s.tagged())) out << "learn " << s.learn << '\n'; // Older versions skip it.
         }
     }
     out << "use " << data.plan << '\n';
@@ -258,13 +262,18 @@ inline Data Decode(const std::string& text) {
             data.plans.back().done = std::max(done, 0);
         } else if (kind == "use") {
             fields >> data.plan;
-        } else if (kind == "step" || kind == "missed" || kind == "pack") {
+        } else if (kind == "step" || kind == "missed" || kind == "pack" || kind == "tags") {
             Step s;
             if (kind == "step") {
                 if (!(fields >> s.mode >> s.minutes)) continue;
                 fields.get();
                 std::getline(fields, s.preset);
                 if (s.preset.empty() || s.mode < 0 || s.mode > 3) continue;
+            } else if (kind == "tags") {
+                if (!(fields >> s.mode >> s.minutes >> s.all)) continue;
+                fields.get();
+                std::getline(fields, s.tags);
+                if (s.tags.empty() || s.mode < 0 || s.mode > 3) continue;
             } else if (!(fields >> s.minutes)) continue;
             if (kind == "pack") {
                 std::string code;

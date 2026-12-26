@@ -62,7 +62,10 @@ void CheckpointPlugin::loadForPlay() {
 	if (!pick && triesAtShot == 0 && curCheckpoint < shotInfo.size()) { // Don't start on a skipped shot.
 		pick = !Practice::Eligible(shotInfo, planMastery())[curCheckpoint];
 	}
-	if (finisher) {
+	const bool tagged = !finisher && playingTags() && !hasQuickCheckpoint && pickTagShot();
+	if (tagged) {
+		// Already picked.
+	} else if (finisher) {
 		triesAtShot = 0;
 	} else if (!hasQuickCheckpoint && !checkpoints.empty() && mode != Practice::SameShot && pick) {
 		const size_t from = deletedGap != CheckpointCursor::NO_GAP && mode == Practice::InOrder
@@ -171,6 +174,9 @@ void CheckpointPlugin::finishAttempt() {
 				const auto index = static_cast<size_t>(&info - shotInfo.data());
 				if (index < checkpoints.size()) {
 					Trainer::AddTry(missed, loadedPreset.filename().string(), ShotInfoStore::Fingerprint(checkpoints[index]), success);
+					if (playingTags()) {
+						tagShots.played(loadedPreset.filename().string(), ShotInfoStore::Fingerprint(checkpoints[index]), success);
+					}
 				}
 				if (planRun.running()) {
 					planTries++;
