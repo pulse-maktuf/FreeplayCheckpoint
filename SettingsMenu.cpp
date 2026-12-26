@@ -1157,11 +1157,11 @@ void SettingsMenu::shotsTab(SettingsMenuHost& host) {
 		ImGui::SameLine();
 		beginDisabled(busy || !ownOrder);
 		for (const bool up : {true, false}) {
-			if (ImGui::Button(up ? "Move up" : "Move down")) {
+			if (ImGui::ArrowButton(up ? "##moveup" : "##movedown", up ? ImGuiDir_Up : ImGuiDir_Down)) {
 				host.menuMoveShots(selection, up);
 				expect(ShotOrder::Pick(selected, ShotOrder::Moved(selected, up)));
 			}
-			tooltip(ownOrder ? nullptr : "First set the list back to \"My order\" and \"All shots\".");
+			tooltip(ownOrder ? (up ? "Move up" : "Move down") : "First set the list back to \"My order\" and \"All shots\".");
 			ImGui::SameLine();
 		}
 		endDisabled();
