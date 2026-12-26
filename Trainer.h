@@ -17,6 +17,7 @@ struct Step {
     int learn = -1;    // Goals in the last 10 tries to learn a shot. 0 for never, -1 for the usual setting.
     std::string tags = {}; // Shots with these tags from every preset, then there is no preset.
     bool all = false; // They need all of the tags.
+    int mirror = -1; // Randomly mirror the shots: 0 no, 1 yes, -1 for the usual setting.
     bool tagged() const { return !tags.empty(); }
     bool pack() const { return !code.empty(); }
     bool finisher() const { return preset.empty() && !pack() && !tagged(); }
@@ -221,6 +222,7 @@ inline std::string Encode(const Data& data) {
             else if (s.finisher()) out << "missed " << s.minutes << '\n';
             else out << "step " << s.mode << ' ' << s.minutes << ' ' << s.preset << '\n';
             if (s.learn >= 0 && (!s.preset.empty() || s.tagged())) out << "learn " << s.learn << '\n'; // Older versions skip it.
+            if (s.mirror >= 0 && !s.pack()) out << "mirror " << s.mirror << '\n'; // Last, for the same reason.
         }
     }
     out << "use " << data.plan << '\n';
@@ -246,6 +248,11 @@ inline Data Decode(const std::string& text) {
         if (kind == "learn") {
             int learn = 0;
             if (afterStep && fields >> learn) data.plans.back().steps.back().learn = std::min(std::max(learn, 0), MaxLearn);
+            added = afterStep;
+        } else if (kind == "mirror") {
+            int mirror = 0;
+            if (afterStep && fields >> mirror) data.plans.back().steps.back().mirror = mirror != 0 ? 1 : 0;
+            added = afterStep;
         } else if (kind == "plan") {
             Plan p;
             fields.get();

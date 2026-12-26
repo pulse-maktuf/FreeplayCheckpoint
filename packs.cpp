@@ -233,6 +233,32 @@ void CheckpointPlugin::listReadyPacks() {
 	sharedMenuState.readyPacks = list;
 }
 
+// A version made for one person brings its own shots and plan. Added once: what the
+// player changes or deletes later stays that way. A newer one updates the old one.
+void CheckpointPlugin::addPersonalPack() {
+	const std::string bytes = personalPack();
+	if (bytes.empty()) {
+		return;
+	}
+	const auto marker = getPresetDirectory().parent_path() / "personal.txt";
+	const std::string id = ShotPacks::Checksum(bytes);
+	std::string before;
+	if (PresetPack::ReadFile(marker, before) && before == id) {
+		return;
+	}
+	if (installPack(bytes) == 0) {
+		return; // Tried again next time.
+	}
+	std::ofstream(marker, std::ios::binary | std::ios::trunc) << id;
+	for (const auto& step : planSteps()) {
+		if (!step.preset.empty()) {
+			cvarManager->getCvar("cpt_filename").setValue(step.preset);
+			break;
+		}
+	}
+	report("your shot packs and your plan are ready. Open the Training tab to start");
+}
+
 // Adds the presets of a pack that aren't there yet, and selects its first one.
 void CheckpointPlugin::menuAddReadyPack(size_t index) {
 	runMenuAction([this, index] {

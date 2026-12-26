@@ -130,7 +130,7 @@ std::vector<CheckpointPlugin::QuickMenuRow> CheckpointPlugin::quickMenuRows() {
 		rows.push_back({QuickMenuItem::NextShot, "Next shot", modes[currentPracticeMode()]});
 	}
 	static const char* amounts[] = {"Off", "Small", "Medium", "Large", "Custom"};
-	rows.push_back({QuickMenuItem::Mirror, "Randomly mirror", mirrorLoads ? "On" : "Off"});
+	rows.push_back({QuickMenuItem::Mirror, "Randomly mirror", mirrorsLoads() ? "On" : "Off"});
 	rows.push_back({QuickMenuItem::Variation, "Training variance", amounts[quickMenu.variation]});
 	rows.push_back({QuickMenuItem::BallLands, "When ball lands", resetOnBallGround ? "Load next try" : "Keep playing"});
 	if (currentPracticeMode() != Practice::SameShot) {
@@ -233,7 +233,12 @@ void CheckpointPlugin::quickMenuChange(int by) {
 		infoRevision++;
 		infoChanged = true;
 	} else if (item == QuickMenuItem::Mirror) {
-		set("cpt_mirror_loads", !mirrorLoads);
+		if (planRun.running() && planRun.step() < planSteps().size() && !playingPack() && planSteps()[planRun.step()].mirror >= 0) {
+			trainer.plans[trainer.plan].steps[planRun.step()].mirror = mirrorsLoads() ? 0 : 1; // Only this step.
+			saveTrainer();
+		} else {
+			set("cpt_mirror_loads", !mirrorLoads);
+		}
 	} else if (item == QuickMenuItem::BallLands) {
 		set("cpt_reset_on_ball_ground", !resetOnBallGround);
 	} else if (item == QuickMenuItem::Variation) {

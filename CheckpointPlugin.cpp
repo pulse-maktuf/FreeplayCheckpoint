@@ -8,6 +8,7 @@
 
 #include "pch.h"
 #include "CheckpointPlugin.h"
+#include "BuiltInPacks.h"
 #include "FlipStatus.h"
 #include "SettingsMenu.h"
 #include <chrono>
@@ -353,12 +354,16 @@ void CheckpointPlugin::onLoad()
 		unshareKeys();
 		planLeft();
 	});
-	if (newInstall) { // A bit later, when the player's own buttons are loaded for sure.
+	if (newInstall || !personalPack().empty()) { // A bit later, when the player's own buttons and settings are loaded for sure.
 		std::weak_ptr<bool> alive = pluginAlive;
 		gameWrapper->SetTimeout([this, alive](GameWrapper*) {
-			if (!alive.expired()) {
+			if (alive.expired()) {
+				return;
+			}
+			if (newInstall) {
 				setUpFirstButtons();
 			}
+			addPersonalPack();
 		}, 3.0f);
 	}
 
@@ -507,7 +512,7 @@ void CheckpointPlugin::mirrorState(std::vector<std::string> command) {
 	if (rewindState.atCheckpoint && curCheckpoint < shotInfo.size()) {
 		// Still the same shot, seen from the other side. The saved one doesn't change.
 		const bool mirrored = !shotMirrored;
-		if (!mirrorLoads) { // Otherwise the side is random every time.
+		if (!mirrorsLoads()) { // Otherwise the side is random every time.
 			const auto id = shotInfo[curCheckpoint].id;
 			mirrored ? (void)mirroredShots.insert(id) : (void)mirroredShots.erase(id);
 		}
@@ -948,7 +953,7 @@ void CheckpointPlugin::releaseShot() {
 }
 
 void CheckpointPlugin::loadCurCheckpoint() {
-	loadShot(mirrorLoads ? rand() % 2 == 0 :
+	loadShot(mirrorsLoads() ? rand() % 2 == 0 :
 		curCheckpoint < shotInfo.size() && mirroredShots.count(shotInfo[curCheckpoint].id) > 0);
 }
 

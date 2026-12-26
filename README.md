@@ -118,6 +118,7 @@ Point at the `(?)` next to a setting to see what it does.
 - **Training**:
   - **Practice plan**: plays shot packs one after another, each for the minutes you pick. Only time spent
     practicing counts. Pick a ready-made plan or build your own, and keep up to 20.
+  - **Mirror**: tick it to randomly mirror the shots of that step only.
   - **Finisher**: a step that brings back the shots you missed since you opened the game, from every shot pack
     you played, until you make each one twice in a row.
   - **Training packs**: a step can also be a training pack of the game. Pick one of your favorites or paste a

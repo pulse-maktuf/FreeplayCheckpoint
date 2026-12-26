@@ -319,6 +319,7 @@ private:
 	const std::vector<Trainer::Step>& planSteps() const;
 	bool playingFinisher() const;
 	bool playingPack() const;
+	bool mirrorsLoads() const;
 	std::string stepMessage() const;
 	std::string planTimeLeft() const;
 	void afterStep();
@@ -473,6 +474,7 @@ private:
 	void setPacks(std::shared_ptr<const std::vector<SettingsMenuPack>> packs, const std::string& status);
 	bool packAdded(const std::string& file);
 	void listReadyPacks();
+	void addPersonalPack();
 
 	ImGui::FileBrowser presetFileDialog{
 		ImGuiFileBrowserFlags_CloseOnEsc |

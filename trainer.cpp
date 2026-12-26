@@ -129,6 +129,14 @@ bool CheckpointPlugin::playingPack() const {
 	return planRun.step() < planSteps().size() && planSteps()[planRun.step()].pack();
 }
 
+// A step of a plan can have its own choice.
+bool CheckpointPlugin::mirrorsLoads() const {
+	if (planRun.running() && planRun.step() < planSteps().size() && !playingPack() && planSteps()[planRun.step()].mirror >= 0) {
+		return planSteps()[planRun.step()].mirror == 1;
+	}
+	return mirrorLoads;
+}
+
 std::string CheckpointPlugin::stepMessage() const {
 	const auto& step = planSteps()[planRun.step()];
 	return "Step " + std::to_string(planRun.step() + 1) + " of " + std::to_string(planSteps().size()) + ": " +

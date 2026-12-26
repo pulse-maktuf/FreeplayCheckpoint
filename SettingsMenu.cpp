@@ -1985,11 +1985,11 @@ bool SettingsMenu::planSteps(SettingsMenuHost& host, std::vector<Trainer::Step>&
 		pickTags = true;
 	};
 	int remove = -1, up = -1;
-	const float moveAt = font * 1.6f, whatAt = font * 5.4f, howAt = font * 20.9f, learnAt = font * 34.9f, minutesAt = font * 44.0f, removeAt = font * 51.6f;
+	const float moveAt = font * 1.6f, whatAt = font * 5.4f, howAt = font * 20.9f, learnAt = font * 34.9f, mirrorAt = font * 44.3f, minutesAt = font * 48.4f, removeAt = font * 55.4f;
 	const std::string usual = std::to_string(toInt(host.menuGet("cpt_mastery")));
 	const std::string usualText = usual == "0" ? "Usual (never)" : "Usual (" + usual + "/10)";
 	if (!steps.empty()) {
-		const std::pair<float, const char*> titles[] = {{moveAt, "Move"}, {whatAt, "What"}, {howAt, "How"}, {learnAt, "Learned at"}, {minutesAt, "Minutes"}};
+		const std::pair<float, const char*> titles[] = {{moveAt, "Move"}, {whatAt, "What"}, {howAt, "How"}, {learnAt, "Learned at"}, {mirrorAt, "Mirror"}, {minutesAt, "Minutes"}};
 		for (const auto& title : titles) {
 			ImGui::SameLine(title.first);
 			ImGui::TextDisabled("%s", title.second);
@@ -2076,6 +2076,15 @@ bool SettingsMenu::planSteps(SettingsMenuHost& host, std::vector<Trainer::Step>&
 			}
 			tooltip("Goals or saves in the last 10 tries to learn a shot in this step. Learned shots make way for the others.\n"
 				"Pick less for hard shots and more for easy ones. \"Usual\" is the setting under Your progress.");
+		}
+		if (!step.pack()) {
+			ImGui::SameLine(mirrorAt + font * 0.7f);
+			bool mirror = step.mirror < 0 ? host.menuGet("cpt_mirror_loads") == "1" : step.mirror == 1;
+			if (ImGui::Checkbox("##mirror", &mirror)) {
+				step.mirror = mirror ? 1 : 0;
+				changed = true;
+			}
+			tooltip("Randomly mirrors the shots of this step, so you practice both sides.\nOther steps keep their own choice.");
 		}
 		ImGui::SameLine(minutesAt);
 		int minutes = minutesRow == row ? minutesValue : step.minutes;
@@ -2697,7 +2706,7 @@ void SettingsMenu::trainingTab(SettingsMenuHost& host) {
 		slider(host, "Countdown", "cpt_countdown", 0, 5, "%d seconds",
 			("Counts down before each try and then starts it by itself.\nTo stop it and stay on the shot, " + load + ".").c_str(), true);
 		variationSection(host);
-		checkbox(host, "Randomly mirror shots", "cpt_mirror_loads", "Sometimes flips the shot to the other side, so you practice both.");
+		checkbox(host, "Randomly mirror shots", "cpt_mirror_loads", "Sometimes flips the shot to the other side, so you practice both.\nIn a plan, each step can have its own choice.");
 	}
 
 	if (section("Your progress", false)) {
