@@ -557,6 +557,16 @@ void CheckpointPlugin::randCheckpoint(std::vector<std::string> command) {
 	loadRandomCheckpoint();
 }
 
+// To the next or previous shot in the list.
+void CheckpointPlugin::stepShot(bool next) {
+	size_t gap = deletedGap;
+	do {
+		curCheckpoint = next ? CheckpointCursor::Next(curCheckpoint, gap, checkpoints.size())
+			: CheckpointCursor::Previous(curCheckpoint, gap, checkpoints.size());
+		gap = CheckpointCursor::NO_GAP;
+	} while (leftOut(curCheckpoint)); // Its exact one is never left out.
+}
+
 void CheckpointPlugin::prevCheckpoint(std::vector<std::string> command) {
 	if (quickMenu.open && rewindMode && quickMenuEnabled()) {
 		quickMenuChange(-1);
@@ -569,7 +579,7 @@ void CheckpointPlugin::prevCheckpoint(std::vector<std::string> command) {
 		return;
 	}
 	if (!stepTagShot(-1)) {
-		curCheckpoint = CheckpointCursor::Previous(curCheckpoint, deletedGap, checkpoints.size());
+		stepShot(false);
 	}
 	loadCurCheckpoint();
 }
@@ -586,7 +596,7 @@ void CheckpointPlugin::nextCheckpoint(std::vector<std::string> command) {
 		return;
 	}
 	if (!stepTagShot(1)) {
-		curCheckpoint = CheckpointCursor::Next(curCheckpoint, deletedGap, checkpoints.size());
+		stepShot(true);
 	}
 	loadCurCheckpoint();
 }
@@ -665,6 +675,11 @@ bool CheckpointPlugin::deleteShots(const std::vector<bool>& removed) {
 	deletedShots.order = ShotOrder::Without(removed);
 	deletedShots.position = {curCheckpoint, deletedGap};
 	deletedShots.shown = latest;
+	deletedShots.number.clear();
+	const auto first = std::find(removed.begin(), removed.end(), true);
+	if (first != removed.end()) {
+		deletedShots.number = shotNumber(static_cast<size_t>(first - removed.begin()));
+	}
 	const bool onScreen = rewindMode && rewindState.atCheckpoint && removed[curCheckpoint];
 	deletedShots.onScreen = onScreen;
 	deletedShots.mirrored = onScreen && shotMirrored;
@@ -714,7 +729,7 @@ bool CheckpointPlugin::undoDelete() {
 	}
 	ignoreUntilReleased = checkpointButtonHeld(); // This press must not start a new deletion.
 	const bool saved = saveCheckpointFile();
-	showNotice(restored == 1 && showing ? "Shot " + std::to_string(curCheckpoint + 1) + " restored" :
+	showNotice(restored == 1 && showing ? "Shot " + shotNumber(curCheckpoint) + " restored" :
 		std::to_string(restored) + (restored == 1 ? " shot restored" : " shots restored"));
 	return saved;
 }
@@ -820,7 +835,7 @@ void CheckpointPlugin::doCheckpoint(std::vector<std::string> command) {
 				return;
 			}
 			if (locks.size() > curCheckpoint && locks[curCheckpoint]) {
-				showNotice("Shot " + std::to_string(curCheckpoint + 1) + " is locked");
+				showNotice("Shot " + shotNumber(curCheckpoint) + " is locked");
 				log("at cpt but locked: " + std::to_string(curCheckpoint + 1));
 				return;
 			}
@@ -973,7 +988,7 @@ void CheckpointPlugin::loadShot(bool mirrored) {
     // Never apply unmirrored dodge direction/torque to a mirrored checkpoint.
     const DodgeHistoryState* dodge = !mirrored && curCheckpoint < checkpointDodge.size() &&
         checkpointDodge[curCheckpoint].valid ? &checkpointDodge[curCheckpoint] : nullptr;
-	const int vary = curCheckpoint < shotInfo.size() ? shotInfo[curCheckpoint].vary : 0;
+	const int vary = variedShots && curCheckpoint < shotInfo.size() ? shotInfo[curCheckpoint].vary : 0;
 	const bool varied = vary > 0 && !dodge; // A flip in progress has to match its shot exactly.
 	if (varied) {
 		const auto any = [] { return rand() * 2.0f / RAND_MAX - 1.0f; };
@@ -1095,7 +1110,7 @@ void CheckpointPlugin::loadNextTry() {
 			loadRandomCheckpoint();
 			return;
 		}
-		curCheckpoint = CheckpointCursor::Next(curCheckpoint, deletedGap, checkpoints.size());
+		stepShot(true);
 		loadCurCheckpoint();
 		return;
 	}
@@ -1690,12 +1705,12 @@ void CheckpointPlugin::Render(CanvasWrapper canvas) {
 		const std::string left = std::to_string(std::max(1, static_cast<int>(std::ceil(countdownLeft))));
 		showMessage(canvas, !planNotice.empty() ? planNotice + "   " + left : !notice.empty() && now < noticeUntil ? notice + "   " + left : left);
 	} else if (rewindState.deletion.holding()) {
-		showMessage(canvas, "Keep holding to delete shot " + std::to_string(curCheckpoint + 1), rewindState.deletion.progress(now));
+		showMessage(canvas, "Keep holding to delete shot " + shotNumber(curCheckpoint), rewindState.deletion.progress(now));
 	} else if (rewindState.deletion.pressAgain()) {
-		showMessage(canvas, "Press again to delete shot " + std::to_string(curCheckpoint + 1));
+		showMessage(canvas, "Press again to delete shot " + shotNumber(curCheckpoint));
 	} else if (rewindState.justDeletedCheckpoint) {
 		const size_t count = deletedShots.before.shots.size() - checkpoints.size();
-		showMessage(canvas, (count == 1 ? "Shot " + std::to_string(deletedGap + 1) : std::to_string(count) + " shots") +
+		showMessage(canvas, (count == 1 ? "Shot " + deletedShots.number : std::to_string(count) + " shots") +
 			" deleted" + (checkpointButtonName().empty() ? "" : ". Press " + checkpointButtonName() + " to undo"));
 	} else if (!planNotice.empty()) {
 		showMessage(canvas, planNotice);
@@ -1741,7 +1756,7 @@ void CheckpointPlugin::renderCorner(CanvasWrapper canvas) {
 	if (!rewindState.atCheckpoint) {
 		return;
 	}
-	const std::string number = std::to_string(curCheckpoint + 1) + " | " + std::to_string(checkpoints.size()) +
+	const std::string number = shotNumber(curCheckpoint) + " | " + std::to_string(shotTotal) +
 		(locks.size() > curCheckpoint && locks[curCheckpoint] ? " (L)" : "");
 	canvas.SetPosition(loc + Vector2{ 5,5 });
 	canvas.SetColor(0, 0, 0, 100);

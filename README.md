@@ -112,6 +112,9 @@ Point at the `(?)` next to a setting to see what it does.
     to right. Click tags to add them, or type your own. Easy, medium and hard also show as a colored dot in the
     list. With several shots, only the tags you add or remove change.
   - **Practice**: play only some of the shots, or skip some.
+  - **Varied shots** shows up in shot packs that have shots with a different start. Turn it off to play only the exact
+    ones, also from the quick menu. **Remove added shots** deletes just the varied copies.
+    A copy has the number of its shot with a V: 1, 1V, 2, 2V.
   - **Type**: click it to switch between Shot and Save. A save counts when the ball stays out for 2 seconds
     after your first touch. A goal counts as a miss. Without a touch or a goal, the try doesn't count.
   - Locked shots are never deleted here. **Undo delete** works until the list changes again.

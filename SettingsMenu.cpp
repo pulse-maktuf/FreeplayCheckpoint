@@ -281,7 +281,11 @@ void SettingsMenu::presetPicker(SettingsMenuHost& host) {
 		ImGui::EndCombo();
 	}
 	ImGui::SameLine();
-	ImGui::Text(state.shotCount == 1 ? "%d shot" : "%d shots", state.shotCount);
+	int count = state.shotCount;
+	if (state.shots) {
+		count -= static_cast<int>(std::count_if(state.shots->begin(), state.shots->end(), [](const SettingsMenuShot& shot) { return shot.copy; }));
+	}
+	ImGui::Text(count == 1 ? "%d shot" : "%d shots", count);
 }
 
 std::string SettingsMenu::blockOf(const std::string& preset) {
@@ -991,7 +995,7 @@ static void shotPicture(const SettingsMenuShot& shot, int index, int mastery) {
 	const float scale = font * 26.0f / 12000.0f; // Pixels per unit.
 	const ImVec2 size(12000.0f * scale, 8192.0f * scale);
 	const float sideHeight = 2044.0f * scale;
-	ImGui::TextUnformatted(shot.name.empty() ? ("Shot " + std::to_string(index + 1)).c_str() : shot.name.c_str());
+	ImGui::TextUnformatted(shot.name.empty() ? ("Shot " + shot.number).c_str() : shot.name.c_str());
 	const ImVec2 at = ImGui::GetCursorScreenPos();
 	ImGui::Dummy(ImVec2(size.x, size.y + sideHeight + font * 0.6f));
 	ImDrawList* draw = ImGui::GetWindowDrawList();
@@ -1424,6 +1428,40 @@ void SettingsMenu::shotsTab(SettingsMenuHost& host) {
 	}
 
 	const int mastery = toInt(host.menuGet("cpt_mastery"));
+	ShotSelection copies;
+	ShotSelection varied;
+	copies.revision = varied.revision = state.shotsRevision;
+	for (size_t i = 0; i < selected.size(); i++) {
+		if ((*state.shots)[i].vary > 0) {
+			varied.shots.push_back(i);
+			if ((*state.shots)[i].copy) {
+				copies.shots.push_back(i);
+			}
+		}
+	}
+	const bool variedOn = toInt(host.menuGet("cpt_varied_shots")) != 0;
+	if (!varied.shots.empty()) { // Only in shot packs that have them.
+		checkbox(host, "Varied shots", "cpt_varied_shots",
+			"On: these shots start a bit differently on every try.\nOff: you only play the exact shots. Added ones are left out, and the others start the way they were saved.\nThe shot pack itself doesn't change.");
+		ImGui::SameLine();
+		const bool added = !copies.shots.empty();
+		const int number = static_cast<int>(added ? copies.shots.size() : varied.shots.size());
+		ImGui::TextDisabled(added ? (variedOn ? "%d added" : "%d left out") : (variedOn ? "%d in this pack" : "%d start as saved"), number);
+		ImGui::SameLine();
+		beginDisabled(busy);
+		if (ImGui::Button(added ? "Remove added shots" : "Always start the same")) {
+			if (added) {
+				host.menuDeleteShots(copies);
+			} else {
+				ShotEdit same;
+				same.vary = 0;
+				host.menuEditShots(varied, same);
+			}
+			changeSent = ImGui::GetTime();
+		}
+		endDisabled();
+		tooltip(added ? "Deletes only the varied copies and keeps your exact shots.\nYou can bring them back with Undo delete." : "Turns the variation off for good. The shots stay.");
+	}
 	ImGui::BeginChild("shots", ImVec2(0, font * 22.0f), true);
 	const float widths[] = {font * 6.5f, font * 13.0f, font * 4.0f, font * 6.0f, font * 8.0f, font * 6.0f, font * 6.0f, font * 4.0f};
 	const bool scores = toInt(host.menuGet("cpt_track_goals")) != 0 || toInt(host.menuGet("cpt_practice_mode")) == 3 || mastery > 0;
@@ -1462,7 +1500,7 @@ void SettingsMenu::shotsTab(SettingsMenuHost& host) {
 			const auto& shot = (*state.shots)[i];
 			ImGui::PushID(row);
 			bool ticked = selected[i];
-			if (ImGui::Checkbox(("Shot " + std::to_string(row + 1)).c_str(), &ticked)) {
+			if (ImGui::Checkbox(("Shot " + shot.number).c_str(), &ticked)) {
 				const size_t at = static_cast<size_t>(position); // Ranges follow the list as shown.
 				const size_t other = ImGui::GetIO().KeyShift ? std::min(lastClicked, view.size() - 1) : at;
 				for (size_t k = std::min(at, other); k <= std::max(at, other); k++) {
@@ -1541,10 +1579,12 @@ void SettingsMenu::shotsTab(SettingsMenuHost& host) {
 				ImGui::TextColored(GOOD, "On screen");
 			} else if (shot.skipped) {
 				ImGui::TextDisabled("Skipped");
+			} else if (shot.copy && !variedOn) {
+				ImGui::TextDisabled("Left out");
 			} else if (mastery > 0 && shot.recentGoals >= mastery) {
 				ImGui::TextColored(GOOD, "Learned");
 			} else {
-				ImGui::TextDisabled(shot.locked ? "Locked" : "");
+				ImGui::TextDisabled(shot.locked ? "Locked" : shot.vary > 0 && variedOn ? "Varied" : "");
 			}
 			ImGui::PopID();
 		}
@@ -2748,7 +2788,7 @@ void SettingsMenu::progressSection(SettingsMenuHost& host) {
 			ImGui::SameLine(font * 11.0f);
 			ImGui::TextColored(GOOD, "%s", value.c_str());
 			ImGui::SameLine(font * 20.0f);
-			ImGui::TextDisabled("%s", (s.name.empty() ? "Shot " + std::to_string(index + 1) : s.name).c_str());
+			ImGui::TextDisabled("%s", (s.name.empty() ? "Shot " + s.number : s.name).c_str());
 		};
 		char seconds[32] = "";
 		if (fastest >= 0) {

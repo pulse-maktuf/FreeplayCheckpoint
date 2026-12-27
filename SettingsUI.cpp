@@ -93,6 +93,8 @@ void CheckpointPlugin::refreshMenuState() {
 		for (size_t i = 0; i < checkpoints.size(); i++) {
 			shots->push_back(describeShot(checkpoints[i], i < locks.size() && locks[i],
 				i < shotInfo.size() ? shotInfo[i] : ShotInfo{}));
+			shots->back().copy = copyOf(i) != i;
+			shots->back().number = shotNumber(i);
 		}
 		next.shots = shots;
 		menuInfoRevision = infoRevision;
@@ -400,7 +402,7 @@ size_t CheckpointPlugin::addVariedShots(const std::vector<bool>& selected, int a
 			continue;
 		}
 		if (i + 1 < checkpoints.size() && shotInfo[i + 1].vary > 0 &&
-				ShotInfoStore::Fingerprint(checkpoints[i]) == ShotInfoStore::Fingerprint(checkpoints[i + 1])) {
+				Variation::SameStart(checkpoints[i], checkpoints[i + 1])) {
 			shotInfo[i + 1].vary = amount;
 			continue;
 		}
@@ -442,6 +444,9 @@ void CheckpointPlugin::menuEditShots(const ShotSelection& selection, const ShotE
 			infoRevision++;
 			infoChanged = true;
 		}
+		if (edit.vary > 0 && !variedShots) { // Or nothing would seem to happen.
+			cvarManager->getCvar("cpt_varied_shots").setValue("1");
+		}
 		const bool adds = edit.vary > 0 && edit.addSecond;
 		if (edit.vary >= 0 && !adds) {
 			for (size_t i : selection.shots) {
@@ -469,7 +474,13 @@ void CheckpointPlugin::menuEditShots(const ShotSelection& selection, const ShotE
 				}
 			};
 			checkpointDodge.resize(checkpoints.size());
-			for (size_t i : selection.shots) {
+			std::vector<size_t> shots = selection.shots;
+			for (size_t i = 0; edit.mirror && i < selected.size(); i++) { // Copies stay with their exact shot.
+				if (!selected[i] && selected[copyOf(i)]) {
+					shots.push_back(i);
+				}
+			}
+			for (size_t i : shots) {
 				change(checkpoints[i]);
 				if (edit.mirror) {
 					checkpointDodge[i] = {}; // A flip in progress can't be mirrored.

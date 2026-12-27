@@ -111,10 +111,11 @@ std::vector<CheckpointPlugin::QuickMenuRow> CheckpointPlugin::quickMenuRows() {
 		rows.push_back({QuickMenuItem::Flip, "Flip", latest.car.hasDodge ? "Yes" : "No"});
 		rows.push_back({QuickMenuItem::SwapSides, "Mirror", changed && shotChange.mirrored ? "Yes" : "No"});
 		const size_t shot = editedShot();
+		shotNumber(shot); // Also counts them.
 		if (changed && shot < checkpoints.size()) {
-			rows.push_back({QuickMenuItem::SaveEdit, "Save changes", "Shot " + std::to_string(shot + 1)});
+			rows.push_back({QuickMenuItem::SaveEdit, "Save changes", "Shot " + shotNumber(shot)});
 		}
-		rows.push_back({QuickMenuItem::SaveNew, "Save as new shot", "Shot " + std::to_string(checkpoints.size() + 1)});
+		rows.push_back({QuickMenuItem::SaveNew, "Save as new shot", "Shot " + std::to_string(shotTotal + 1)});
 		if (changed) {
 			rows.push_back({QuickMenuItem::UndoEdit, "Undo changes", "All"});
 		}
@@ -153,6 +154,9 @@ std::vector<CheckpointPlugin::QuickMenuRow> CheckpointPlugin::quickMenuRows() {
 	}
 	if (!planRun.running() || playingPack()) {
 		rows.push_back({QuickMenuItem::NextShot, "Next shot", modes[currentPracticeMode()]});
+	}
+	if (std::any_of(shotInfo.begin(), shotInfo.end(), [](const ShotInfo& shot) { return shot.vary > 0; })) {
+		rows.push_back({QuickMenuItem::Varied, "Varied shots", variedShots ? "On" : "Off"});
 	}
 	static const char* amounts[] = {"Off", "Small", "Medium", "Large", "Custom"};
 	rows.push_back({QuickMenuItem::Mirror, "Randomly mirror", mirrorsLoads() ? "On" : "Off"});
@@ -262,6 +266,8 @@ void CheckpointPlugin::quickMenuChange(int by) {
 		cvarManager->getCvar("cpt_randomize_loads").setValue("0"); // Replaced by the practice mode.
 		cvarManager->getCvar("cpt_next_instead_of_reset").setValue("0");
 		set("cpt_practice_mode", mode);
+	} else if (item == QuickMenuItem::Varied) {
+		set("cpt_varied_shots", variedShots ? 0 : 1);
 	} else if (item == QuickMenuItem::Tries) {
 		set("cpt_tries_per_shot", std::min(std::max(triesPerShot + by, 1), 20));
 	} else if (item == QuickMenuItem::Skip) {

@@ -31,6 +31,16 @@ void CheckpointPlugin::registerPracticeCVars() {
 	};
 	intvar("cpt_practice_mode", "Which shot loads next: 0 = same, 1 = in order, 2 = random, 3 = shots you miss more often", &practiceMode, 0, 0, 3);
 	intvar("cpt_tries_per_shot", "Tries before the practice mode picks another shot", &triesPerShot, 1, 1, 20);
+	{
+		auto cv = cvarManager->registerCvar("cpt_varied_shots", "1", "Shots with a different start: 0 = start as saved and leave out the copies", true, true, 0, true, 1);
+		variedShots = cv.getBoolValue();
+		cv.addOnValueChanged([this](std::string, CVarWrapper now) {
+			if (variedShots != now.getBoolValue()) {
+				variedShots = !variedShots;
+				variedShotsChanged();
+			}
+		});
+	}
 	intvar("cpt_countdown", "Seconds to count down before a shot starts, 0 = off", &countdownSeconds, 0, 0, 5);
 	boolvar("cpt_track_goals", "Count tries and goals for each saved checkpoint in Freeplay", &trackGoals, true);
 	boolvar("cpt_show_ghost", "Show the path of your fastest goal for each checkpoint", &showGhost);
@@ -64,16 +74,77 @@ Practice::Mode CheckpointPlugin::currentPracticeMode() const {
 	return practiceMode != 0 ? static_cast<Practice::Mode>(practiceMode) : randomizeLoads ? Practice::Random : Practice::SameShot;
 }
 
+// The exact shot that a varied one was copied from, or the shot itself if it is no such copy.
+size_t CheckpointPlugin::copyOf(size_t shot) const {
+	if (shot >= checkpoints.size() || shot >= shotInfo.size() || shotInfo[shot].vary == 0) {
+		return shot;
+	}
+	for (size_t i = 0; i < checkpoints.size() && i < shotInfo.size(); i++) {
+		if (shotInfo[i].vary == 0 && Variation::SameStart(checkpoints[i], checkpoints[shot])) {
+			return i;
+		}
+	}
+	return shot;
+}
+
+// Varied copies have the number of their exact shot: 1, 1V, 2, 2V. Any other shot that
+// varies also gets a V. Only worked out again when the shots change, as it's drawn every frame.
+std::string CheckpointPlugin::shotNumber(size_t shot) {
+	if (numbersShots != shotsRevision || numbersInfo != infoRevision || shotNumbers.size() != checkpoints.size()) {
+		numbersShots = shotsRevision;
+		numbersInfo = infoRevision;
+		shotNumbers.assign(checkpoints.size(), "");
+		shotTotal = 0;
+		for (size_t i = 0; i < checkpoints.size(); i++) {
+			if (copyOf(i) == i) {
+				shotNumbers[i] = std::to_string(++shotTotal);
+			}
+		}
+		for (size_t i = 0; i < checkpoints.size() && i < shotInfo.size(); i++) {
+			if (shotInfo[i].vary > 0) {
+				shotNumbers[i] = shotNumbers[copyOf(i)] + "V";
+			}
+		}
+	}
+	return shot < shotNumbers.size() ? shotNumbers[shot] : std::to_string(shot + 1);
+}
+
+bool CheckpointPlugin::leftOut(size_t shot) const {
+	return !variedShots && copyOf(shot) != shot;
+}
+
+// Shows the change right away.
+void CheckpointPlugin::variedShotsChanged() {
+	if (!rewindMode || !rewindState.atCheckpoint || curCheckpoint >= checkpoints.size() || editingShot()) {
+		return;
+	}
+	if (!variedShots) {
+		curCheckpoint = copyOf(curCheckpoint);
+	}
+	rewindState.deletion.cancel();
+	loadShot(shotMirrored);
+}
+
 // Loads the shot to play next: after a try, or when the player asks for one.
 void CheckpointPlugin::loadForPlay() {
 	learnedShot = false;
 	finishAttempt();
 	updatePlan();
 	const bool finisher = playingFinisher() && !hasQuickCheckpoint && pickMissedShot();
+	std::vector<ShotInfo> without; // The same, but skips copies while varied shots are off.
+	for (size_t i = 0; i < shotInfo.size(); i++) {
+		if (leftOut(i)) {
+			if (without.empty()) {
+				without = shotInfo;
+			}
+			without[i].skip = true;
+		}
+	}
+	const auto& shots = without.empty() ? shotInfo : without;
 	const auto mode = learnedShot && currentPracticeMode() == Practice::SameShot ? Practice::InOrder : currentPracticeMode();
 	bool pick = triesAtShot >= triesPerShot || learnedShot;
 	if (!pick && triesAtShot == 0 && curCheckpoint < shotInfo.size()) { // Don't start on a skipped shot.
-		pick = !Practice::Eligible(shotInfo, planMastery())[curCheckpoint];
+		pick = !Practice::Eligible(shots, planMastery())[curCheckpoint];
 	}
 	const bool tagged = !finisher && playingTags() && !hasQuickCheckpoint && pickTagShot();
 	if (tagged) {
@@ -83,7 +154,7 @@ void CheckpointPlugin::loadForPlay() {
 	} else if (!hasQuickCheckpoint && !checkpoints.empty() && mode != Practice::SameShot && pick) {
 		const size_t from = deletedGap != CheckpointCursor::NO_GAP && mode == Practice::InOrder
 			? (deletedGap == 0 ? checkpoints.size() - 1 : deletedGap - 1) : curCheckpoint;
-		curCheckpoint = Practice::Pick(mode, from, shotInfo, rand() / (RAND_MAX + 1.0), planMastery());
+		curCheckpoint = Practice::Pick(mode, from, shots, rand() / (RAND_MAX + 1.0), planMastery());
 		triesAtShot = 0;
 	}
 	const int tries = triesAtShot;

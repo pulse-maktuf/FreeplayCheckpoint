@@ -51,6 +51,16 @@ inline bool OpenField(float x, float y) {
     return std::fabs(x) < 3700 && std::fabs(y) < 4700 && std::fabs(x) + std::fabs(y) < 7200;
 }
 
+// Whether two shots start the same: car and ball in the same place, moving the same way.
+template<class State>
+bool SameStart(const State& a, const State& b) {
+    const auto same = [](const auto& p, const auto& q) { return p.X == q.X && p.Y == q.Y && p.Z == q.Z; };
+    const auto &c = a.car.actorState, &d = b.car.actorState;
+    return same(a.ball.location, b.ball.location) && same(a.ball.velocity, b.ball.velocity) &&
+        same(c.location, d.location) && same(c.velocity, d.velocity) &&
+        c.rotation.Pitch == d.rotation.Pitch && c.rotation.Yaw == d.rotation.Yaw && c.rotation.Roll == d.rotation.Roll;
+}
+
 // Whether the ball lies on the car or is right at its nose, and goes along with it.
 template<class Car, class Ball>
 bool Carries(const Car& car, const Ball& ball) {

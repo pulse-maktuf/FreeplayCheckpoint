@@ -144,16 +144,26 @@ void CheckpointPlugin::saveShotEdit() {
 	if (!editingShot() || i >= checkpoints.size()) {
 		return;
 	}
+	std::vector<size_t> copies; // Varied copies stay with their exact shot.
+	for (size_t k = 0; k < checkpoints.size(); k++) {
+		if (k != i && copyOf(k) == i) {
+			copies.push_back(k);
+		}
+	}
 	// The shot may have been on screen mirrored because of "Randomly mirror shots".
 	checkpoints[i] = shotChange.mirroredLoad ? latest.mirror() : latest;
 	checkpointDodge.resize(checkpoints.size());
 	if (shotChange.mirrored) {
 		checkpointDodge[i] = {};
 	}
+	for (size_t k : copies) {
+		checkpoints[k] = checkpoints[i];
+		checkpointDodge[k] = checkpointDodge[i];
+	}
 	forgetDeletedShot();
 	saveCheckpointFile();
 	finishShotEdit(i, quickCheckpointDodge, shotChange.mirroredLoad);
-	showNotice("Shot " + std::to_string(i + 1) + " changed");
+	showNotice("Shot " + shotNumber(i) + " changed");
 }
 
 void CheckpointPlugin::saveShotEditAsNew() {
@@ -185,7 +195,7 @@ void CheckpointPlugin::saveShotEditAsNew() {
 	forgetDeletedShot();
 	saveCheckpointFile();
 	finishShotEdit(checkpoints.size() - 1, dodge, false);
-	showNotice("Saved as shot " + std::to_string(checkpoints.size()));
+	showNotice("Saved as shot " + shotNumber(checkpoints.size() - 1));
 }
 
 void CheckpointPlugin::undoShotEdit() {

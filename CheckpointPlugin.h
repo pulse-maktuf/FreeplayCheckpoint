@@ -156,6 +156,7 @@ private:
 	int shotsRevision = 0; // Changes whenever the list of saved checkpoints does.
 	struct {
 		ShotCollection before;
+		std::string number; // Of the first deleted one.
 		ShotOrder::Order order; // The shots that were kept.
 		ShotOrder::Position position; // Before the delete.
 		bool onScreen = false; // Whether one of the deleted shots was, as shown.
@@ -255,6 +256,7 @@ private:
 	};
 	int practiceMode = 0;
 	int triesPerShot = 1;
+	bool variedShots = true; // Off: varied shots start exactly as saved, and their copies are left out.
 	int countdownSeconds = 0;
 	bool trackGoals = false;
 	bool showGhost = false;
@@ -265,6 +267,10 @@ private:
 	float countdownLeft = 0;
 	bool shotLoaded = false; // Whether a saved checkpoint is on screen or being played.
 	bool shotMirrored = false; // On its other side.
+	std::vector<std::string> shotNumbers; // As shown, see shotNumber().
+	size_t shotTotal = 0; // Without varied copies.
+	int numbersShots = -1;
+	int numbersInfo = -1;
 	bool shotVaried = false; // Not exactly as it was saved. See ShotInfo::vary.
 	std::set<std::uint64_t> mirroredShots; // Which ones the player mirrored, by id. Until the preset or the game is closed.
 	std::uint64_t ghostKey = 0; // Content of the loaded checkpoint.
@@ -420,7 +426,7 @@ private:
 	// Quick menu
 	bool quickMenuEnabled();
 	bool packMenuUsed = false; // In this training pack.
-	enum class QuickMenuItem { Block, Preset, Moment, NextShot, Tries, Skip, Type, PlanName, SkipStep, Mirror, Variation, BallLands, Plan,
+	enum class QuickMenuItem { Block, Preset, Moment, NextShot, Varied, Tries, Skip, Type, PlanName, SkipStep, Mirror, Variation, BallLands, Plan,
 		TimeLeft, ToFreeplay,
 		Edit, BallRight, BallAway, BallUp, BallSpeed, Boost, Flip, SwapSides, SaveEdit, SaveNew, UndoEdit, Back };
 	struct QuickMenuRow {
@@ -574,6 +580,11 @@ private:
 	bool selectShots(const ShotSelection& selection, std::vector<bool>& selected);
 	void forgetDeletedShot();
 	void editShots(const ShotSelection& selection, const std::function<void(CarState&)>& change);
+	size_t copyOf(size_t shot) const;
+	std::string shotNumber(size_t shot);
+	void stepShot(bool next);
+	bool leftOut(size_t shot) const;
+	void variedShotsChanged();
 	size_t addVariedShots(const std::vector<bool>& selected, int amount);
 	bool applyShotOrder(const ShotOrder::Order& order);
 
