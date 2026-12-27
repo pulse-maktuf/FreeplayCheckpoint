@@ -384,26 +384,56 @@ void CheckpointPlugin::menuSetShotFlip(const ShotSelection& selection, bool flip
 	});
 }
 
+// Puts a copy that varies after each of these shots. Doing it again adds no more: then it
+// only changes how much they vary. Returns how many were added.
+size_t CheckpointPlugin::addVariedShots(const std::vector<bool>& selected, int amount) {
+	ShotCollection all;
+	size_t added = 0;
+	size_t current = curCheckpoint;
+	locks.resize(checkpoints.size());
+	for (size_t i = 0; i < checkpoints.size(); i++) {
+		all.shots.push_back(checkpoints[i]);
+		all.dodge.push_back(checkpointDodge[i]);
+		all.locks.push_back(locks[i]);
+		all.info.push_back(shotInfo[i]);
+		if (i >= selected.size() || !selected[i] || shotInfo[i].vary > 0) {
+			continue;
+		}
+		if (i + 1 < checkpoints.size() && shotInfo[i + 1].vary > 0 &&
+				ShotInfoStore::Fingerprint(checkpoints[i]) == ShotInfoStore::Fingerprint(checkpoints[i + 1])) {
+			shotInfo[i + 1].vary = amount;
+			continue;
+		}
+		ShotInfo info;
+		info.name = shotInfo[i].name;
+		info.note = shotInfo[i].note;
+		info.tags = shotInfo[i].tags;
+		info.skip = shotInfo[i].skip;
+		info.save = shotInfo[i].save;
+		info.vary = amount;
+		all.shots.push_back(checkpoints[i]);
+		all.dodge.push_back(checkpointDodge[i]);
+		all.locks.push_back(false);
+		all.info.push_back(info);
+		added++;
+		current += i < curCheckpoint ? 1 : 0;
+	}
+	checkpoints = std::move(all.shots);
+	checkpointDodge = std::move(all.dodge);
+	locks = std::move(all.locks);
+	shotInfo = std::move(all.info);
+	curCheckpoint = current;
+	infoRevision++;
+	infoChanged = true;
+	return added;
+}
+
 // Several changes to several shots at once, with one save.
 void CheckpointPlugin::menuEditShots(const ShotSelection& selection, const ShotEdit& edit) {
 	runMenuAction([this, selection, edit] {
 		std::vector<bool> selected;
 		if (!selectShots(selection, selected)) {
 			return;
-		}
-		std::vector<size_t> first = selection.shots; // The shot that each one repeats, or itself.
-		if (edit.vary > 0 && edit.repeats) {
-			bool any = false;
-			for (size_t k = 1; k < first.size(); k++) {
-				if (Variation::SameBall(checkpoints[first[k - 1]].ball, checkpoints[first[k]].ball)) {
-					first[k] = first[k - 1];
-					any = true;
-				}
-			}
-			if (!any) {
-				report("none of these shots is a repeat of the one before it, so nothing was changed");
-				return;
-			}
 		}
 		if (edit.save >= 0) {
 			for (size_t i : selection.shots) {
@@ -412,15 +442,16 @@ void CheckpointPlugin::menuEditShots(const ShotSelection& selection, const ShotE
 			infoRevision++;
 			infoChanged = true;
 		}
-		const bool copies = edit.vary > 0 && edit.repeats && edit.copyFirst;
-		if (edit.vary >= 0) {
-			for (size_t k = 0; k < selection.shots.size(); k++) {
-				shotInfo[selection.shots[k]].vary = edit.repeats && first[k] == selection.shots[k] ? 0 : std::min(edit.vary, 3);
+		const bool adds = edit.vary > 0 && edit.addSecond;
+		if (edit.vary >= 0 && !adds) {
+			for (size_t i : selection.shots) {
+				shotInfo[i].vary = std::min(edit.vary, 3);
 			}
 			infoRevision++;
 			infoChanged = true;
 		}
-		if (edit.mirror || edit.boost >= 0 || edit.flip >= 0 || copies) {
+		size_t added = 0;
+		if (edit.mirror || edit.boost >= 0 || edit.flip >= 0 || adds) {
 			if (selection.shots.size() > 1) {
 				flushShotInfo();
 				backupPreset(getCurrentPresetPath(), true);
@@ -450,18 +481,17 @@ void CheckpointPlugin::menuEditShots(const ShotSelection& selection, const ShotE
 					}
 				}
 			}
-			for (size_t k = 0; copies && k < first.size(); k++) {
-				checkpoints[selection.shots[k]] = checkpoints[first[k]];
-				checkpointDodge[selection.shots[k]] = checkpointDodge[first[k]];
+			if (adds) {
+				added = addVariedShots(selected, std::min(edit.vary, 3));
 			}
 			forgetDeletedShot();
 			rewindState.deletion.cancel();
 			saveCheckpointFile();
 		}
-		if (edit.vary >= 0 && rewindMode && rewindState.atCheckpoint && curCheckpoint < selected.size() && selected[curCheckpoint]) {
+		if (edit.vary >= 0 && rewindMode && rewindState.atCheckpoint && curCheckpoint < checkpoints.size()) {
 			loadShot(shotMirrored); // Show it right away.
 		}
-		report("changed " + countShots(selection.shots.size()));
+		report(adds ? "added " + countShots(added) + " with a different start" : "changed " + countShots(selection.shots.size()));
 	});
 }
 

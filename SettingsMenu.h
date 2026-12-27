@@ -103,8 +103,7 @@ struct ShotEdit {
 	int flip = -1;
 	bool mirror = false;
 	int vary = -1; // See ShotInfo.
-	bool repeats = false; // Only shots with the same ball as the selected one before them vary, the others do not.
-	bool copyFirst = false; // And those become copies of the first one.
+	bool addSecond = false; // The shots stay exact, and each gets a copy after it that varies.
 };
 
 // A shot with tags, in any preset.

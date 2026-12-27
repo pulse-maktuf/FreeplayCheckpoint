@@ -1376,18 +1376,20 @@ void SettingsMenu::shotsTab(SettingsMenuHost& host) {
 			ImGui::Combo("##editvary", &at, options, 5);
 			tooltip("Your car is turned a bit on every try, and stands a bit to the side and back. The ball stays the same.\nIt's saved in the shot pack, so it goes along when you share it.");
 			shotEdit.vary = at - 1;
-			if (shotEdit.vary > 0 && !one) {
-				ImGui::Checkbox("Only the repeated shots", &shotEdit.repeats);
-				tooltip("For packs with shots that come twice in a row: the first one stays exact, the repeat changes.\nShots that come once stay exact too.");
-				if (shotEdit.repeats) {
-					ImGui::Checkbox("Make each repeat an exact copy of the first one", &shotEdit.copyFirst);
-					tooltip("Then it can go to both sides of the good start. Otherwise it changes around the way you saved it.");
+			if (shotEdit.vary > 0) {
+				if (ImGui::RadioButton(one ? "Change this shot" : "Change these shots", !shotEdit.addSecond)) {
+					shotEdit.addSecond = false;
 				}
+				tooltip("It never starts exactly the way you saved it, until you set this back to \"Always the same\".");
+				if (ImGui::RadioButton(one ? "Keep it, and add a second one that changes" : "Keep them, and add a second one that changes after each", shotEdit.addSecond)) {
+					shotEdit.addSecond = true;
+				}
+				tooltip("First the good start, then the same shot with a different one.\nShots that already have a second one don't get another.");
 			}
 		}
 		ImGui::Spacing();
 		const bool saves = shotEdit.boost >= 0 || shotEdit.flip >= 0 || shotEdit.mirror ||
-			(!one && shotEdit.vary > 0 && shotEdit.repeats && shotEdit.copyFirst);
+			(shotEdit.vary > 0 && shotEdit.addSecond);
 		beginDisabled(none || busy);
 		if (ImGui::Button("Save changes")) {
 			if (one) {

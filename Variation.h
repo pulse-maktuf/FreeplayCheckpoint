@@ -51,15 +51,6 @@ inline bool OpenField(float x, float y) {
     return std::fabs(x) < 3700 && std::fabs(y) < 4700 && std::fabs(x) + std::fabs(y) < 7200;
 }
 
-// Whether two shots have the same ball, so the second one is the first one again with
-// another start. Small differences are fine, in packs made by hand they happen.
-template<class Ball>
-bool SameBall(const Ball& a, const Ball& b) {
-    const auto size = [](float x, float y, float z) { return std::sqrt(x * x + y * y + z * z); };
-    return size(a.location.X - b.location.X, a.location.Y - b.location.Y, a.location.Z - b.location.Z) < 300 &&
-        size(a.velocity.X - b.velocity.X, a.velocity.Y - b.velocity.Y, a.velocity.Z - b.velocity.Z) < 300;
-}
-
 // Whether the ball lies on the car or is right at its nose, and goes along with it.
 template<class Car, class Ball>
 bool Carries(const Car& car, const Ball& ball) {

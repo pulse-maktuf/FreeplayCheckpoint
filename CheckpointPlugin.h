@@ -574,6 +574,7 @@ private:
 	bool selectShots(const ShotSelection& selection, std::vector<bool>& selected);
 	void forgetDeletedShot();
 	void editShots(const ShotSelection& selection, const std::function<void(CarState&)>& change);
+	size_t addVariedShots(const std::vector<bool>& selected, int amount);
 	bool applyShotOrder(const ShotOrder::Order& order);
 
 	SettingsMenuState menuState() override;

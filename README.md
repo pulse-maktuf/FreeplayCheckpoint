@@ -151,8 +151,8 @@ Point at the `(?)` next to a setting to see what it does.
   - **Every try**: load the next try after a goal or a save, or when the ball lands, with an optional
     **countdown**. A save ends 2 seconds after your first touch, or right away if the ball goes in.
   - To vary only some shots, tick them on the **Shots** tab and use **Edit... > Start**. The car is then turned
-    on every try, and stands a bit to the side and back. The ball stays the same. It can also be only the
-    repeats, for packs with each shot twice. This is saved in the shot pack and goes along when you share it.
+    on every try, and stands a bit to the side and back. The ball stays the same. You can change the
+    shots themselves, or keep them and add a second one after each that changes. This is saved in the shot pack and goes along when you share it.
   - **Training variance**: varies the ball and car a little when the shot starts.
 - **Import a training pack**: on the Shots tab, **Add shots > Make a shot pack from a training pack** makes a shot pack with every shot of
   a pack. Pick a favorite or one of your own, or paste any code. If the game has no copy of that pack yet, the plugin
