@@ -1572,7 +1572,7 @@ void SettingsMenu::controlsTab(SettingsMenuHost& host) {
 	helpMarker("Recommended. Stops these buttons from interrupting you while you are driving.");
 	checkbox(host, "Only delete shots from this menu", "cpt_disable_delete_on_dpad_down",
 		("While frozen on a saved shot, you can also delete it: " + press("cpt_do_checkpoint") + " and hold for half a second.\nTick this so that never happens by accident.").c_str());
-	checkbox(host, "Turn off in Custom Training", "cpt_disable_training", "The plugin's buttons do nothing in training packs.");
+	checkbox(host, "Turn off in Custom Training", "cpt_disable_training", "The plugin's buttons do nothing in training packs.\nPractice plans still work there.");
 	checkbox(host, "Turn off in workshop maps", "cpt_disable_workshop", "The plugin's buttons do nothing in workshop maps.");
 }
 
@@ -2757,6 +2757,10 @@ void SettingsMenu::settingsTab(SettingsMenuHost& host) {
 		slider(host, "Left or right", "cpt_corner_x", 0, 95, "%d%%", "How far from the left side of the screen.");
 		slider(host, "Up or down", "cpt_corner_y", 0, 90, "%d%%", "How far from the top of the screen.");
 	}
+
+	heading("Messages on screen");
+	slider(host, "Left or right##message", "cpt_message_x", 0, 100, "%d%%", "50% is the middle. In Freeplay you see it change.");
+	slider(host, "Up or down##message", "cpt_message_y", 0, 90, "%d%%", "How far from the top. Move them if something else is in the way, like a controller overlay.");
 
 	heading("Panel during a practice plan");
 	const int panel = std::min(std::max(toInt(host.menuGet("cpt_panel")), 0), 2);

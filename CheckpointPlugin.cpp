@@ -377,6 +377,12 @@ void CheckpointPlugin::onLoad()
 	refreshMenuState();
 }
 
+// The setting is for training on your own. A practice plan needs its panel, its
+// messages and the quick menu in training packs too.
+bool CheckpointPlugin::trainingOff() const {
+	return disableTraining && !planRun.running() && !planRun.paused() && planNotice.empty();
+}
+
 bool CheckpointPlugin::enabled() {
 	if (gameWrapper->IsInReplay()) {
 		// Replays may be paused when checkpoints are taken.
@@ -386,7 +392,7 @@ bool CheckpointPlugin::enabled() {
 		// Don't allow checkpoint operations while paused.
 		return false;
 	}
-	if (!disableTraining && gameWrapper->IsInCustomTraining()) {
+	if (!trainingOff() && gameWrapper->IsInCustomTraining()) {
 		return true;
 	}
 	if (!gameWrapper->IsInFreeplay()) {
@@ -401,7 +407,7 @@ bool CheckpointPlugin::enabledLoads() {
 		return false;
 	}
 	if (gameWrapper->IsInCustomTraining()) {
-		return !disableTraining && trainingCheckpoints;
+		return !trainingOff() && trainingCheckpoints;
 	}
 	if (!gameWrapper->IsInFreeplay()) {
 		return false;
@@ -411,7 +417,7 @@ bool CheckpointPlugin::enabledLoads() {
 
 // In a training pack the quick menu always works, also without saved shots there.
 bool CheckpointPlugin::quickMenuEnabled() {
-	return enabledLoads() || (!disableTraining && !gameWrapper->IsPaused() && gameWrapper->IsInCustomTraining());
+	return enabledLoads() || (!trainingOff() && !gameWrapper->IsPaused() && gameWrapper->IsInCustomTraining());
 }
 
 void CheckpointPlugin::copyShot(std::vector<std::string> command) {
@@ -607,7 +613,7 @@ double steadySeconds() {
 
 void CheckpointPlugin::showNotice(const std::string& text) {
 	notice = text;
-	noticeUntil = steadySeconds() + 2.0;
+	noticeUntil = steadySeconds() + 3.0;
 }
 
 // Whether a button that runs cpt_do_checkpoint is down.
@@ -1126,7 +1132,7 @@ void CheckpointPlugin::OnPreAsync(std::string funcName)
         trackedServerAddress = sw.memory_address;
         trackedCustomTraining = customTraining;
     }
-	if (keysShared != (customTraining && !disableTraining && (trainingCheckpoints || packMenuUsed))) { // Once per training pack.
+	if (keysShared != (customTraining && !trainingOff() && (trainingCheckpoints || packMenuUsed))) { // Once per training pack.
 		keysShared ? unshareKeys() : shareKeys();
 	}
 	if (customTraining && round.changedShot(GameEditorWrapper(sw.memory_address).GetActiveRoundNumber())) {
@@ -1579,14 +1585,18 @@ void show(CanvasWrapper canvas, Vector2 *loc, std::string s) {
 }
 
 // Draws a message near the top of the screen, with an optional progress bar.
-static void showMessage(CanvasWrapper canvas, const std::string& text, float progress = -1.0f) {
+void CheckpointPlugin::showMessage(CanvasWrapper& canvas, const std::string& text, float progress) {
 	const Vector2 screen = canvas.GetSize();
-	const float scale = 2.5f * screen.Y / 1080.0f;
-	const Vector2F size = canvas.GetStringSize(text, scale, scale);
+	float scale = 2.5f * screen.Y / 1080.0f;
+	Vector2F size = canvas.GetStringSize(text, scale, scale);
+	if (size.X > screen.X * 0.9f) { // Long messages get smaller, so they stay on the screen.
+		scale *= screen.X * 0.9f / size.X;
+		size = canvas.GetStringSize(text, scale, scale);
+	}
 	const int pad = static_cast<int>(8 * scale);
 	const int bar = progress >= 0.0f ? static_cast<int>(6 * scale) : 0;
 	const Vector2 box = { static_cast<int>(size.X) + 2 * pad, static_cast<int>(size.Y) + 2 * pad + bar };
-	const Vector2 corner = { (screen.X - box.X) / 2, static_cast<int>(screen.Y * 0.16f) };
+	const Vector2 corner = { (screen.X - box.X) * messageX / 100, std::min(screen.Y * messageY / 100, screen.Y - box.Y) };
 	canvas.SetPosition(corner);
 	canvas.SetColor(0, 0, 0, '\xb4');
 	canvas.FillBox(box);
@@ -1653,20 +1663,19 @@ void CheckpointPlugin::Render(CanvasWrapper canvas) {
 	if (panelShow != 2 && planRun.running()) {
 		renderPanel(canvas);
 	}
-	if (!planNotice.empty()) {
-		if (steadySeconds() < planNoticeUntil) {
-			showMessage(canvas, planNotice);
-		} else {
-			planNotice.clear();
-		}
+	const double now = steadySeconds();
+	if (!planNotice.empty() && now >= planNoticeUntil) {
+		planNotice.clear();
 	}
 	if (!rewindMode) {
+		if (!planNotice.empty()) {
+			showMessage(canvas, planNotice);
+		}
 		return;
 	}
-	const double now = steadySeconds();
 	if (countdownEnd > 0) {
 		const std::string left = std::to_string(std::max(1, static_cast<int>(std::ceil(countdownLeft))));
-		showMessage(canvas, !notice.empty() && now < noticeUntil ? notice + "   " + left : left);
+		showMessage(canvas, !planNotice.empty() ? planNotice + "   " + left : !notice.empty() && now < noticeUntil ? notice + "   " + left : left);
 	} else if (rewindState.deletion.holding()) {
 		showMessage(canvas, "Keep holding to delete shot " + std::to_string(curCheckpoint + 1), rewindState.deletion.progress(now));
 	} else if (rewindState.deletion.pressAgain()) {
@@ -1675,7 +1684,9 @@ void CheckpointPlugin::Render(CanvasWrapper canvas) {
 		const size_t count = deletedShots.before.shots.size() - checkpoints.size();
 		showMessage(canvas, (count == 1 ? "Shot " + std::to_string(deletedGap + 1) : std::to_string(count) + " shots") +
 			" deleted" + (checkpointButtonName().empty() ? "" : ". Press " + checkpointButtonName() + " to undo"));
-	} else if (!notice.empty() && now < noticeUntil && planNotice.empty()) {
+	} else if (!planNotice.empty()) {
+		showMessage(canvas, planNotice);
+	} else if (!notice.empty() && now < noticeUntil) {
 		showMessage(canvas, notice);
 	}
 	renderCorner(canvas);

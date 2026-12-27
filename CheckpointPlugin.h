@@ -353,7 +353,10 @@ private:
 	bool packTried = false; // This round was counted.
 	bool packSaves = false; // A pack for goalies.
 	double packRoundAt = 0;
-	void showPlanNotice(const std::string& text);
+	void showPlanNotice(const std::string& text, double seconds = 6.0);
+	void showMessage(CanvasWrapper& canvas, const std::string& text, float progress = -1.0f);
+	int messageX = 50, messageY = 16; // In percent.
+	bool trainingOff() const;
 	bool canStartPlan();
 	void openFreeplay();
 	void travelTo(const Trainer::Step& step);
@@ -426,6 +429,7 @@ private:
 	struct {
 		bool open = false;
 		bool editing = false; // The page for changing the shot.
+		bool sure = false; // Pressed once on the practice plan.
 		int row = 0;
 		bool browse = false; // Whether a saved shot was on screen.
 		std::vector<std::string> presets;

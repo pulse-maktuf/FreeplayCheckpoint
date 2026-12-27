@@ -38,9 +38,9 @@ static std::string openPackCode(GameWrapper* game) {
 	return pack ? Trainer::PackCode(pack.GetCode().ToString()) : "";
 }
 
-void CheckpointPlugin::showPlanNotice(const std::string& text) {
+void CheckpointPlugin::showPlanNotice(const std::string& text, double seconds) {
 	planNotice = text;
-	planNoticeUntil = steadySeconds() + 4.0;
+	planNoticeUntil = steadySeconds() + seconds;
 }
 
 bool CheckpointPlugin::canStartPlan() {
@@ -118,7 +118,7 @@ void CheckpointPlugin::playStep() {
 	if (gameWrapper->IsInFreeplay() && enabledLoads()) {
 		loadForPlay();
 	} else if (!shotMessage.empty()) {
-		showPlanNotice(shotMessage);
+		showPlanNotice(shotMessage, planRun.running() ? 6.0 : 10.0); // The end of a plan stays longer.
 		shotMessage.clear();
 	}
 }
@@ -173,7 +173,7 @@ void CheckpointPlugin::updateTrip() {
 void CheckpointPlugin::pausePlan(const std::string& why) {
 	planRun.pause();
 	planHint = false;
-	showPlanNotice(why + ". Continue it on the Training tab or in the quick menu");
+	showPlanNotice(why + ". Continue it on the Training tab or in the quick menu", 10.0);
 }
 
 // Called every frame. Time in the pause menu of the game doesn't count.
@@ -191,6 +191,8 @@ void CheckpointPlugin::followPause() {
 		planRun.thaw(now);
 		attempt.paused(now - pausedSince);
 		attemptStarted += now - pausedSince;
+		planNoticeUntil += now - pausedSince; // Messages aren't shown while paused.
+		noticeUntil += now - pausedSince;
 		panel.next = 0;
 	}
 }

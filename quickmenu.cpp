@@ -25,6 +25,7 @@ void CheckpointPlugin::openQuickMenu() {
 	quickMenu.open = true;
 	packMenuUsed = packMenuUsed || gameWrapper->IsInCustomTraining(); // Its buttons may also change the shot of the pack.
 	quickMenu.editing = false;
+	quickMenu.sure = false;
 	quickMenu.row = 0;
 	quickMenu.hints = quickMenuHints();
 	quickMenu.browse = rewindState.atCheckpoint;
@@ -104,14 +105,14 @@ std::vector<CheckpointPlugin::QuickMenuRow> CheckpointPlugin::quickMenuRows() {
 			rows.push_back({QuickMenuItem::TimeLeft, "This step", planTimeLeft()});
 			rows.push_back({QuickMenuItem::SkipStep, "Skip this step", "Step " + std::to_string(planRun.step() + 1) + " of " +
 				std::to_string(planSteps().size())});
-			rows.push_back({QuickMenuItem::Plan, "Practice plan", "On"});
+			rows.push_back({QuickMenuItem::Plan, "Practice plan", quickMenu.sure ? "Press again to stop" : "Stop"});
 		} else if (planRun.paused()) {
-			rows.push_back({QuickMenuItem::Plan, "Practice plan", "Paused, continue"});
+			rows.push_back({QuickMenuItem::Plan, "Practice plan", quickMenu.sure ? "Press again to continue" : "Paused, continue"});
 		} else if (!planSteps().empty()) {
 			if (trainer.plans.size() > 1) {
 				rows.push_back({QuickMenuItem::PlanName, "Choose a plan", trainer.plans[trainer.plan].name});
 			}
-			rows.push_back({QuickMenuItem::Plan, "Practice plan", "Off"});
+			rows.push_back({QuickMenuItem::Plan, "Practice plan", quickMenu.sure ? "Press again to start" : "Start"});
 		}
 		if (training) {
 			rows.push_back({QuickMenuItem::ToFreeplay, "Back to Freeplay", "Go"});
@@ -148,6 +149,7 @@ std::vector<CheckpointPlugin::QuickMenuRow> CheckpointPlugin::quickMenuRows() {
 }
 
 void CheckpointPlugin::quickMenuMove(int by) {
+	quickMenu.sure = false;
 	const int count = static_cast<int>(quickMenuRows().size());
 	quickMenu.row = (std::min(quickMenu.row, count - 1) + by + count) % count;
 }
@@ -182,6 +184,8 @@ void CheckpointPlugin::quickMenuEdit(QuickMenuItem item, int by) {
 void CheckpointPlugin::quickMenuChange(int by) {
 	const auto rows = quickMenuRows();
 	const auto item = rows[std::min(static_cast<size_t>(quickMenu.row), rows.size() - 1)].item;
+	const bool sure = quickMenu.sure;
+	quickMenu.sure = false;
 	auto set = [this](const char* cvar, int value) { cvarManager->getCvar(cvar).setValue(std::to_string(value)); };
 	if (quickMenu.editing) {
 		quickMenuEdit(item, by);
@@ -266,6 +270,8 @@ void CheckpointPlugin::quickMenuChange(int by) {
 	} else if (item == QuickMenuItem::ToFreeplay) {
 		quickMenu.open = false;
 		openFreeplay(); // A plan that is on gets paused.
+	} else if (!sure) { // The plan can take you to another place, so it asks first.
+		quickMenu.sure = true;
 	} else if (planRun.running()) {
 		planRun.stop();
 	} else if (planRun.paused() ? resumePlan() : startPlan()) {

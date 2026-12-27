@@ -39,6 +39,19 @@ void CheckpointPlugin::registerPracticeCVars() {
 	intvar("cpt_corner_size", "Size of the corner text in percent", &cornerSize, 100, 50, 150);
 	intvar("cpt_corner_x", "Position of the corner text from the left, in percent of the screen", &cornerX, 80, 0, 95);
 	intvar("cpt_corner_y", "Position of the corner text from the top, in percent of the screen", &cornerY, 8, 0, 90);
+	for (auto place : { std::make_pair("cpt_message_x", &messageX), std::make_pair("cpt_message_y", &messageY) }) {
+		const int most = place.second == &messageX ? 100 : 90;
+		auto cv = cvarManager->registerCvar(place.first, std::to_string(*place.second),
+			place.second == &messageX ? "Position of messages: 0 = left, 100 = right" : "Position of messages from the top, in percent of the screen",
+			true, true, 0, true, static_cast<float>(most));
+		cv.addOnValueChanged([this, place, most](std::string old, CVarWrapper now) {
+			*place.second = std::min(std::max(now.getIntValue(), 0), most);
+			if (old != now.getStringValue() && gameWrapper->IsInFreeplay()) {
+				showPlanNotice("Messages show up here", 3.0);
+			}
+		});
+		*place.second = std::min(std::max(cv.getIntValue(), 0), most);
+	}
 	registerPanelCVars();
 	cvarManager->registerCvar("cpt_favorites", "", "Favorite shot packs, separated by |");
 	cvarManager->registerCvar("cpt_packs_added", "", "Shot packs that were added, separated by |");
@@ -77,8 +90,7 @@ void CheckpointPlugin::loadForPlay() {
 	loadLatestCheckpoint();
 	triesAtShot = tries;
 	if (!shotMessage.empty()) { // Only a practice plan sets one.
-		showNotice(shotMessage);
-		noticeUntil += 1.0;
+		showPlanNotice(shotMessage, planRun.running() ? 6.0 : 10.0); // Also while driving. The end of a plan stays longer.
 		shotMessage.clear();
 	}
 	if (countdownSeconds > 0 && rewindMode) {
@@ -168,7 +180,9 @@ void CheckpointPlugin::finishAttempt() {
 					session.learned++;
 					if (planRun.running()) {
 						learnedShot = true;
-						shotMessage = "You learned " + (info.name.empty() ? "shot " + std::to_string(&info - shotInfo.data() + 1) : info.name) + "!";
+						shotMessage = "You learned " + (info.name.empty() ? "shot " + std::to_string(&info - shotInfo.data() + 1) : info.name) + ": " +
+							std::to_string(info.recentGoals()) + " of your last " + std::to_string(std::min(info.tries, 10)) +
+							(info.save ? " were saves!" : " went in!");
 					}
 				}
 				const auto index = static_cast<size_t>(&info - shotInfo.data());

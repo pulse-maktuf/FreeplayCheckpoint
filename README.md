@@ -47,7 +47,7 @@ While frozen, a small mark in the corner shows whether you have a flip from that
 it means the flip runs out, and no time means nothing limits it, like after a flip reset.
 
 **Quick menu:** press the freeze button again while frozen to change the shot pack, which shot comes
-next, random mirroring, training variance, and whether a landing ball loads the next try, or to start your practice plan without opening the plugin menu. Up/down picks a line, left/right changes it.
+next, random mirroring, training variance, and whether a landing ball loads the next try, or to start your practice plan (press twice) without opening the plugin menu. Up/down picks a line, left/right changes it.
 Drive to close it and play. Nothing is saved or deleted while it is open.
 
 **Edit this shot** in the quick menu moves the ball (left and right are as you see them), and changes its speed, your
@@ -166,6 +166,7 @@ Point at the `(?)` next to a setting to see what it does.
     The car's recorded boost amount is still restored (`cpt_respawn_boost_on_checkpoint`).
   - **Use saved shots in Custom Training**: allows saving and loading in training packs. While frozen, your
     buttons only move through your own shots; while driving, they change the shot of the pack as usual.
+  - **Messages on screen** (`cpt_message_x`, `cpt_message_y`): moves the messages, for example when a controller overlay is in the way.
   - Rewind length, and what the corner text shows while frozen, its size and its place.
   - **Advanced**: recording detail, active-dodge restore and debugging tools.
 

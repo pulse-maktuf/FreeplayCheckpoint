@@ -113,12 +113,13 @@ void CheckpointPlugin::refreshMenuState() {
 	next.days.assign(trainer.days.end() - std::min<std::ptrdiff_t>(14, trainer.days.size()), trainer.days.end());
 	const auto directory = getPresetDirectory();
 	next.presetShots.reserve(next.presets.size());
+	const auto settled = std::filesystem::file_time_type::clock::now() - std::chrono::seconds(2); // See getPresetFiles().
 	for (const auto& preset : next.presets) { // Only reads files that changed.
 		std::error_code ec;
 		const auto path = directory / preset;
 		const auto changed = std::filesystem::last_write_time(path, ec);
 		auto& known = presetCounts[preset];
-		if (known.first != changed) {
+		if (known.first != changed || changed >= settled) {
 			known = {changed, countShotsInFile(path)};
 		}
 		next.presetShots.push_back(known.second);

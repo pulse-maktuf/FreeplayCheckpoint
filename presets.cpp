@@ -313,6 +313,8 @@ std::vector<std::string> CheckpointPlugin::getPresetFiles() {
 	std::error_code ec;
 	std::filesystem::directory_iterator iterator(presetDirectory, ec);
 	decltype(presetBlocks) blocks;
+	// Two changes right after each other can have the same time, so new files are read again.
+	const auto settled = std::filesystem::file_time_type::clock::now() - std::chrono::seconds(2);
 
 	if (ec) {
 		report("could not enumerate shot pack directory: " + presetDirectory.string());
@@ -334,7 +336,7 @@ std::vector<std::string> CheckpointPlugin::getPresetFiles() {
 			const auto changed = entry.last_write_time(entryError);
 			auto preset = entry.path().filename();
 			const auto known = presetBlocks.find(preset.replace_extension(".data").string());
-			blocks[preset.string()] = known != presetBlocks.end() && known->second.first == changed ? known->second :
+			blocks[preset.string()] = known != presetBlocks.end() && known->second.first == changed && changed < settled ? known->second :
 				std::make_pair(changed, PresetBlocks::Read(entry.path()));
 			continue;
 		}
