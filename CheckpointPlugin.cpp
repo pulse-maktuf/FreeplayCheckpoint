@@ -318,6 +318,7 @@ void CheckpointPlugin::onLoad()
 		}
 		attempt.cancel(); // Going back in time is not a fair try.
 		quickMenu.open = false;
+		quickMenu.away = false;
 		latest = history.back().state;
 		loadGameState(latest);
         selectHistoryFrame();
@@ -950,6 +951,7 @@ void CheckpointPlugin::switchPreset() {
 // Back to playing, without keeping the shot that was on screen.
 void CheckpointPlugin::releaseShot() {
 	quickMenu.open = false;
+	quickMenu.away = false;
 	countdownEnd = 0;
 	rewindState.atCheckpoint = false;
 	rewindState.justLoadedQuickCheckpoint = false;
@@ -1038,6 +1040,7 @@ void CheckpointPlugin::letGo() {
 	saveTimer.clear();
 	countdownEnd = 0;
 	quickMenu.open = false;
+	quickMenu.away = false;
 	playingFromCheckpoint = false;
 	setFrozen(false, false);
 	dodgeExpiration = 0.0;
@@ -1276,6 +1279,7 @@ bool CheckpointPlugin::rewind(ServerWrapper sw) {
             }
             log("resuming...");
             quickMenu.open = false;
+            quickMenu.away = false;
             // In legacy mode this branch remains behaviorally unchanged.
             // Enhanced mode uses one actual recorded physics frame, rather
             // than an interpolated position/velocity/dodge component.

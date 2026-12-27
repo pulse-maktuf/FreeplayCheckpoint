@@ -418,7 +418,7 @@ private:
 	// Quick menu
 	bool quickMenuEnabled();
 	bool packMenuUsed = false; // In this training pack.
-	enum class QuickMenuItem { Block, Preset, NextShot, Tries, Skip, Type, PlanName, SkipStep, Mirror, Variation, BallLands, Plan,
+	enum class QuickMenuItem { Block, Preset, Moment, NextShot, Tries, Skip, Type, PlanName, SkipStep, Mirror, Variation, BallLands, Plan,
 		TimeLeft, ToFreeplay,
 		Edit, BallRight, BallAway, BallUp, BallSpeed, Boost, Flip, SwapSides, SaveEdit, SaveNew, UndoEdit, Back };
 	struct QuickMenuRow {
@@ -432,6 +432,9 @@ private:
 		bool sure = false; // Pressed once on the practice plan.
 		int row = 0;
 		bool browse = false; // Whether a saved shot was on screen.
+		bool away = false; // Looking at shot packs, while the player's own frozen moment waits here:
+		GameState moment;
+		DodgeHistoryState momentDodge;
 		std::vector<std::string> presets;
 		std::vector<std::string> blocks; // In order, "" for presets without one. Empty if none are used.
 		std::vector<std::string> hints; // Which buttons to use.
@@ -439,6 +442,8 @@ private:
 		::Variation::Settings custom; // Your own amounts, to come back to. Empty if there are none.
 	} quickMenu;
 	void openQuickMenu();
+	void keepMoment();
+	void backToMoment();
 	std::vector<std::string> quickMenuHints();
 	void quickMenuEdit(QuickMenuItem item, int by);
 

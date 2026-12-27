@@ -53,6 +53,27 @@ void CheckpointPlugin::openQuickMenu() {
 	});
 }
 
+// Before showing the shots of another preset: remembers the moment the player froze.
+void CheckpointPlugin::keepMoment() {
+	if (rewindState.atCheckpoint || quickMenu.browse) {
+		return; // A saved shot, or already looking around.
+	}
+	quickMenu.momentDodge = rewindState.justDeletedCheckpoint ? selectedCheckpointDodge : DodgeHistoryState{};
+	quickMenu.moment = stateToSave(quickMenu.momentDodge);
+	quickMenu.away = true;
+	quickMenu.browse = true;
+}
+
+// The preset stays selected, so the moment can be saved there.
+void CheckpointPlugin::backToMoment() {
+	quickMenu.away = false;
+	quickMenu.browse = false;
+	quickCheckpoint = quickMenu.moment;
+	quickCheckpointDodge = quickMenu.momentDodge;
+	hasQuickCheckpoint = true;
+	loadLatestCheckpoint();
+}
+
 // The player's own buttons. Leaves out what has no button.
 std::vector<std::string> CheckpointPlugin::quickMenuHints() {
 	const auto pair = [this](const char* first, const char* second) {
@@ -127,6 +148,9 @@ std::vector<CheckpointPlugin::QuickMenuRow> CheckpointPlugin::quickMenuRows() {
 		rows.push_back({QuickMenuItem::Block, "Block", block.empty() ? "Other shot packs" : block});
 	}
 	rows.push_back({QuickMenuItem::Preset, "Shot pack", loadedPreset.stem().string()});
+	if (quickMenu.away) {
+		rows.push_back({QuickMenuItem::Moment, "Your frozen moment", "Go back"});
+	}
 	if (!planRun.running() || playingPack()) {
 		rows.push_back({QuickMenuItem::NextShot, "Next shot", modes[currentPracticeMode()]});
 	}
@@ -215,12 +239,24 @@ void CheckpointPlugin::quickMenuChange(int by) {
 		}
 		const int count = static_cast<int>(presets.size());
 		const int current = at == presets.end() ? 0 : static_cast<int>(at - presets.begin());
-		cvarManager->getCvar("cpt_filename").setValue(presets[(current + by + count) % count]);
-		// Show the first shot, unless the player froze a moment of their own to save.
+		const std::string& next = presets[(current + by + count) % count];
+		if (next == loadedPreset.filename().string()) {
+			return;
+		}
+		keepMoment();
+		cvarManager->getCvar("cpt_filename").setValue(next);
+		if (checkpoints.empty() && quickMenu.away) { // Nothing to show, but the moment can be saved here.
+			backToMoment();
+			return;
+		}
+		// Show the first shot.
 		if (quickMenu.browse && !rewindState.atCheckpoint && !checkpoints.empty() && enabledLoads()) {
 			hasQuickCheckpoint = false;
 			loadCurCheckpoint();
 		}
+	} else if (item == QuickMenuItem::Moment) {
+		backToMoment();
+		quickMenu.row--; // This line is gone. Stay on the shot pack.
 	} else if (item == QuickMenuItem::NextShot) {
 		const int mode = (currentPracticeMode() + by + 4) % 4;
 		cvarManager->getCvar("cpt_randomize_loads").setValue("0"); // Replaced by the practice mode.

@@ -48,7 +48,9 @@ it means the flip runs out, and no time means nothing limits it, like after a fl
 
 **Quick menu:** press the freeze button again while frozen to change the shot pack, which shot comes
 next, random mirroring, training variance, and whether a landing ball loads the next try, or to start your practice plan (press twice) without opening the plugin menu. Up/down picks a line, left/right changes it.
-Drive to close it and play. Nothing is saved or deleted while it is open.
+While you go through your shot packs, you see the first shot of each one. Drive to play it. If you froze a moment of your own,
+**Your frozen moment** takes you back to it, for example to save it in that shot pack.
+Drive to close the menu and play. Nothing is saved or deleted while it is open.
 
 **Edit this shot** in the quick menu moves the ball (left and right are as you see them), and changes its speed, your
 boost and flip, or mirrors the shot. You can drive to try it before saving. **Save changes** updates the shot,
