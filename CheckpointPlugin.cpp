@@ -161,9 +161,6 @@ void CheckpointPlugin::onLoad()
     cvarManager->registerCvar("cpt_overlay_last_flip", "FA1,0,0.0000,0.0000,0.0000,0", "Versioned last-flip data: FA1,valid,degrees,x,y,active", false);
     boolvar("cpt_history_profile", "Log capture cost, sample rate and history duration every 600 samples", &profileHistory);
 
-	presetFileDialog.SetTitle("Add a shot pack");
-	presetFileDialog.SetAcceptableFileTypes("data|fpc");
-
 	auto snapshotIntervalCV = cvarManager->registerCvar(
         "cpt_snapshot_interval", "0", "0 = every physics tick (~120 Hz); 1..10 = 10..100 ms. Changing clears history",
         true, true, 0, true, 10, true);

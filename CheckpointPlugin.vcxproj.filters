@@ -192,9 +192,6 @@
     <ClInclude Include="OverlayInputProtocol.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="IMGUI\imfilebrowser.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
   </ItemGroup>
   <ItemGroup>
     <ResourceCompile Include="CheckpointPlugin.rc">

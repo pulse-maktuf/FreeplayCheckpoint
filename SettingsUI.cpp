@@ -24,6 +24,10 @@ void CheckpointPlugin::RenderSettings() {
 	settingsMenu.Render(*this);
 }
 
+void CheckpointPlugin::SetImGuiContext(uintptr_t ctx) {
+	ImGui::SetCurrentContext(reinterpret_cast<ImGuiContext*>(ctx));
+}
+
 std::string CheckpointPlugin::GetPluginName() {
 	return "Freeplay Checkpoint";
 }
@@ -141,6 +145,7 @@ void CheckpointPlugin::refreshMenuState() {
 	next.packs = sharedMenuState.packs;
 	next.readyPacks = sharedMenuState.readyPacks;
 	next.training = sharedMenuState.training;
+	next.folder = sharedMenuState.folder;
 	next.tagged = sharedMenuState.tagged;
 	next.packStatus = sharedMenuState.packStatus;
 	next.newPackPresets = sharedMenuState.newPackPresets;
@@ -584,8 +589,12 @@ void CheckpointPlugin::menuSendShots(const ShotSelection& selection, const std::
 	});
 }
 
-void CheckpointPlugin::menuBrowseImport() {
-	importPreset({});
+void CheckpointPlugin::menuListFolder(const std::string& place) {
+	runMenuAction([this, place] {
+		auto folder = readImportFolder(place);
+		std::lock_guard<std::mutex> lock(menuMutex);
+		sharedMenuState.folder = folder;
+	});
 }
 
 void CheckpointPlugin::menuUseRecommendedControls() {

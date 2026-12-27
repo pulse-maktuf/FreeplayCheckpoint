@@ -2442,24 +2442,78 @@ void SettingsMenu::importButton(SettingsMenuHost& host, const char* label) {
 
 void SettingsMenu::importPopup(SettingsMenuHost& host) {
 	if (ImGui::BeginPopupModal("Import", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
-		ImGui::TextUnformatted("Paste where the files are on your PC. You can paste several, or a folder:");
-		ImGui::SetNextItemWidth(ImGui::GetFontSize() * 30.0f);
-		ImGui::InputTextWithHint("##path", "C:\\Users\\you\\Downloads\\shots.data", importPath, sizeof(importPath));
-		ImGui::TextDisabled("Tip: in Windows, select the files, hold Shift, right-click and choose \"Copy as path\".");
+		const float font = ImGui::GetFontSize();
+		if (ImGui::IsWindowAppearing()) {
+			host.menuListFolder(SettingsMenuFolder::Downloads);
+		}
+		ImGui::TextUnformatted("Click the file you got:");
+		const std::pair<const char*, const char*> places[] = {{"Downloads", SettingsMenuFolder::Downloads},
+			{"Desktop", SettingsMenuFolder::Desktop}, {"Documents", SettingsMenuFolder::Documents}, {"This PC", SettingsMenuFolder::ThisPC}};
+		for (const auto& place : places) {
+			if (ImGui::Button(place.first)) {
+				host.menuListFolder(place.second);
+			}
+			ImGui::SameLine();
+		}
+		const auto folder = state.folder; // Stays the same one while it is drawn.
+		beginDisabled(!folder || folder->up.empty());
+		if (ImGui::Button("Up")) {
+			host.menuListFolder(folder->up);
+		}
+		endDisabled();
+		tooltip("The folder that this one is in.");
+		ImGui::TextDisabled("%s", folder ? folder->path.c_str() : "Looking...");
+		ImGui::BeginChild("importfiles", ImVec2(font * 42.0f, font * 14.0f), true);
+		if (folder) {
+			if (folder->failed) {
+				ImGui::TextWrapped("This folder can't be opened.");
+			} else if (folder->files.empty()) {
+				ImGui::TextDisabled("No shots or plans here. Those files end in .fpc or .data.");
+			}
+			ImGuiListClipper clipper(static_cast<int>(folder->files.size() + folder->folders.size()));
+			while (clipper.Step()) {
+				for (int i = clipper.DisplayStart; i < clipper.DisplayEnd; i++) {
+					const size_t row = static_cast<size_t>(i);
+					const bool file = row < folder->files.size();
+					const auto& entry = file ? folder->files[row] : folder->folders[row - folder->files.size()];
+					ImGui::PushID(i);
+					if (ImGui::Selectable("##importrow", false, ImGuiSelectableFlags_DontClosePopups)) {
+						if (file) {
+							host.menuImportPath("\"" + entry.path + "\"");
+							ImGui::CloseCurrentPopup();
+						} else {
+							host.menuListFolder(entry.path);
+						}
+					}
+					ImGui::SameLine(font * 1.0f);
+					if (file) {
+						ImGui::TextUnformatted(entry.name.c_str());
+						ImGui::SameLine(font * 34.0f);
+						ImGui::TextDisabled("%s", entry.day.c_str());
+					} else {
+						ImGui::TextColored(HEADING, "%s", entry.name.c_str());
+						ImGui::SameLine(font * 34.0f);
+						ImGui::TextDisabled("Folder");
+					}
+					ImGui::PopID();
+				}
+			}
+		}
+		ImGui::EndChild();
 		ImGui::Spacing();
+		ImGui::TextUnformatted("Or paste where it is. You can paste several files, or a folder:");
+		ImGui::SetNextItemWidth(font * 34.0f);
+		ImGui::InputTextWithHint("##path", "C:\\Users\\you\\Downloads\\shots.fpc", importPath, sizeof(importPath));
 		const std::string path = trimmed(importPath, " \t\r\n");
+		ImGui::SameLine();
 		beginDisabled(path.empty());
 		if (ImGui::Button("Import")) {
 			host.menuImportPath(path);
 			ImGui::CloseCurrentPopup();
 		}
 		endDisabled();
-		ImGui::SameLine();
-		if (ImGui::Button("Browse folders instead")) {
-			host.menuBrowseImport();
-			ImGui::CloseCurrentPopup();
-		}
-		ImGui::SameLine();
+		ImGui::TextDisabled("Tip: in Windows, select the files, hold Shift, right-click and choose \"Copy as path\".");
+		ImGui::Spacing();
 		if (ImGui::Button("Paste copied text")) {
 			host.menuPasteText();
 			ImGui::CloseCurrentPopup();

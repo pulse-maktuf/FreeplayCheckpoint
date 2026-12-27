@@ -364,7 +364,7 @@ int CheckpointPlugin::importPack(const std::filesystem::path& source, bool updat
 }
 
 int CheckpointPlugin::importFile(const std::filesystem::path& source) {
-	return source.extension() == ".fpc" ? importPack(source) : importPresetFile(source) ? 1 : 0;
+	return _wcsicmp(source.extension().c_str(), L".fpc") == 0 ? importPack(source) : importPresetFile(source) ? 1 : 0;
 }
 
 // Accepts one or more files, or a folder with presets in it.
@@ -381,7 +381,7 @@ void CheckpointPlugin::menuImportPath(const std::string& text) {
 				sources.clear();
 				for (const auto& entry : std::filesystem::directory_iterator(path, ec)) {
 					const auto extension = entry.path().extension();
-					if (extension == ".data" || extension == ".fpc") {
+					if (_wcsicmp(extension.c_str(), L".data") == 0 || _wcsicmp(extension.c_str(), L".fpc") == 0) {
 						sources.push_back(entry.path());
 					}
 				}

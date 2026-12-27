@@ -8,7 +8,6 @@
 
 #include "pch.h"
 #include "CheckpointPlugin.h"
-#include "IMGUI/imfilebrowser.h"
 #include <algorithm>
 #include <unordered_set>
 #include <filesystem>
@@ -716,7 +715,7 @@ bool CheckpointPlugin::importPresetFile(
 ) {
     std::error_code ec;
 
-	if (source.extension() != ".data") {
+	if (_wcsicmp(source.extension().c_str(), L".data") != 0) {
 		report("only .data files can be imported");
 		return false;
 	}
@@ -744,7 +743,7 @@ bool CheckpointPlugin::importPresetFile(
     //     "Flip Resets.data"
     //          ↓
     //     "flip_resets.data"
-    std::string filename =sanitizePresetName(source.filename().string());
+    std::string filename =sanitizePresetName(source.stem().string() + ".data");
 
     if (filename.empty()) {
         report("imported shot pack has an invalid filename");
@@ -815,14 +814,7 @@ bool CheckpointPlugin::importPresetFile(
 void CheckpointPlugin::importPreset(
 	std::vector<std::string> command
 ) {
-	// Tell the ImGui file browser to open on its next Display().
-	presetFileDialog.Open();
-
-	// The file browser needs a PluginWindow to render inside.
-	// Only open it if it is not already open.
-	if (!importWindowOpen) {
-		cvarManager->executeCommand("togglemenu " + GetMenuName());
-	}
+	report("press F2 and go to Plugins > Freeplay Checkpoint > Shots > Add shots");
 }
 
 void CheckpointPlugin::migrateLegacyPresets() {

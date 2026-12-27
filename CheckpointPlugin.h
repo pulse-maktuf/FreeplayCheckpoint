@@ -40,7 +40,6 @@
 #include "PhysicsInputPairing.h"
 #include <cstddef>
 #include "IMGUI/imgui.h"
-#include "IMGUI/imfilebrowser.h"
 #include "PresetBlocks.h"
 #include "SettingsMenu.h"
 #include "bakkesmod/plugin/bakkesmodplugin.h"
@@ -111,7 +110,6 @@ struct HistoryFrame {
 
 class CheckpointPlugin
 	: public BakkesMod::Plugin::BakkesModPlugin,
-      public BakkesMod::Plugin::PluginWindow,
       public BakkesMod::Plugin::PluginSettingsWindow,
       private SettingsMenuHost
 {
@@ -129,18 +127,7 @@ class CheckpointPlugin
 	void prevCheckpoint(std::vector<std::string> command);
 	void nextCheckpoint(std::vector<std::string> command);
 
-	void Render() override;
-
-	std::string GetMenuName() override;
-	std::string GetMenuTitle() override;
-
 	void SetImGuiContext(uintptr_t ctx) override;
-
-	bool ShouldBlockInput() override;
-	bool IsActiveOverlay() override;
-
-	void OnOpen() override;
-	void OnClose() override;
 
 	void RenderSettings() override;
 	std::string GetPluginName() override;
@@ -501,13 +488,6 @@ private:
 	void addWaitingPlans();
 	void showFirstShots();
 
-	ImGui::FileBrowser presetFileDialog{
-		ImGuiFileBrowserFlags_CloseOnEsc |
-		ImGuiFileBrowserFlags_SingleClickDir |
-		ImGuiFileBrowserFlags_SortIgnoreCase
-	};
-	bool importWindowOpen = false;
-
 	void migrateLegacyPresets();
 	void ensureDefaultPreset();
 
@@ -611,7 +591,7 @@ private:
 	void menuSetShotFlip(const ShotSelection& selection, bool flip) override;
 	void menuSendShots(const ShotSelection& selection, const std::string& preset, bool keep) override;
 	void menuImportPath(const std::string& path) override;
-	void menuBrowseImport() override;
+	void menuListFolder(const std::string& place) override;
 	void menuExport(bool all) override;
 	void menuExportBlock(const std::string& block) override;
 	void menuSetBlock(const std::string& preset, const std::string& block) override;

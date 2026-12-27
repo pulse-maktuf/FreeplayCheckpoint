@@ -77,6 +77,25 @@ struct SettingsMenuTraining {
 	std::string file;
 };
 
+// What the Import window shows.
+struct SettingsMenuFolder {
+	static constexpr const char* Downloads = "downloads";
+	static constexpr const char* Desktop = "desktop";
+	static constexpr const char* Documents = "documents";
+	static constexpr const char* ThisPC = "this pc";
+	struct Entry {
+		std::string name;
+		std::string path;
+		std::string day;
+	};
+	std::string path;
+	std::string up; // Empty if there is nothing above it.
+	bool failed = false;
+	std::vector<Entry> folders;
+	std::vector<Entry> files;
+};
+std::shared_ptr<SettingsMenuFolder> readImportFolder(const std::string& place);
+
 struct SettingsMenuSession {
 	int tries = 0;
 	int goals = 0;
@@ -133,6 +152,7 @@ struct SettingsMenuState {
 	std::vector<Trainer::Plan> plans;
 	size_t plan = 0; // The one in use.
 	std::shared_ptr<const std::vector<SettingsMenuTraining>> training; // After menuListTraining().
+	std::shared_ptr<const SettingsMenuFolder> folder; // After menuListFolder().
 	std::shared_ptr<const std::vector<SettingsMenuTagged>> tagged; // After menuListTags().
 	bool planRunning = false; // Also while paused.
 	bool planPaused = false;
@@ -176,7 +196,7 @@ public:
 	virtual void menuSetShotFlip(const ShotSelection& selection, bool flip) = 0;
 	virtual void menuSendShots(const ShotSelection& selection, const std::string& preset, bool keep) = 0;
 	virtual void menuImportPath(const std::string& path) = 0;
-	virtual void menuBrowseImport() = 0;
+	virtual void menuListFolder(const std::string& place) = 0;
 	virtual void menuExport(bool all) = 0;
 	virtual void menuExportBlock(const std::string& block) = 0;
 	virtual void menuSetBlock(const std::string& preset, const std::string& block) = 0;

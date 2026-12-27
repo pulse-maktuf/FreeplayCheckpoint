@@ -94,7 +94,7 @@ Point at the `(?)` next to a setting to see what it does.
   - **Use recommended controls**: sets and turns on the default bindings listed above.
 - **Shots**: your shot packs and the shots in them.
   - Open the shot pack list to pick, search, or click a `*` to keep a shot pack at the top.
-  - **Add shots**: one or more `.data` or `.fpc` files, a folder, or copied text. It never overwrites a
+  - **Add shots**: click a file in the list (it opens in Downloads), paste where one or more `.data` or `.fpc` files or a folder are, or use copied text. It never overwrites a
     shot pack. **Ready-made shot packs** has air dribbles and resets, inside the plugin,
     and new shot packs that go with videos of Maktuf and other creators. It looks for those online when you open it, never while you play.
   - **Shot pack options**: rename, duplicate, copy, reset or delete the shot pack. With **Block** you can sort shot packs into
