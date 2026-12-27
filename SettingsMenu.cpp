@@ -535,7 +535,7 @@ void SettingsMenu::presetBar(SettingsMenuHost& host) {
 			importPath[0] = '\0';
 			open = "Import";
 		}
-		if (ImGui::MenuItem("From a training pack...")) {
+		if (ImGui::MenuItem("Make a shot pack from a training pack...")) {
 			trainingSearch[0] = 0;
 			host.menuListTraining();
 			open = "Import a training pack";
@@ -1377,17 +1377,17 @@ void SettingsMenu::shotsTab(SettingsMenuHost& host) {
 			tooltip("Your car is turned a bit on every try, and stands a bit to the side and back. The ball stays the same.\nIt's saved in the shot pack, so it goes along when you share it.");
 			shotEdit.vary = at - 1;
 			if (shotEdit.vary > 0 && !one) {
-				ImGui::Checkbox("Only every second shot", &shotEdit.everySecond);
-				tooltip("For packs with every shot twice: the first one stays exact, the second one changes.");
-				if (shotEdit.everySecond) {
-					ImGui::Checkbox("Make each second shot a copy of the one before it", &shotEdit.copyBefore);
+				ImGui::Checkbox("Only the repeated shots", &shotEdit.repeats);
+				tooltip("For packs with shots that come twice in a row: the first one stays exact, the repeat changes.\nShots that come once stay exact too.");
+				if (shotEdit.repeats) {
+					ImGui::Checkbox("Make each repeat an exact copy of the first one", &shotEdit.copyFirst);
 					tooltip("Then it can go to both sides of the good start. Otherwise it changes around the way you saved it.");
 				}
 			}
 		}
 		ImGui::Spacing();
 		const bool saves = shotEdit.boost >= 0 || shotEdit.flip >= 0 || shotEdit.mirror ||
-			(!one && shotEdit.vary > 0 && shotEdit.everySecond && shotEdit.copyBefore);
+			(!one && shotEdit.vary > 0 && shotEdit.repeats && shotEdit.copyFirst);
 		beginDisabled(none || busy);
 		if (ImGui::Button("Save changes")) {
 			if (one) {

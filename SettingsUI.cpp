@@ -391,6 +391,20 @@ void CheckpointPlugin::menuEditShots(const ShotSelection& selection, const ShotE
 		if (!selectShots(selection, selected)) {
 			return;
 		}
+		std::vector<size_t> first = selection.shots; // The shot that each one repeats, or itself.
+		if (edit.vary > 0 && edit.repeats) {
+			bool any = false;
+			for (size_t k = 1; k < first.size(); k++) {
+				if (Variation::SameBall(checkpoints[first[k - 1]].ball, checkpoints[first[k]].ball)) {
+					first[k] = first[k - 1];
+					any = true;
+				}
+			}
+			if (!any) {
+				report("none of these shots is a repeat of the one before it, so nothing was changed");
+				return;
+			}
+		}
 		if (edit.save >= 0) {
 			for (size_t i : selection.shots) {
 				shotInfo[i].setSave(edit.save == 1);
@@ -398,10 +412,10 @@ void CheckpointPlugin::menuEditShots(const ShotSelection& selection, const ShotE
 			infoRevision++;
 			infoChanged = true;
 		}
-		const bool copies = edit.vary > 0 && edit.everySecond && edit.copyBefore && selection.shots.size() > 1;
+		const bool copies = edit.vary > 0 && edit.repeats && edit.copyFirst;
 		if (edit.vary >= 0) {
 			for (size_t k = 0; k < selection.shots.size(); k++) {
-				shotInfo[selection.shots[k]].vary = edit.everySecond && k % 2 == 0 ? 0 : std::min(edit.vary, 3);
+				shotInfo[selection.shots[k]].vary = edit.repeats && first[k] == selection.shots[k] ? 0 : std::min(edit.vary, 3);
 			}
 			infoRevision++;
 			infoChanged = true;
@@ -436,9 +450,9 @@ void CheckpointPlugin::menuEditShots(const ShotSelection& selection, const ShotE
 					}
 				}
 			}
-			for (size_t k = 1; copies && k < selection.shots.size(); k += 2) {
-				checkpoints[selection.shots[k]] = checkpoints[selection.shots[k - 1]];
-				checkpointDodge[selection.shots[k]] = checkpointDodge[selection.shots[k - 1]];
+			for (size_t k = 0; copies && k < first.size(); k++) {
+				checkpoints[selection.shots[k]] = checkpoints[first[k]];
+				checkpointDodge[selection.shots[k]] = checkpointDodge[first[k]];
 			}
 			forgetDeletedShot();
 			rewindState.deletion.cancel();
