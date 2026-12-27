@@ -8,6 +8,7 @@
 
 #define _CRT_SECURE_NO_WARNINGS
 #include "SettingsMenu.h"
+#include <tuple>
 #include "PresetBlocks.h"
 #include "TagShots.h"
 #include "ShotOrder.h"
@@ -2522,15 +2523,20 @@ void SettingsMenu::sharePlansPopup(SettingsMenuHost& host) {
 		ImGui::SetNextItemWidth(font * 20.0f);
 		ImGui::InputTextWithHint("Name of the program", "First month", programName, sizeof(programName));
 	}
-	ImGui::TextDisabled("All the shots in the plans go along, also the ones picked by tags, with their names and notes. Your scores don't.\nTraining packs open by their code, so nobody needs them in their favorites.\nThey add it with \"Import plan...\" on this tab.");
+	ImGui::TextUnformatted("Everything they need goes along: the shots with their names and notes, and the codes of training packs.");
 	ImGui::Spacing();
 	const bool ready = !picked.empty() && up < 0 && (picked.size() == 1 || !trimmed(programName, " \t").empty());
 	beginDisabled(!ready);
-	for (const bool text : {false, true}) {
-		if (ImGui::Button(text ? "Copy as text##plan" : "Save as a file")) {
-			host.menuSharePlans(picked, programName, text);
+	const std::tuple<const char*, int, const char*> ways[] = {
+		{"Make an installer", SettingsMenuHost::AsInstaller, "The easiest: one file to send. They open it and click Install, and get both plugins and this plan.\nIf they already have the plugins, it updates them and adds the plan."},
+		{"Save as a file", SettingsMenuHost::AsFile, "A small file for somebody who has the plugin. They add it with \"Import plan...\" on this tab."},
+		{"Copy as text##plan", SettingsMenuHost::AsText, "The same as the file, to paste in a chat."}};
+	for (const auto& way : ways) {
+		if (ImGui::Button(std::get<0>(way))) {
+			host.menuSharePlans(picked, programName, std::get<1>(way));
 			ImGui::CloseCurrentPopup();
 		}
+		tooltip(std::get<2>(way));
 		ImGui::SameLine();
 	}
 	endDisabled();
@@ -2904,9 +2910,9 @@ void SettingsMenu::trainingTab(SettingsMenuHost& host) {
 
 	if (section("Every try", false)) {
 		ImGui::TextDisabled("To end a try, %s. Or let these do it for you:", load.c_str());
-		checkbox(host, "Reset after a goal or a save", "cpt_reset_on_goal",
+		checkbox(host, "After a goal or a save", "cpt_reset_on_goal",
 			"Loads the next try when you score. For shots marked as Save, 2 seconds after your first touch,\nor right away if the ball goes in. Without a touch it doesn't count. Freeplay only.");
-		checkbox(host, "Reset when ball lands", "cpt_reset_on_ball_ground",
+		checkbox(host, "When the ball touches the ground", "cpt_reset_on_ball_ground",
 			"Loads the next try when the ball lands. Good for air dribbles. Freeplay only.");
 		slider(host, "Countdown", "cpt_countdown", 0, 5, "%d seconds",
 			("Counts down before each try and then starts it by itself.\nTo stop it and stay on the shot, " + load + ".").c_str(), true);

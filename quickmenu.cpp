@@ -166,7 +166,7 @@ std::vector<CheckpointPlugin::QuickMenuRow> CheckpointPlugin::quickMenuRows() {
 	static const char* amounts[] = {"Off", "Small", "Medium", "Large", "Custom"};
 	rows.push_back({QuickMenuItem::Mirror, "Random mirroring", mirrorsLoads() ? "On" : "Off"});
 	rows.push_back({QuickMenuItem::Variation, "Training variance", amounts[quickMenu.variation]});
-	rows.push_back({QuickMenuItem::BallLands, "Reset when ball lands", resetOnBallGround ? "On" : "Off"});
+	rows.push_back({QuickMenuItem::BallLands, "When ball lands", resetOnBallGround ? "Load next try" : "Keep playing"});
 	if (rewindState.atCheckpoint && curCheckpoint < shotInfo.size() && currentPracticeMode() != Practice::SameShot) { // Otherwise nothing gets picked.
 		rows.push_back({QuickMenuItem::Skip, "Skip this shot", shotInfo[curCheckpoint].skip ? "Yes" : "No"});
 	}

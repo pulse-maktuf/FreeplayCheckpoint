@@ -193,7 +193,8 @@ public:
 	virtual void menuSkipShots(const ShotSelection& selection, bool skip, bool others) = 0;
 	virtual void menuSetPlans(const std::vector<Trainer::Plan>& plans, size_t current) = 0;
 	virtual void menuSkipStep() = 0;
-	virtual void menuSharePlans(const std::vector<size_t>& plans, const std::string& program, bool text) = 0;
+	enum SharePlans { AsFile, AsText, AsInstaller };
+	virtual void menuSharePlans(const std::vector<size_t>& plans, const std::string& program, int how) = 0;
 	virtual void menuStartPlan(bool start) = 0;
 	virtual void menuCopyText() = 0;
 	virtual void menuPasteText() = 0;

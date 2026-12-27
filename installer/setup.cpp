@@ -10,6 +10,7 @@
 #include <sstream>
 #include <string>
 #include <vector>
+#include "PlanSetup.h"
 namespace fs = std::filesystem;
 
 struct Plugin { int resource; const wchar_t* file; const char* load; };
@@ -106,9 +107,38 @@ std::string withPlugins(std::string list) {
 	return list;
 }
 
+// The plugin adds the plan the next time the game starts. It also keeps this installer,
+// without the plan, so that it can make one for somebody else.
+bool leaveForPlugin(const fs::path& root, const std::string& self) {
+	std::error_code ec;
+	const auto data = root / "data" / "FreeplayCheckpoint";
+	fs::create_directories(data / "incoming", ec);
+	const std::string plan = PlanSetup::Plan(self);
+	bool ok = true;
+	if (!plan.empty()) {
+		std::string there;
+		auto path = data / "incoming" / "plan.fpc";
+		for (int i = 2; fs::exists(path, ec) && read(path, there) && there != plan && i < 100; i++) {
+			path = data / "incoming" / ("plan " + std::to_string(i) + ".fpc");
+		}
+		ok = write(path, plan.data(), plan.size());
+	}
+	const std::string setup = PlanSetup::Without(self);
+	write(data / "setup.exe", setup.data(), setup.size());
+	return ok;
+}
+
+std::string readSelf() {
+	std::wstring name(32768, L'\0');
+	name.resize(GetModuleFileNameW(nullptr, &name[0], static_cast<DWORD>(name.size())));
+	std::string self;
+	read(name, self);
+	return self;
+}
+
 enum Result { Done, NoList, Failed };
 
-Result install(const fs::path& root) {
+Result install(const fs::path& root, const std::string& self) {
 	const auto cfg = root / "cfg" / "plugins.cfg";
 	std::string list;
 	if (!read(cfg, list)) return NoList;
@@ -134,14 +164,17 @@ Result install(const fs::path& root) {
 	}
 	const std::string now = withPlugins(list);
 	if (now != list && !write(cfg, now.data(), now.size())) return undo();
+	if (!leaveForPlugin(root, self)) return undo();
 	return Done;
 }
 
 int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
+	const std::string self = readSelf();
+	const bool plan = PlanSetup::PlanSize(self) > 0;
 	int count = 0;
 	LPWSTR* args = CommandLineToArgvW(GetCommandLineW(), &count);
 	if (args && count == 3 && !wcscmp(args[1], L"/test")) { // Installs in another folder without windows.
-		return install(args[2]);
+		return install(args[2], self);
 	}
 	const auto root = findBakkesMod();
 	if (root.empty()) {
@@ -151,7 +184,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
 		}
 		return 1;
 	}
-	if (ask(L"Freeplay Checkpoint and Controller Input Overlay",
+	if (ask(plan ? L"Your practice plan and plugins" : L"Freeplay Checkpoint and Controller Input Overlay",
+			plan ? L"This installs Freeplay Checkpoint and Controller Input Overlay, and adds a practice plan with all its shots.\n\n"
+			L"If you already have the plugins, this updates them. Your own shots, plans and settings stay." :
 			L"Save shots and practice them, with your controller on screen.\n\nIf you already have them, this updates them. Your shots, plans and settings stay.", L"Install", true) != 100) {
 		return 1;
 	}
@@ -160,13 +195,14 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
 			return 1;
 		}
 	}
-	const Result result = install(root);
+	const Result result = install(root, self);
 	if (result == NoList) {
 		ask(L"Almost there", L"Start Rocket League once with BakkesMod open, close it, and then open this installer again.", L"OK", false, TD_WARNING_ICON);
 	} else if (result == Failed) {
 		ask(L"That didn't work", L"Nothing was changed. Close Rocket League and BakkesMod and try again. If it keeps happening, your antivirus may be blocking it.", L"OK", false, TD_ERROR_ICON);
 	} else {
-		ask(L"You're all set", L"Open BakkesMod, start Rocket League and go to Freeplay. Your buttons are set up by themselves the first time.\n\n"
+		ask(L"You're all set", plan ? L"Open BakkesMod, start Rocket League and go to Freeplay. Your plan is added a few seconds after the game starts.\n\n"
+			L"To start it, press F2, open the Plugins tab, click Freeplay Checkpoint and go to Training." : L"Open BakkesMod, start Rocket League and go to Freeplay. Your buttons are set up by themselves the first time.\n\n"
 			L"To look around, press F2 and open the Plugins tab.", L"Done", false, TD_INFORMATION_ICON);
 	}
 	return result;

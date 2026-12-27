@@ -9,6 +9,7 @@
 #include "pch.h"
 #include "CheckpointPlugin.h"
 #include "PresetPack.h"
+#include "installer/PlanSetup.h"
 #include <algorithm>
 #include <ctime>
 #include <shellapi.h>
@@ -185,8 +186,15 @@ void CheckpointPlugin::exportPresets(const std::vector<std::string>& presets, co
 }
 
 // Plans with every preset they use, for example from a coach to a student.
-void CheckpointPlugin::menuSharePlans(const std::vector<size_t>& plans, const std::string& program, bool text) {
-	runMenuAction([this, plans, program, text] {
+void CheckpointPlugin::menuSharePlans(const std::vector<size_t>& plans, const std::string& program, int how) {
+	runMenuAction([this, plans, program, how] {
+		std::string setup;
+		if (how == AsInstaller) { // The installer leaves a copy of itself here.
+			if (!PresetPack::ReadFile(getPresetDirectory().parent_path() / "setup.exe", setup) || setup.compare(0, 2, "MZ") != 0) {
+				report("run the newest plugin installer on this PC once, then try again");
+				return;
+			}
+		}
 		flushShotInfo();
 		Trainer::Data shared;
 		std::vector<PresetPack::File> files;
@@ -221,14 +229,26 @@ void CheckpointPlugin::menuSharePlans(const std::vector<size_t>& plans, const st
 			return;
 		}
 		files.push_back({PLAN_FILE, Trainer::Encode(shared)});
-		if (text) {
+		if (how == AsText) {
 			copyPack(files);
 			return;
 		}
 		std::string name = sanitizePresetName(plans.size() > 1 && !program.empty() ? program : shared.plans.front().name);
-		name = (name.empty() ? "Plan" : std::filesystem::path(name).stem().string()) + " (plan).fpc";
+		name = (name.empty() ? "Plan" : std::filesystem::path(name).stem().string()) + (how == AsInstaller ? " Setup.exe" : " (plan).fpc");
 		const auto directory = getDataDirectory("exports");
-		if (!PresetPack::Write(directory / name, files)) {
+		bool written = false;
+		if (how == AsInstaller) {
+			std::ostringstream pack(std::ios::out | std::ios::binary);
+			PresetPack::Encode(pack, files);
+			setup = PlanSetup::With(setup, pack.str());
+			std::ofstream out(directory / name, std::ios::binary | std::ios::trunc);
+			out.write(setup.data(), static_cast<std::streamsize>(setup.size()));
+			out.close();
+			written = !out.fail();
+		} else {
+			written = PresetPack::Write(directory / name, files);
+		}
+		if (!written) {
 			report("could not create the file");
 			return;
 		}

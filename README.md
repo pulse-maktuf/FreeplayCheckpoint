@@ -47,7 +47,7 @@ While frozen, a small mark in the corner shows whether you have a flip from that
 it means the flip runs out, and no time means nothing limits it, like after a flip reset.
 
 **Quick menu:** press the freeze button again while frozen to change the shot pack, which shot comes
-next, random mirroring, training variance, and whether the shot resets when the ball lands, or to start your practice plan (press twice) without opening the plugin menu. Up/down picks a line, left/right changes it.
+next, random mirroring, training variance, and whether a landing ball loads the next try, or to start your practice plan (press twice) without opening the plugin menu. Up/down picks a line, left/right changes it.
 While you go through your shot packs, you see the first shot of each one. Drive to play it. If you froze a moment of your own,
 **Your frozen moment** takes you back to it, for example to save it in that shot pack.
 Drive to close the menu and play. Nothing is saved or deleted while it is open.
@@ -134,7 +134,9 @@ Point at the `(?)` next to a setting to see what it does.
     step, or takes you back to Freeplay. If you leave by yourself, the plan waits until you continue it.
   - **Program**: several plans to do in order. When a plan was done as often as asked, the next one is picked.
   - **Plan options**: a name, a message for whoever does the plan, and how often to do it.
-  - **Plan options** > **Share** saves plans as one `.fpc` file (or as text) with every shot they need, without your scores.
+  - **Plan options** > **Share** > **Make an installer** makes one file with both plugins, the plan and its shots. Your
+    student opens it and clicks Install, also to get a new plan later. It needs the plugins to be installed with the installer.
+  - **Plan options** > **Share** also saves plans as one `.fpc` file (or as text) with every shot they need, without your scores.
     Others add it with **Add plan** > **Import plan**. Sending it again updates it: no copies, and progress stays.
   - **Learn your shots** (`cpt_mastery`, 6 by default): a shot is learned after this many goals or saves in
     the last 10 tries. During a plan you then move on, and learned shots stop coming up until the rest are

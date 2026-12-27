@@ -263,6 +263,11 @@ void CheckpointPlugin::addPersonalPack() {
 		return; // Tried again next time.
 	}
 	std::ofstream(marker, std::ios::binary | std::ios::trunc) << id;
+	showFirstShots();
+}
+
+// Selects the first shot pack of the plan that was just added.
+void CheckpointPlugin::showFirstShots() {
 	for (const auto& step : planSteps()) {
 		if (!step.preset.empty()) {
 			cvarManager->getCvar("cpt_filename").setValue(step.preset);
@@ -270,6 +275,32 @@ void CheckpointPlugin::addPersonalPack() {
 		}
 	}
 	report("your shot packs and your plan are ready. Open the Training tab to start");
+}
+
+// Left by an installer that somebody made with "Make an installer".
+std::vector<std::filesystem::path> CheckpointPlugin::waitingPlans() {
+	std::vector<std::filesystem::path> plans;
+	std::error_code ec;
+	const auto directory = getPresetDirectory().parent_path() / "incoming";
+	for (std::filesystem::directory_iterator it(directory, ec), end; !ec && it != end; it.increment(ec)) {
+		if (it->path().extension() == ".fpc") {
+			plans.push_back(it->path());
+		}
+	}
+	return plans;
+}
+
+// Each one is added once. A plan with the same name is updated and keeps how far it is.
+void CheckpointPlugin::addWaitingPlans() {
+	int added = 0;
+	for (const auto& path : waitingPlans()) {
+		added += importPack(path, true) > 0 ? 1 : 0;
+		std::error_code ec;
+		std::filesystem::remove(path, ec);
+	}
+	if (added > 0 && !planAdded.empty()) {
+		showFirstShots();
+	}
 }
 
 // Adds the presets of a pack that aren't there yet, and selects its first one.
