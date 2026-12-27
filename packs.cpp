@@ -16,11 +16,13 @@
 #include <shellapi.h>
 
 // Shot packs, in the plugin and from the internet, and presets as text. Everything
-// here starts with a click in the menu. Downloads run in the background.
+// here starts with a click in the menu, so nothing happens while playing. Downloads run in the background.
 
 namespace {
 	// Only this address is ever contacted, and only to read.
-	const std::string PACKS_URL = "https://raw.githubusercontent.com/pulse-maktuf/FreeplayCheckpoint/packs/";
+	// See tools/publish_pack.py for how packs get there.
+	const std::string PACKS_URL = "https://raw.githubusercontent.com/pulse-maktuf/shot-packs/main/";
+	const char* const COACHING_URL = "https://maktufcoaching.com/coaching";
 	constexpr size_t MAX_LIST_BYTES = 200 * 1024;
 	constexpr size_t MAX_PACK_BYTES = 20 * 1024 * 1024;
 
@@ -97,13 +99,13 @@ void CheckpointPlugin::menuPasteText() {
 	});
 }
 
-int CheckpointPlugin::installPack(const std::string& bytes) {
+int CheckpointPlugin::installPack(const std::string& bytes, bool update) {
 	const auto path = getDataDirectory("unpacked") / "incoming.fpc";
 	{
 		std::ofstream out(path, std::ios::binary | std::ios::trunc);
 		out.write(bytes.data(), static_cast<std::streamsize>(bytes.size()));
 	}
-	const int count = importPack(path);
+	const int count = importPack(path, update);
 	std::error_code ec;
 	std::filesystem::remove(path, ec);
 	return count;
@@ -115,10 +117,11 @@ void CheckpointPlugin::setPacks(std::shared_ptr<const std::vector<SettingsMenuPa
 		sharedMenuState.packs = packs;
 	}
 	sharedMenuState.packStatus = status;
+	sharedMenuState.newPackPresets.clear();
 }
 
-bool CheckpointPlugin::packAdded(const std::string& file) {
-	return ("|" + cvarManager->getCvar("cpt_packs_added").getStringValue() + "|").find("|" + file + "|") != std::string::npos;
+ShotPacks::Added CheckpointPlugin::packAdded(const ShotPacks::Pack& pack) {
+	return ShotPacks::Find(cvarManager->getCvar("cpt_packs_added").getStringValue(), pack);
 }
 
 void CheckpointPlugin::menuListPacks(bool online) {
@@ -151,7 +154,7 @@ void CheckpointPlugin::menuListPacks(bool online) {
 			}
 			auto packs = std::make_shared<std::vector<SettingsMenuPack>>();
 			for (const auto& pack : ShotPacks::ParseIndex(text)) {
-				packs->push_back({pack, packAdded(pack.file)});
+				packs->push_back({pack, packAdded(pack)});
 			}
 			setPacks(packs, packs->empty() ? "There are no new shot packs right now." : "");
 		});
@@ -178,28 +181,38 @@ void CheckpointPlugin::menuAddPack(const std::string& file) {
 				return;
 			}
 			runMenuAction([this, bytes, file] {
-				const int count = bytes.empty() ? 0 : installPack(bytes);
+				const int count = bytes.empty() ? 0 : installPack(bytes, true);
 				if (count == 0) {
 					setPacks(nullptr, "Could not add that shot pack. Nothing was changed.");
 					return;
-				}
-				if (!packAdded(file)) {
-					auto added = cvarManager->getCvar("cpt_packs_added");
-					const std::string before = added.getStringValue();
-					added.setValue(before.empty() ? file : before + "|" + file);
 				}
 				auto packs = std::make_shared<std::vector<SettingsMenuPack>>();
 				if (sharedMenuState.packs) {
 					*packs = *sharedMenuState.packs;
 				}
 				for (auto& pack : *packs) {
-					pack.added |= pack.pack.file == file;
+					if (pack.pack.file == file) {
+						pack.added = ShotPacks::Added::Yes;
+						auto added = cvarManager->getCvar("cpt_packs_added");
+						added.setValue(ShotPacks::Remember(added.getStringValue(), pack.pack));
+					}
 				}
-				setPacks(packs, "Added " + std::to_string(count) + (count == 1 ? " shot pack" : " shot packs") + ". Look for it in your list of shot packs." +
+				if (!importedPresets.empty()) { // Ready to play.
+					cvarManager->getCvar("cpt_filename").setValue(importedPresets.front());
+				}
+				setPacks(packs, "You have it now: " + std::to_string(count) + (count == 1 ? " shot pack" : " shot packs") + ", selected and ready to play." +
 					std::string(planAdded.empty() ? "" : " Its plan is on the Training tab."));
+				if (planAdded.empty()) {
+					std::lock_guard<std::mutex> lock(menuMutex);
+					sharedMenuState.newPackPresets = importedPresets;
+				}
 			});
 		});
 	}));
+}
+
+void CheckpointPlugin::menuOpenCoaching() {
+	ShellExecuteA(nullptr, "open", COACHING_URL, nullptr, nullptr, SW_SHOWNORMAL);
 }
 
 void CheckpointPlugin::menuOpenVideo(const std::string& link) {

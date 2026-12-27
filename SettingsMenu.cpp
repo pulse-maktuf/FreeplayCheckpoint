@@ -541,7 +541,7 @@ void SettingsMenu::presetBar(SettingsMenuHost& host) {
 			open = "Import a training pack";
 		}
 		if (ImGui::MenuItem("Ready-made shot packs...")) {
-			host.menuListPacks(false);
+			host.menuListPacks(true);
 			open = "Ready-made shot packs";
 		}
 		ImGui::Separator();
@@ -694,9 +694,40 @@ void SettingsMenu::packsPopup(SettingsMenuHost& host) {
 		return;
 	}
 	const float font = ImGui::GetFontSize();
-	ImGui::TextUnformatted("Shots from easy to hard. Your own shot packs stay as they are.");
+	ImGui::TextUnformatted("New shots for Maktuf's videos, and packs that come with the plugin. Your own shot packs stay as they are.");
 	ImGui::Spacing();
-	ImGui::BeginChild("packs", ImVec2(font * 48.0f, font * 16.0f), true);
+	ImGui::BeginChild("packs", ImVec2(font * 48.0f, font * 18.0f), true);
+	ImGui::TextUnformatted("From Maktuf's videos");
+	ImGui::Separator();
+	if (state.packs) {
+		for (const auto& entry : *state.packs) {
+			ImGui::PushID(entry.pack.file.c_str());
+			const bool latest = entry.added == ShotPacks::Added::Yes;
+			const bool older = entry.added == ShotPacks::Added::Older;
+			if (ImGui::Button(latest ? "Again" : older ? "Update" : "Add")) {
+				host.menuAddPack(entry.pack.file);
+			}
+			tooltip(latest ? "You have this one. Adds it again if you deleted or changed it." :
+				older ? "There is a newer version. If shots changed, it's added next to yours, so nothing is lost." : nullptr);
+			ImGui::SameLine(font * 5.0f);
+			ImGui::TextUnformatted(entry.pack.title.c_str());
+			ImGui::SameLine(font * 32.0f);
+			ImGui::TextDisabled("%s", entry.pack.date.c_str());
+			if (!entry.pack.video.empty()) {
+				ImGui::SameLine(font * 39.0f);
+				if (ImGui::Button("Watch video")) {
+					host.menuOpenVideo(entry.pack.video);
+				}
+			}
+			ImGui::PopID();
+		}
+	}
+	if (!state.packs || state.packs->empty()) {
+		ImGui::TextDisabled("Nothing here yet.");
+	}
+	ImGui::Spacing();
+	ImGui::TextUnformatted("In the plugin");
+	ImGui::Separator();
 	if (state.readyPacks) {
 		for (const auto& pack : *state.readyPacks) {
 			ImGui::PushID(pack.title.c_str());
@@ -719,39 +750,54 @@ void SettingsMenu::packsPopup(SettingsMenuHost& host) {
 			ImGui::PopID();
 		}
 	}
-	if (state.packs) {
-		for (const auto& entry : *state.packs) {
-			ImGui::PushID(entry.pack.file.c_str());
-			if (ImGui::Button(entry.added ? "Again" : "Add")) {
-				host.menuAddPack(entry.pack.file);
-			}
-			tooltip(entry.added ? "You already added this one. This adds another copy." : nullptr);
-			ImGui::SameLine(font * 5.0f);
-			ImGui::TextUnformatted(entry.pack.title.c_str());
-			ImGui::SameLine(font * 32.0f);
-			ImGui::TextDisabled("%s", entry.pack.date.c_str());
-			if (!entry.pack.video.empty()) {
-				ImGui::SameLine(font * 39.0f);
-				if (ImGui::Button("Watch video")) {
-					host.menuOpenVideo(entry.pack.video);
-				}
-			}
-			ImGui::PopID();
-		}
-	}
 	ImGui::EndChild();
 	if (!state.packStatus.empty()) {
 		ImGui::TextDisabled("%s", state.packStatus.c_str());
 	}
-	if (ImGui::Button("Look for more")) {
+	if (!state.newPackPresets.empty()) {
+		addToPlanButton(host);
+	}
+	if (ImGui::Button("Check again")) {
 		host.menuListPacks(true);
 	}
-	tooltip("Checks online. The ones above work without internet.");
+	tooltip("Looks online for new packs. The ones in the plugin work without internet.");
+	ImGui::SameLine();
+	if (ImGui::Button("Book coaching")) {
+		host.menuOpenCoaching();
+	}
+	tooltip("Opens maktufcoaching.com in your browser.");
 	ImGui::SameLine();
 	if (ImGui::Button("Close")) {
 		ImGui::CloseCurrentPopup();
 	}
 	ImGui::EndPopup();
+}
+
+// Puts the packs that were just added in the current plan, 5 minutes each.
+void SettingsMenu::addToPlanButton(SettingsMenuHost& host) {
+	auto plans = state.plans;
+	size_t current = state.plan;
+	if (plans.empty()) {
+		plans.push_back({"My plan"});
+	}
+	current = current < plans.size() ? current : 0;
+	auto& steps = plans[current].steps;
+	size_t added = 0;
+	for (const auto& preset : state.newPackPresets) {
+		const bool there = std::any_of(steps.begin(), steps.end(), [&preset](const Trainer::Step& s) { return s.preset == preset; });
+		if (!there && steps.size() < Trainer::MaxSteps) {
+			steps.push_back({preset, 1, 5});
+			added++;
+		}
+	}
+	beginDisabled(added == 0);
+	if (ImGui::Button(added == 0 ? "It's in your plan" : "Add to my plan")) {
+		host.menuSetPlans(plans, current);
+	}
+	endDisabled();
+	tooltip(added == 0 ? "Or the plan is full. See the Training tab." :
+		("Adds 5 minutes of it to \"" + plans[current].name + "\". A plan that is running stops.").c_str());
+	ImGui::SameLine();
 }
 
 // How to do something with the button the player really has.
@@ -847,7 +893,7 @@ void SettingsMenu::startTab(SettingsMenuHost& host) {
 		ImGui::Spacing();
 		ImGui::TextWrapped("This shot pack is empty. Save your own shots in it, or start with some that are ready to play:");
 		if (ImGui::Button("GET READY-MADE SHOT PACKS", ImVec2(ImGui::GetFontSize() * 24.0f, ImGui::GetFontSize() * 2.0f))) {
-			host.menuListPacks(false);
+			host.menuListPacks(true);
 			ImGui::OpenPopup("Ready-made shot packs");
 		}
 	}

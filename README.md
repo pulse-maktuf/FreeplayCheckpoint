@@ -94,7 +94,8 @@ Point at the `(?)` next to a setting to see what it does.
 - **Shots**: your shot packs and the shots in them.
   - Open the shot pack list to pick, search, or click a `*` to keep a shot pack at the top.
   - **Add shots**: one or more `.data` or `.fpc` files, a folder, or copied text. It never overwrites a
-    shot pack. **Ready-made shot packs** has air dribbles and resets, inside the plugin.
+    shot pack. **Ready-made shot packs** has air dribbles and resets, inside the plugin,
+    and new shot packs that go with Maktuf's videos. It looks for those online when you open it, never while you play.
   - **Shot pack options**: rename, duplicate, copy, reset or delete the shot pack. With **Block** you can sort shot packs into
     blocks, change their order and share a whole block as one file. Without blocks the list is a plain one.
     - **Share as a file** saves it with its names, notes and tags as one `.fpc` file, without your scores.

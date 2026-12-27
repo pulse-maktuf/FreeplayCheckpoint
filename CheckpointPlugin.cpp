@@ -1705,10 +1705,12 @@ void CheckpointPlugin::renderCorner(CanvasWrapper canvas) {
 		return;
 	}
 	const Vector2 screen = canvas.GetSize();
-	const float size = cornerSize / 100.0f;
+	const float size = cornerSize / 100.0f * std::min(1.0f, screen.Y / 1080.0f);
 	const float big = 6 * size;
-	const float smallText = 1.6f * size * screen.Y / 1080.0f;
-	Vector2 loc = { screen.X * cornerX / 100, screen.Y * cornerY / 100 };
+	const float smallText = 1.6f * cornerSize / 100.0f * screen.Y / 1080.0f;
+	// 80, 8 was the place before. The controller overlay is right below it, so it is higher now.
+	const int top = cornerX == 80 && cornerY == 8 ? 1 : cornerY;
+	Vector2 loc = { screen.X * cornerX / 100, screen.Y * top / 100 };
 	if (panelCovers(loc.X, loc.Y, screen.X / 5, static_cast<int>(95 * size + 100 * smallText))) {
 		const int below = panel.y + panel.height + 10;
 		loc.Y = below < screen.Y / 2 ? below : std::max(0, panel.y - static_cast<int>(95 * size + 100 * smallText));

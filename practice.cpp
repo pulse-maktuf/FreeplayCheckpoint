@@ -38,7 +38,7 @@ void CheckpointPlugin::registerPracticeCVars() {
 	intvar("cpt_corner", "Text in the corner while frozen: 0 = everything, 1 = only the shot number, 2 = nothing", &cornerShow, 0, 0, 2);
 	intvar("cpt_corner_size", "Size of the corner text in percent", &cornerSize, 100, 50, 150);
 	intvar("cpt_corner_x", "Position of the corner text from the left, in percent of the screen", &cornerX, 80, 0, 95);
-	intvar("cpt_corner_y", "Position of the corner text from the top, in percent of the screen", &cornerY, 8, 0, 90);
+	intvar("cpt_corner_y", "Position of the corner text from the top, in percent of the screen", &cornerY, 1, 0, 90);
 	for (auto place : { std::make_pair("cpt_message_x", &messageX), std::make_pair("cpt_message_y", &messageY) }) {
 		const int most = place.second == &messageX ? 100 : 90;
 		auto cv = cvarManager->registerCvar(place.first, std::to_string(*place.second),

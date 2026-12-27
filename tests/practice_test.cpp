@@ -218,6 +218,13 @@ int main() {
             "../evil.fpc|1|x|\nbad.exe|1|x|\nok.fpc|2026|No video|http://evil.com/\n|||\njunk\na.fpc|1|Trick|https://youtu.be/a\"&calc\n");
         assert(packs.size() == 3 && packs[0].title == "Flip resets" && packs[0].video == "https://youtu.be/abc_D-1");
         assert(packs[1].file == "ok.fpc" && packs[1].video.empty() && packs[2].video.empty());
+        assert(ShotPacks::ParseIndex("a.fpc|\";quit|x|\n").empty());
+        std::string have = ShotPacks::Remember("old.fpc", packs[0]);
+        assert(have == "old.fpc|flip-resets.fpc@2026-12-30" && ShotPacks::Find(have, packs[0]) == ShotPacks::Added::Yes);
+        auto newer = packs[0];
+        newer.date = "2026-12-31";
+        assert(ShotPacks::Find(have, newer) == ShotPacks::Added::Older && ShotPacks::Find(have, packs[1]) == ShotPacks::Added::No);
+        assert(ShotPacks::Remember(have, newer) == "old.fpc|flip-resets.fpc@2026-12-31");
         std::string bytes3, out3;
         for (int i = 0; i < 700; ++i) {
             const std::string text = ShotPacks::ToText(bytes3);

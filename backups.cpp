@@ -282,8 +282,10 @@ bool CheckpointPlugin::updateSharedPreset(const std::filesystem::path& source, s
 	return false;
 }
 
-// Returns how many presets were added.
-int CheckpointPlugin::importPack(const std::filesystem::path& source) {
+// Returns how many presets were added. With update, shots the player already has are
+// not added again.
+int CheckpointPlugin::importPack(const std::filesystem::path& source, bool update) {
+	importedPresets.clear();
 	std::vector<PresetPack::File> files;
 	if (!PresetPack::Read(source, files)) {
 		report("that file is damaged or isn't a shot pack file");
@@ -319,7 +321,7 @@ int CheckpointPlugin::importPack(const std::filesystem::path& source) {
 			}
 		}
 		std::string name;
-		if (plan != files.end() && updateSharedPreset(target, name)) {
+		if ((update || plan != files.end()) && updateSharedPreset(target, name)) {
 			names[preset.name] = name;
 			count++;
 		} else if (importPresetFile(target)) {
@@ -330,6 +332,9 @@ int CheckpointPlugin::importPack(const std::filesystem::path& source) {
 		for (const auto& path : written) {
 			std::filesystem::remove(path, ec);
 		}
+	}
+	for (const auto& name : names) {
+		importedPresets.push_back(name.second);
 	}
 	if (plan != files.end()) {
 		addSharedPlans(plan->bytes, names);

@@ -53,7 +53,7 @@ struct SettingsMenuShot {
 
 struct SettingsMenuPack {
 	ShotPacks::Pack pack;
-	bool added = false;
+	ShotPacks::Added added = ShotPacks::Added::No;
 };
 
 // A shot pack that is inside the plugin.
@@ -124,6 +124,7 @@ struct SettingsMenuState {
 	std::shared_ptr<const std::vector<SettingsMenuPack>> packs; // After menuListPacks().
 	std::shared_ptr<const std::vector<SettingsMenuReadyPack>> readyPacks;
 	std::string packStatus;
+	std::vector<std::string> newPackPresets; // From the online pack that was just added.
 	std::vector<Trainer::Plan> plans;
 	size_t plan = 0; // The one in use.
 	std::shared_ptr<const std::vector<SettingsMenuTraining>> training; // After menuListTraining().
@@ -191,6 +192,7 @@ public:
 	virtual void menuStartPlan(bool start) = 0;
 	virtual void menuCopyText() = 0;
 	virtual void menuPasteText() = 0;
+	virtual void menuOpenCoaching() = 0;
 	virtual void menuListPacks(bool online) = 0; // Without online: only the ones in the plugin.
 	virtual void menuAddPack(const std::string& file) = 0;
 	virtual void menuOpenVideo(const std::string& link) = 0;
@@ -232,6 +234,7 @@ private:
 	void programSection(SettingsMenuHost& host);
 	void progressSection(SettingsMenuHost& host);
 	void packsPopup(SettingsMenuHost& host);
+	void addToPlanButton(SettingsMenuHost& host);
 	std::vector<size_t> visibleShots();
 	int practiceMode(SettingsMenuHost& host);
 	void settingsTab(SettingsMenuHost& host);

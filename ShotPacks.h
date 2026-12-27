@@ -44,13 +44,34 @@ inline std::vector<Pack> ParseIndex(const std::string& text) {
         if (!std::getline(fields, pack.file, '|') || !std::getline(fields, pack.date, '|') ||
             !std::getline(fields, pack.title, '|')) continue;
         std::getline(fields, pack.video, '|');
-        if (!SafeFile(pack.file) || pack.date.size() > 10 || pack.title.empty() || pack.title.size() > 100) continue;
+        if (!SafeFile(pack.file) || pack.date.size() > 10 || !SafeCharacters(pack.date, "-") || pack.title.empty() || pack.title.size() > 100) continue;
         for (char& c : pack.title) if (static_cast<unsigned char>(c) < 32) c = ' ';
-        for (char& c : pack.date) if (static_cast<unsigned char>(c) < 32) c = ' ';
         if (!SafeVideo(pack.video)) pack.video.clear();
         packs.push_back(pack);
     }
     return packs;
+}
+
+// Which packs the player added, and of which date: file.fpc@2026-12-31|other.fpc@...
+enum class Added { No, Older, Yes };
+
+inline Added Find(const std::string& added, const Pack& pack) {
+    std::istringstream in(added);
+    std::string entry;
+    while (std::getline(in, entry, '|')) {
+        const auto at = entry.find('@');
+        if (entry.substr(0, at) == pack.file)
+            return at != std::string::npos && entry.substr(at + 1) == pack.date ? Added::Yes : Added::Older;
+    }
+    return Added::No;
+}
+
+inline std::string Remember(const std::string& added, const Pack& pack) {
+    std::istringstream in(added);
+    std::string entry, out;
+    while (std::getline(in, entry, '|'))
+        if (!entry.empty() && entry.substr(0, entry.find('@')) != pack.file) out += entry + "|";
+    return out + pack.file + "@" + pack.date;
 }
 
 inline constexpr char TextStart[] = "FPCTEXT1:";

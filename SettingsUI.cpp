@@ -140,6 +140,7 @@ void CheckpointPlugin::refreshMenuState() {
 	next.training = sharedMenuState.training;
 	next.tagged = sharedMenuState.tagged;
 	next.packStatus = sharedMenuState.packStatus;
+	next.newPackPresets = sharedMenuState.newPackPresets;
 	next.heldButton = sharedMenuState.heldButton;
 	sharedMenuState = next;
 }

@@ -243,7 +243,8 @@ private:
 	std::set<std::string> backedUp; // Presets that already have a backup from this session.
 	std::filesystem::path getDataDirectory(const char* name);
 	void backupPreset(const std::filesystem::path& preset, bool force);
-	int importPack(const std::filesystem::path& source);
+	int importPack(const std::filesystem::path& source, bool update = false);
+	std::vector<std::string> importedPresets; // By the last importPack().
 	int importFile(const std::filesystem::path& source);
 	void renameFavorite(const std::string& from, const std::string& to);
 
@@ -292,7 +293,7 @@ private:
 	int cornerShow = 0;
 	int cornerSize = 100;
 	int cornerX = 80;
-	int cornerY = 8;
+	int cornerY = 1;
 
 	// Personal trainer
 	int masteryGoals = 0; // Of the last 10 tries, 0 for off.
@@ -482,9 +483,9 @@ private:
 	// Shot packs
 	std::shared_ptr<bool> pluginAlive = std::make_shared<bool>(true); // Lets late downloads see that we are gone.
 	bool packPreset(const std::filesystem::path& path, std::vector<PresetPack::File>& files, bool scores);
-	int installPack(const std::string& bytes);
+	int installPack(const std::string& bytes, bool update = false);
 	void setPacks(std::shared_ptr<const std::vector<SettingsMenuPack>> packs, const std::string& status);
-	bool packAdded(const std::string& file);
+	ShotPacks::Added packAdded(const ShotPacks::Pack& pack);
 	void listReadyPacks();
 	void addPersonalPack();
 
@@ -613,6 +614,7 @@ private:
 	void menuStartPlan(bool start) override;
 	void menuCopyText() override;
 	void menuPasteText() override;
+	void menuOpenCoaching() override;
 	void menuListPacks(bool online) override;
 	void menuAddPack(const std::string& file) override;
 	void menuOpenVideo(const std::string& link) override;
