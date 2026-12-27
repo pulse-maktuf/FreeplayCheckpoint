@@ -92,7 +92,7 @@ public:
     std::size_t step() const { return index; }
     double played() const { return total; }
     // With the try that is going on.
-    double playedAt(double now) const { return total + (running() ? std::min(std::max(now - last, 0.0), MaxGap) : 0.0); }
+    double playedAt(double now) const { return total + (running() ? gap(now) : 0.0); }
     bool isLastTry() const { return lastTry; }
     void begin(std::size_t step, double now) {
         active = true;
@@ -108,10 +108,19 @@ public:
         held = false;
         last = now;
     }
+    // The game was paused, and goes on again. A step picked in between starts with no time.
+    void freeze(double now) {
+        if (running()) total += gap(now);
+        frozen = true;
+    }
+    void thaw(double now) {
+        frozen = false;
+        last = now;
+    }
     // Called when a try ends. True once the step has taken long enough.
     bool finished(double now, int minutes) {
         if (!running()) return false;
-        total += std::min(std::max(now - last, 0.0), MaxGap);
+        total += gap(now);
         last = now;
         return total >= minutes * 60.0;
     }
@@ -124,8 +133,10 @@ public:
     }
 
 private:
+    double gap(double now) const { return frozen ? 0.0 : std::min(std::max(now - last, 0.0), MaxGap); }
     bool active = false;
     bool held = false;
+    bool frozen = false; // The game is paused.
     bool lastTry = false;
     std::size_t index = 0;
     double total = 0.0;

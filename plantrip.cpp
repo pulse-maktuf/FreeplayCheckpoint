@@ -176,6 +176,25 @@ void CheckpointPlugin::pausePlan(const std::string& why) {
 	showPlanNotice(why + ". Continue it on the Training tab or in the quick menu");
 }
 
+// Called every frame. Time in the pause menu of the game doesn't count.
+void CheckpointPlugin::followPause() {
+	const bool paused = gameWrapper->IsPaused();
+	if (paused == gamePaused) {
+		return;
+	}
+	gamePaused = paused;
+	const double now = steadySeconds();
+	if (paused) {
+		pausedSince = now;
+		planRun.freeze(now);
+	} else {
+		planRun.thaw(now);
+		attempt.paused(now - pausedSince);
+		attemptStarted += now - pausedSince;
+		panel.next = 0;
+	}
+}
+
 // The player, or a trip, left the match.
 void CheckpointPlugin::planLeft() {
 	if (importTrip.active()) {

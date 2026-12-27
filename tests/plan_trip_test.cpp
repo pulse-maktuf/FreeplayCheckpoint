@@ -46,6 +46,11 @@ int main() {
     { Run r; r.begin(0, 100); assert(r.playedAt(110) == 10 && r.playedAt(500) == 60 && r.played() == 0); r.pause(); assert(r.playedAt(200) == 0); }
     { Run r; r.begin(1, 0); assert(r.next(30, 1) == Run::Time::Left && r.next(70, 1) == Run::Time::LastTry && r.next(75, 1) == Run::Time::Up);
       r.begin(2, 80); assert(r.next(81, 1) == Run::Time::Left); }
+    { // The pause menu of the game.
+      Run r; r.begin(0, 0); r.freeze(10); assert(r.playedAt(500) == 10 && r.running()); r.thaw(500); assert(r.playedAt(505) == 15);
+      r.freeze(505); assert(!r.finished(900, 1)); r.begin(1, 950); assert(r.playedAt(990) == 0); r.thaw(1000); assert(r.playedAt(1007) == 7);
+      r.freeze(1010); r.pause(); r.thaw(1100); r.resume(1200); assert(r.playedAt(1201) == 11);
+      Run idle; idle.freeze(5); idle.thaw(9); idle.begin(0, 20); assert(idle.playedAt(25) == 5); }
     { Run r; r.begin(1, 0); r.next(30, 5); r.pause(); assert(!r.running() && r.paused() && r.step() == 1 && r.next(60, 5) == Run::Time::Left);
       r.resume(1000); r.next(1010, 5); assert(r.running() && r.played() == 40); r.pause(); r.stop(); assert(!r.paused()); r.pause(); assert(!r.paused()); }
 

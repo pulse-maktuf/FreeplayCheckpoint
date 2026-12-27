@@ -26,6 +26,9 @@ public:
     }
     double elapsed(double now) const { return (scored() ? ended : now) - started; }
     void cancel() { shot = 0; }
+    void paused(double seconds) { // Doesn't count for the time of the try.
+        if (active() && !scored()) started += seconds;
+    }
     Result finish(double now, double min = MIN_SECONDS) {
         if (!active()) return Result::None;
         shot = 0;

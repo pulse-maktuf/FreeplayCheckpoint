@@ -27,6 +27,7 @@ int main() {
     a.start(7, 10); a.goal(10.4); a.goal(15);
     assert(a.elapsed(20) > 0.39 && a.elapsed(20) < 0.41 && a.finish(20) == Attempt::Result::Goal);
     a.start(7, 10); a.goal(11); a.start(8, 20); assert(!a.scored() && a.id() == 8);
+    a.start(9, 20); a.paused(5); a.goal(27); a.paused(50); assert(a.elapsed(99) == 2); a.start(8, 20);
     a.cancel(); a.goal(21); assert(a.finish(30) == Attempt::Result::None);
 
     // Which shot comes next.

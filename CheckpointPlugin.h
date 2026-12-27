@@ -361,6 +361,9 @@ private:
 	void updateTrip();
 	void pausePlan(const std::string& why);
 	void planLeft();
+	void followPause();
+	bool gamePaused = false;
+	double pausedSince = 0;
 	bool resumePlan();
 	void packRound();
 	void packTry(bool goal);

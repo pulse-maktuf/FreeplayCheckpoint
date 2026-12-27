@@ -1631,6 +1631,7 @@ void CheckpointPlugin::renderFlipStatus(CanvasWrapper canvas, Vector2 at, float 
 }
 
 void CheckpointPlugin::Render(CanvasWrapper canvas) {
+	followPause();
 	if (!enabled()) {
 		return;
 	}
