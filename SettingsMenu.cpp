@@ -873,7 +873,96 @@ void SettingsMenu::setupControlsButton(SettingsMenuHost& host) {
 	}
 }
 
+// Four short steps in place of the Start here tab. Only drawn while the player has it open.
+void SettingsMenu::tour(SettingsMenuHost& host) {
+	const char* titles[] = {"Get shots to practice", "Play them", "Use the quick menu", "Make them yours"};
+	constexpr int STEPS = 4;
+	const float font = ImGui::GetFontSize();
+	const ImVec2 big(font * 24.0f, font * 2.4f);
+	auto point = [](const std::string& text) {
+		ImGui::Bullet();
+		ImGui::TextWrapped("%s", text.c_str());
+	};
+	ImGui::Spacing();
+	ImGui::TextDisabled("Quick tour, step %d of %d", tourStep + 1, STEPS);
+	heading(titles[tourStep]);
+	if (tourStep == 0) {
+		point("Click the button and press Add next to a shot pack.");
+		point("Does it say Update? Then there is a newer version.");
+		ImGui::Spacing();
+		if (ImGui::Button("GET READY-MADE SHOT PACKS", big)) {
+			host.menuListPacks(true);
+			ImGui::OpenPopup("Ready-made shot packs");
+		}
+		packsPopup(host);
+		ImGui::Spacing();
+		ImGui::TextDisabled("You find them again under Shots > Add shots > Ready-made shot packs.");
+	} else if (tourStep == 1) {
+		ImGui::TextUnformatted("Pick a shot pack:");
+		presetPicker(host);
+		ImGui::Spacing();
+		point("Go to Freeplay. For the next shot, " + press("cpt_next_checkpoint") + ".");
+		point("Drive to start playing it.");
+		point("To try it again, " + press("cpt_do_checkpoint") + ".");
+		if (std::any_of(state.bindings.begin(), state.bindings.end(), [](const auto& b) { return !b.second.key.empty() && !b.second.applied; })) {
+			ImGui::Spacing();
+			setupControlsButton(host);
+		}
+	} else if (tourStep == 2) {
+		point("To freeze the game, " + press("cpt_freeze") + ". Do it once more for the quick menu.");
+		point("There you change the shot pack and which shot comes next, without opening this window.");
+		point("\"Edit this shot\" moves the ball or changes its speed and your boost.");
+	} else {
+		point("To save your own shot, freeze, steer left to go back in time and " + press("cpt_do_checkpoint") + ".");
+		point("On the Shots tab, tick shots and click Edit... to change several at once.");
+		point("There, Start makes a shot begin a bit differently on every try.");
+		ImGui::Spacing();
+		if (ImGui::Button("Open the Shots tab")) {
+			goToShots = true;
+			tourStep = -1;
+			return;
+		}
+		ImGui::SameLine();
+		if (ImGui::Button("Book coaching")) {
+			host.menuOpenCoaching();
+		}
+		tooltip("Want to know which shots you need? Opens maktufcoaching.com in your browser.");
+	}
+	ImGui::Spacing();
+	ImGui::Separator();
+	ImGui::Spacing();
+	const ImVec2 size(font * 7.0f, 0);
+	beginDisabled(tourStep == 0);
+	const bool back = ImGui::Button("Back", size);
+	endDisabled();
+	ImGui::SameLine();
+	const bool next = ImGui::Button(tourStep + 1 < STEPS ? "Next" : "Done", size);
+	bool close = false;
+	if (tourStep + 1 < STEPS) {
+		ImGui::SameLine();
+		close = ImGui::Button("Close tour", size);
+	}
+	if (close || (next && tourStep + 1 == STEPS)) {
+		tourStep = -1;
+	} else if (next) {
+		tourStep++;
+	} else if (back && tourStep > 0) {
+		tourStep--;
+	}
+}
+
 void SettingsMenu::startTab(SettingsMenuHost& host) {
+	if (tourStep >= 0) {
+		tour(host);
+		return;
+	}
+	ImGui::Spacing();
+	if (ImGui::Button("QUICK TOUR", ImVec2(ImGui::GetFontSize() * 24.0f, ImGui::GetFontSize() * 2.0f))) {
+		tourStep = 0;
+	}
+	ImGui::SameLine();
+	ImGui::AlignTextToFramePadding();
+	ImGui::TextDisabled("New here? 4 short steps.");
 	heading("How it works");
 	const std::string freeze = press("cpt_freeze");
 	const std::string save = press("cpt_do_checkpoint");
@@ -2117,11 +2206,11 @@ bool SettingsMenu::planSteps(SettingsMenuHost& host, std::vector<Trainer::Step>&
 		pickTags = true;
 	};
 	int remove = -1, up = -1;
-	const float moveAt = font * 1.6f, whatAt = font * 5.4f, howAt = font * 20.9f, learnAt = font * 34.9f, mirrorAt = font * 44.3f, minutesAt = font * 48.4f, removeAt = font * 55.4f;
+	const float moveAt = font * 1.6f, whatAt = font * 5.4f, howAt = font * 20.9f, learnAt = font * 34.9f, mirrorAt = font * 44.1f, minutesAt = font * 49.4f, removeAt = font * 56.4f;
 	const std::string usual = std::to_string(toInt(host.menuGet("cpt_mastery")));
 	const std::string usualText = usual == "0" ? "Usual (never)" : "Usual (" + usual + "/10)";
 	if (!steps.empty()) {
-		const std::pair<float, const char*> titles[] = {{moveAt, "Move"}, {whatAt, "What"}, {howAt, "How"}, {learnAt, "Learned at"}, {mirrorAt, "Mirror"}, {minutesAt, "Minutes"}};
+		const std::pair<float, const char*> titles[] = {{moveAt, "Move"}, {whatAt, "What"}, {howAt, "How"}, {learnAt, "Learned at"}, {mirrorAt, "Random\nmirroring"}, {minutesAt, "Minutes"}};
 		for (const auto& title : titles) {
 			ImGui::SameLine(title.first);
 			ImGui::TextDisabled("%s", title.second);
@@ -2210,7 +2299,7 @@ bool SettingsMenu::planSteps(SettingsMenuHost& host, std::vector<Trainer::Step>&
 				"Pick less for hard shots and more for easy ones. \"Usual\" is the setting under Your progress.");
 		}
 		if (!step.pack()) {
-			ImGui::SameLine(mirrorAt + font * 0.7f);
+			ImGui::SameLine(mirrorAt + font * 1.5f);
 			bool mirror = step.mirror < 0 ? host.menuGet("cpt_mirror_loads") == "1" : step.mirror == 1;
 			if (ImGui::Checkbox("##mirror", &mirror)) {
 				step.mirror = mirror ? 1 : 0;
@@ -2943,7 +3032,9 @@ void SettingsMenu::Render(SettingsMenuHost& host) {
 			startTab(host);
 			ImGui::EndTabItem();
 		}
-		if (ImGui::BeginTabItem("Shots")) {
+		const auto shotsFlags = goToShots ? ImGuiTabItemFlags_SetSelected : ImGuiTabItemFlags_None;
+		goToShots = false;
+		if (ImGui::BeginTabItem("Shots", nullptr, shotsFlags)) {
 			shotsTab(host);
 			ImGui::EndTabItem();
 		}

@@ -221,6 +221,7 @@ public:
 
 private:
 	void startTab(SettingsMenuHost& host);
+	void tour(SettingsMenuHost& host);
 	void shotsTab(SettingsMenuHost& host);
 	void controlsTab(SettingsMenuHost& host);
 	void trainingTab(SettingsMenuHost& host);
@@ -267,6 +268,8 @@ private:
 	void rangeSlider(SettingsMenuHost& host, const char* label, const char* cvar, float max, const char* help);
 
 	SettingsMenuState state;
+	int tourStep = -1; // Of the quick tour, -1 while it is closed.
+	bool goToShots = false; // Switch to the Shots tab.
 	std::string capturing; // Command waiting for a new key, "" for none.
 	double captureStarted = 0;
 	std::string activeSlider; // Slider being dragged; applied on release.

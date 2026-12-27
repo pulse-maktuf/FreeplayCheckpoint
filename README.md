@@ -90,6 +90,7 @@ and **Save as new shot** adds one new shot and leaves the original alone, for ma
 Point at the `(?)` next to a setting to see what it does.
 
 - **Start here**: how it works, your controls and the shot pack to practice.
+  - **Quick tour**: four short steps to get shot packs, play them, use the quick menu and change shots.
   - **Use recommended controls**: sets and turns on the default bindings listed above.
 - **Shots**: your shot packs and the shots in them.
   - Open the shot pack list to pick, search, or click a `*` to keep a shot pack at the top.
@@ -124,7 +125,7 @@ Point at the `(?)` next to a setting to see what it does.
 - **Training**:
   - **Practice plan**: plays shot packs one after another, each for the minutes you pick. Only time spent
     practicing counts, so the plan waits while the game is paused. Pick a ready-made plan or build your own, and keep up to 20.
-  - **Mirror**: tick it to randomly mirror the shots of that step only.
+  - **Random mirroring**: tick it to randomly mirror the shots of that step only.
   - **Finisher**: a step that brings back the shots you missed since you opened the game, from every shot pack
     you played, until you make each one twice in a row.
   - **Training packs**: a step can also be a training pack of the game. Pick one of your favorites or paste a
