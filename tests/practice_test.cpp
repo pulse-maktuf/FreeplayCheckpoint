@@ -4,6 +4,7 @@
 #include "PresetPack.h"
 #include "ShotPacks.h"
 #include "Trainer.h"
+#include "Variation.h"
 #include <cmath>
 #include <cassert>
 #include <iostream>
@@ -212,6 +213,55 @@ int main() {
         in[0].setSave(true);
         ShotInfoStore::RestoreScores(undo, st, in);
         assert(in[0].tries == 1 && in[0].goals == 0 && in[0].save && in[1].goals == 0 && in[1].tries == 1 && in[2].goals == 2 && in[3].goals == 1);
+    }
+    { // A different start for single shots.
+        std::vector<State> st{{1}, {1}, {2}};
+        std::vector<ShotInfo> in(3);
+        in[1].vary = 2; // The same shot twice, only the second one varies.
+        in[2].vary = 3;
+        in[2].note = "tip";
+        in[2].add(true);
+        const auto file = std::filesystem::temp_directory_path() / "fpc_vary.data";
+        assert(ShotInfoStore::Save(file, st, in));
+        auto back = ShotInfoStore::Load(file, st);
+        assert(back[0].vary == 0 && back[1].vary == 2 && back[2].vary == 3 && back[2].note == "tip" && back[2].goals == 1);
+        std::string bytes;
+        assert(PresetPack::ReadFile(ShotInfoStore::SidecarPath(file), bytes));
+        std::ofstream(ShotInfoStore::SidecarPath(file), std::ios::binary) << ShotInfoStore::WithoutScores(bytes);
+        back = ShotInfoStore::Load(file, st);
+        assert(back[0].vary == 0 && back[1].vary == 2 && back[2].vary == 3 && back[2].note == "tip" && back[2].tries == 0);
+        std::filesystem::remove(ShotInfoStore::SidecarPath(file));
+
+        struct V { float X, Y, Z; };
+        struct R { int Pitch, Yaw, Roll; };
+        struct Car { V location, velocity; R rotation; };
+        const auto speed = [](const V& v) { return std::sqrt(v.X * v.X + v.Y * v.Y + v.Z * v.Z); };
+        for (int amount = 1; amount <= 3; ++amount)
+            for (float a = -1; a <= 1; a += 0.25f)
+                for (float b = -1; b <= 1; b += 0.25f)
+                    for (int yaw = -32768; yaw < 32768; yaw += 4096)
+                        for (float x : {0.0f, 3650.0f, -3900.0f}) {
+                            const float r = yaw * 6.2831853f / 65536;
+                            const Car was{{x, 100, 17}, {std::cos(r) * 1000, std::sin(r) * 1000, 0}, {-100, yaw, 0}};
+                            Car now = was;
+                            Variation::VaryStart(now, amount, a, b, a);
+                            const auto& most = Variation::START[amount - 1];
+                            const float moved = std::hypot(now.location.X - was.location.X, now.location.Y - was.location.Y);
+                            assert(moved <= most.side + 0.01f && now.location.Z == 17);
+                            assert(x == 0 ? moved > most.side * 0.39f : x > 0 ? now.location.X < 3700 : moved == 0);
+                            assert(std::fabs(speed(now.velocity) / 1000 - 1) <= most.speed + 0.001f);
+                            // Still drives the way it points.
+                            const float n = now.rotation.Yaw * 6.2831853f / 65536;
+                            assert(std::fabs(std::cos(n) * now.velocity.Y - std::sin(n) * now.velocity.X) < 1);
+                            assert(now.rotation.Yaw >= -32768 && now.rotation.Yaw <= 32768 && now.rotation.Yaw != yaw);
+                        }
+        const Car wall{{4080, 0, 900}, {0, 0, 1000}, {16384, 0, 16384}};
+        Car now = wall;
+        Variation::VaryStart(now, 3, 1, 1, 1);
+        assert(now.location.X == 4080 && now.rotation.Yaw == 0 && now.velocity.X == 0 && now.velocity.Z > 1000);
+        now = wall;
+        Variation::VaryStart(now, 0, 1, 1, 1);
+        assert(now.velocity.Z == 1000);
     }
     { // The online list and presets as text.
         const auto packs = ShotPacks::ParseIndex("flip-resets.fpc|2026-12-30|Flip resets|https://youtu.be/abc_D-1\r\n"

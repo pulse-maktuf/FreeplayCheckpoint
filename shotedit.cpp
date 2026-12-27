@@ -39,6 +39,10 @@ void CheckpointPlugin::beginShotEdit() {
 		shotChange.id = shotInfo[curCheckpoint].id;
 		shotChange.mirroredLoad = shotMirrored;
 		dodge = selectedCheckpointDodge;
+		if (shotVaried) { // Change the saved shot, not the random start on screen.
+			latest = shotMirrored ? checkpoints[curCheckpoint].mirror() : checkpoints[curCheckpoint];
+			shotVaried = false;
+		}
 	} else {
 		latest = stateToSave(dodge);
 	}
@@ -161,6 +165,7 @@ void CheckpointPlugin::saveShotEditAsNew() {
 		info.note = old.note;
 		info.tags = old.tags;
 		info.save = old.save;
+		info.vary = old.vary;
 		if (!old.name.empty()) {
 			info.name = ShotTags::NextName(old.name, [this](const std::string& name) {
 				return std::any_of(shotInfo.begin(), shotInfo.end(), [&name](const ShotInfo& s) { return s.name == name; });

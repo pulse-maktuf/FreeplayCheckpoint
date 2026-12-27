@@ -150,6 +150,8 @@ Point at the `(?)` next to a setting to see what it does.
     the ones you miss more often. **Tries per shot** sets how often you play a shot before it changes.
   - **Every try**: load the next try after a goal or a save, or when the ball lands, with an optional
     **countdown**. A save ends 2 seconds after your first touch, or right away if the ball goes in.
+  - To vary only some shots, tick them on the **Shots** tab and use **Edit... > Start**. It can also be only every
+    second shot, for packs with each shot twice. This is saved in the shot pack and goes along when you share it.
   - **Training variance**: varies the ball and car a little when the shot starts.
 - **Import a training pack**: on the Shots tab, **Add shots > From a training pack** makes a shot pack with every shot of
   a pack. Pick a favorite or one of your own, or paste any code. If the game has no copy of that pack yet, the plugin

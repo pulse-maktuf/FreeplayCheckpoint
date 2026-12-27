@@ -973,8 +973,15 @@ void CheckpointPlugin::loadShot(bool mirrored) {
     // Never apply unmirrored dodge direction/torque to a mirrored checkpoint.
     const DodgeHistoryState* dodge = !mirrored && curCheckpoint < checkpointDodge.size() &&
         checkpointDodge[curCheckpoint].valid ? &checkpointDodge[curCheckpoint] : nullptr;
+	const int vary = curCheckpoint < shotInfo.size() ? shotInfo[curCheckpoint].vary : 0;
+	const bool varied = vary > 0 && !dodge; // A flip in progress has to match its shot exactly.
+	if (varied) {
+		const auto any = [] { return rand() * 2.0f / RAND_MAX - 1.0f; };
+		Variation::VaryStart(checkpoint.car.actorState, vary, any(), any(), any());
+	}
     loadCheckpointState(checkpoint, dodge);
 	rewindState.atCheckpoint = true;
+	shotVaried = varied;
 	shotLoaded = true;
 	shotMirrored = mirrored;
 	ghostKey = showGhost ? ShotInfoStore::Fingerprint(checkpoints[curCheckpoint]) : 0;
@@ -1000,6 +1007,7 @@ void CheckpointPlugin::loadGameState(const GameState& state, const DodgeHistoryS
 	triesAtShot = 0;
 	shotLoaded = false;
 	shotMirrored = false;
+	shotVaried = false;
 	latest = state;
     selectedCheckpointDodge = dodge ? *dodge : DodgeHistoryState{};
     historyBoundaryPending = true;
@@ -1746,8 +1754,8 @@ void CheckpointPlugin::renderCorner(CanvasWrapper canvas) {
 	if (panelShow == 2 && planRun.running() && planRun.step() < planSteps().size()) { // Otherwise it is on the panel.
 		text("Step " + std::to_string(planRun.step() + 1) + " of " + std::to_string(planSteps().size()) + ", " + planTimeLeft(), smallText);
 	}
-	if (shotMirrored) {
-		text("Mirrored", smallText);
+	if (shotMirrored || shotVaried) {
+		text(!shotVaried ? "Mirrored" : shotMirrored ? "Mirrored, different start" : "Different start", smallText);
 	}
 	const auto& info = shotInfo[curCheckpoint];
 	std::string title = info.name;

@@ -61,6 +61,7 @@ static SettingsMenuShot describeShot(const GameState& state, bool locked, const 
 	shot.tags = info.tags;
 	shot.skipped = info.skip;
 	shot.save = info.save;
+	shot.vary = info.vary;
 	shot.bestSeconds = info.bestSeconds;
 	shot.bestSpeed = info.bestSpeed;
 	shot.bestStreak = info.bestStreak;
@@ -397,7 +398,15 @@ void CheckpointPlugin::menuEditShots(const ShotSelection& selection, const ShotE
 			infoRevision++;
 			infoChanged = true;
 		}
-		if (edit.mirror || edit.boost >= 0 || edit.flip >= 0) {
+		const bool copies = edit.vary > 0 && edit.everySecond && edit.copyBefore && selection.shots.size() > 1;
+		if (edit.vary >= 0) {
+			for (size_t k = 0; k < selection.shots.size(); k++) {
+				shotInfo[selection.shots[k]].vary = edit.everySecond && k % 2 == 0 ? 0 : std::min(edit.vary, 3);
+			}
+			infoRevision++;
+			infoChanged = true;
+		}
+		if (edit.mirror || edit.boost >= 0 || edit.flip >= 0 || copies) {
 			if (selection.shots.size() > 1) {
 				flushShotInfo();
 				backupPreset(getCurrentPresetPath(), true);
@@ -427,9 +436,16 @@ void CheckpointPlugin::menuEditShots(const ShotSelection& selection, const ShotE
 					}
 				}
 			}
+			for (size_t k = 1; copies && k < selection.shots.size(); k += 2) {
+				checkpoints[selection.shots[k]] = checkpoints[selection.shots[k - 1]];
+				checkpointDodge[selection.shots[k]] = checkpointDodge[selection.shots[k - 1]];
+			}
 			forgetDeletedShot();
 			rewindState.deletion.cancel();
 			saveCheckpointFile();
+		}
+		if (edit.vary >= 0 && rewindMode && rewindState.atCheckpoint && curCheckpoint < selected.size() && selected[curCheckpoint]) {
+			loadShot(shotMirrored); // Show it right away.
 		}
 		report("changed " + countShots(selection.shots.size()));
 	});

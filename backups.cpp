@@ -266,6 +266,7 @@ bool CheckpointPlugin::updateSharedPreset(const std::filesystem::path& source, s
 			info[i].note = from.info[i].note;
 			info[i].tags = from.info[i].tags;
 			info[i].setSave(from.info[i].save);
+			info[i].vary = from.info[i].vary;
 		}
 		if (current) {
 			infoRevision++;

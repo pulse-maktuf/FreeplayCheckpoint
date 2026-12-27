@@ -265,6 +265,7 @@ private:
 	float countdownLeft = 0;
 	bool shotLoaded = false; // Whether a saved checkpoint is on screen or being played.
 	bool shotMirrored = false; // On its other side.
+	bool shotVaried = false; // Not exactly as it was saved. See ShotInfo::vary.
 	std::set<std::uint64_t> mirroredShots; // Which ones the player mirrored, by id. Until the preset or the game is closed.
 	std::uint64_t ghostKey = 0; // Content of the loaded checkpoint.
 	std::unordered_map<std::uint64_t, Ghost> ghosts; // Until the game closes.

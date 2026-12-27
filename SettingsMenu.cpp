@@ -1008,6 +1008,9 @@ static void shotPicture(const SettingsMenuShot& shot, int index, int mastery) {
 	draw->PopClipRect();
 	ImGui::TextDisabled("From above and from the side. Green is you, white is the ball.");
 	ImGui::PushTextWrapPos(size.x);
+	if (shot.vary > 0) {
+		ImGui::TextDisabled("Starts a bit differently every time.");
+	}
 	if (!shot.note.empty()) {
 		ImGui::TextUnformatted(("Note: " + shot.note).c_str());
 	}
@@ -1342,8 +1345,28 @@ void SettingsMenu::shotsTab(SettingsMenuHost& host) {
 		if (shotEdit.mirror) {
 			ImGui::TextDisabled("Mirror them again to go back.\nTo keep both sides, duplicate the shot pack first.");
 		}
+		{
+			const char* options[] = {"Leave as it is", "Always the same", "A bit different", "Different", "Very different"};
+			int at = shotEdit.vary + 1;
+			ImGui::AlignTextToFramePadding();
+			ImGui::TextUnformatted("Start");
+			ImGui::SameLine(column);
+			ImGui::SetNextItemWidth(width);
+			ImGui::Combo("##editvary", &at, options, 5);
+			tooltip("Your car starts at another angle and a bit to the side on every try. The ball stays the same.\nIt's saved in the shot pack, so it goes along when you share it.");
+			shotEdit.vary = at - 1;
+			if (shotEdit.vary > 0 && !one) {
+				ImGui::Checkbox("Only every second shot", &shotEdit.everySecond);
+				tooltip("For packs with every shot twice: the first one stays exact, the second one changes.");
+				if (shotEdit.everySecond) {
+					ImGui::Checkbox("Make each second shot a copy of the one before it", &shotEdit.copyBefore);
+					tooltip("Then it can go to both sides of the good start. Otherwise it changes around the way you saved it.");
+				}
+			}
+		}
 		ImGui::Spacing();
-		const bool saves = shotEdit.boost >= 0 || shotEdit.flip >= 0 || shotEdit.mirror;
+		const bool saves = shotEdit.boost >= 0 || shotEdit.flip >= 0 || shotEdit.mirror ||
+			(!one && shotEdit.vary > 0 && shotEdit.everySecond && shotEdit.copyBefore);
 		beginDisabled(none || busy);
 		if (ImGui::Button("Save changes")) {
 			if (one) {
@@ -1351,7 +1374,7 @@ void SettingsMenu::shotsTab(SettingsMenuHost& host) {
 			} else if (shotTags != tagsBefore) {
 				host.menuTagShots(selection, ShotTags::Split(tagsBefore), ShotTags::Split(shotTags));
 			}
-			if (saves || shotEdit.save >= 0) {
+			if (saves || shotEdit.save >= 0 || shotEdit.vary >= 0) {
 				host.menuEditShots(selection, shotEdit);
 			}
 			if (saves) {

@@ -42,6 +42,7 @@ struct SettingsMenuShot {
 	std::string tags; // Separated by commas.
 	bool skipped = false;
 	bool save = false; // A shot to stop.
+	int vary = 0; // See ShotInfo.
 	float bestSeconds = 0; // 0 for none, like the next one.
 	int bestSpeed = 0;
 	int bestStreak = 0;
@@ -101,6 +102,9 @@ struct ShotEdit {
 	int boost = -1; // Percent
 	int flip = -1;
 	bool mirror = false;
+	int vary = -1; // See ShotInfo.
+	bool everySecond = false; // Only shots 2, 4, 6... of the selected ones vary, the others do not.
+	bool copyBefore = false;  // And those become copies of the shot before them.
 };
 
 // A shot with tags, in any preset.

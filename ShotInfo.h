@@ -22,6 +22,7 @@ struct ShotInfo {
     std::string tags; // Separated by commas.
     bool skip = false; // Left out when practicing.
     bool save = false; // A shot to stop, so a goal is a miss.
+    int vary = 0; // Starts differently every time: 1 small, 2 medium, 3 large.
     float bestSeconds = 0; // Fastest goal, 0 for none.
     int bestSpeed = 0;     // Hardest shot in km/h, 0 for none.
     int streak = 0;        // Goals in a row, up to now.
@@ -71,7 +72,7 @@ struct ShotInfo {
     bool extra() const {
         return skip || save || !note.empty() || !tags.empty() || bestSeconds > 0 || bestSpeed > 0 || bestStreak > 0;
     }
-    bool empty() const { return name.empty() && tries == 0 && !extra(); }
+    bool empty() const { return name.empty() && tries == 0 && vary == 0 && !extra(); }
 
 private:
     static std::uint64_t NextId() {
@@ -135,6 +136,7 @@ bool Save(const std::filesystem::path& preset, const std::vector<State>& shots, 
             if (s.extra())
                 out << "x " << s.skip << ' ' << s.save << ' ' << s.bestSeconds << ' ' << s.bestSpeed << ' ' << s.streak << ' '
                     << s.bestStreak << '\t' << CleanName(s.tags, MaxNote) << '\t' << CleanName(s.note, MaxNote) << '\n';
+            if (s.vary > 0) out << "v " << s.vary << '\n'; // Always last. Skipped by older versions too.
         }
         out.close();
         if (!out) {
@@ -157,6 +159,10 @@ inline std::string WithoutScores(const std::string& bytes) {
         std::string key;
         fields >> key;
         const auto text = line.find('\t');
+        if (key == "v") {
+            result += line + '\n';
+            continue;
+        }
         if (key == "x") {
             std::string skip, save;
             fields >> skip >> save;
@@ -179,8 +185,15 @@ inline std::vector<std::pair<std::uint64_t, ShotInfo>> ReadAll(const std::filesy
     std::string line;
     if (!in || !std::getline(in, line) || line != Header) return saved;
     ShotInfo* last = nullptr;
+    ShotInfo* shot = nullptr;
     for (std::size_t count = 0; count < 200000 && std::getline(in, line); ++count) {
         std::istringstream fields(line);
+        if (line.rfind("v ", 0) == 0) {
+            const int vary = std::atoi(line.c_str() + 2);
+            if (shot && vary > 0 && vary <= 3) shot->vary = vary;
+            last = shot = nullptr;
+            continue;
+        }
         if (line.rfind("x ", 0) == 0) {
             ShotInfo extra;
             char kind = 0;
@@ -201,7 +214,7 @@ inline std::vector<std::pair<std::uint64_t, ShotInfo>> ReadAll(const std::filesy
             last = nullptr;
             continue;
         }
-        last = nullptr;
+        last = shot = nullptr;
         std::uint64_t key = 0;
         ShotInfo info;
         if (!(fields >> key >> info.tries >> info.goals >> info.recent)) continue;
@@ -210,7 +223,7 @@ inline std::vector<std::pair<std::uint64_t, ShotInfo>> ReadAll(const std::filesy
         std::getline(fields, info.name);
         info.name = CleanName(info.name);
         saved.emplace_back(key, info);
-        last = &saved.back().second;
+        last = shot = &saved.back().second;
     }
     return saved;
 }
