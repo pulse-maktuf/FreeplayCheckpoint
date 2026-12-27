@@ -155,16 +155,16 @@ std::vector<CheckpointPlugin::QuickMenuRow> CheckpointPlugin::quickMenuRows() {
 	if (!planRun.running() || playingPack()) {
 		rows.push_back({QuickMenuItem::NextShot, "Next shot", modes[currentPracticeMode()]});
 	}
+	if (currentPracticeMode() != Practice::SameShot) {
+		rows.push_back({QuickMenuItem::Tries, "Tries per shot", std::to_string(triesPerShot)});
+	}
 	if (std::any_of(shotInfo.begin(), shotInfo.end(), [](const ShotInfo& shot) { return shot.vary > 0; })) {
 		rows.push_back({QuickMenuItem::Varied, "Varied shots", variedShots ? "On" : "Off"});
 	}
 	static const char* amounts[] = {"Off", "Small", "Medium", "Large", "Custom"};
-	rows.push_back({QuickMenuItem::Mirror, "Randomly mirror", mirrorsLoads() ? "On" : "Off"});
-	rows.push_back({QuickMenuItem::Variation, "Training variance", amounts[quickMenu.variation]});
+	rows.push_back({QuickMenuItem::Mirror, "Random mirroring", mirrorsLoads() ? "On" : "Off"});
+	rows.push_back({QuickMenuItem::Variation, "Random changes", amounts[quickMenu.variation]});
 	rows.push_back({QuickMenuItem::BallLands, "When ball lands", resetOnBallGround ? "Load next try" : "Keep playing"});
-	if (currentPracticeMode() != Practice::SameShot) {
-		rows.push_back({QuickMenuItem::Tries, "Tries per shot", std::to_string(triesPerShot)});
-	}
 	if (rewindState.atCheckpoint && curCheckpoint < shotInfo.size()) {
 		if (currentPracticeMode() != Practice::SameShot) { // Otherwise nothing gets picked.
 			rows.push_back({QuickMenuItem::Skip, "Skip this shot", shotInfo[curCheckpoint].skip ? "Yes" : "No"});

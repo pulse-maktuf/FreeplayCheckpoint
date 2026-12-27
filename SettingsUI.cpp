@@ -230,18 +230,6 @@ void CheckpointPlugin::menuDeletePreset(const std::string& filename) {
 	});
 }
 
-void CheckpointPlugin::menuDeleteAllShots(const std::string& filename) {
-	runMenuAction([this, filename] {
-		if (cvarManager->getCvar("cpt_filename").getStringValue() != filename) {
-			report("the shot pack changed, so nothing was deleted");
-			return;
-		}
-		cvarManager->getCvar("cpt_allow_delete_all").setValue("1");
-		deleteAllCheckpoints({});
-		report("deleted all shots in this shot pack");
-	});
-}
-
 // Turns the menu's selection into one flag per shot. False if it is out of date.
 bool CheckpointPlugin::selectShots(const ShotSelection& selection, std::vector<bool>& selected) {
 	selected.assign(checkpoints.size(), false);
@@ -280,6 +268,34 @@ bool CheckpointPlugin::applyShotOrder(const ShotOrder::Order& order) {
 
 static std::string countShots(size_t count) {
 	return std::to_string(count) + (count == 1 ? " shot" : " shots");
+}
+
+// Picks a shot pack and shows its first shot, like the quick menu.
+void CheckpointPlugin::menuPickPreset(const std::string& preset) {
+	runMenuAction([this, preset] {
+		const bool show = !planRun.running() && enabledLoads(); // A plan picks its own shots.
+		if (show && rewindMode) { // The quick menu can go back to a moment you froze yourself.
+			quickMenu.browse = rewindState.atCheckpoint;
+			keepMoment();
+		}
+		if (loadedPreset.filename().string() != preset) {
+			cvarManager->getCvar("cpt_filename").setValue(preset);
+		} else {
+			curCheckpoint = 0;
+			rewindState.atCheckpoint = rewindState.atCheckpoint && !show;
+		}
+		if (!show) {
+			return;
+		}
+		if (checkpoints.empty()) {
+			if (quickMenu.away) { // Nothing to show, but the moment can be saved here.
+				backToMoment();
+			}
+		} else if (!rewindState.atCheckpoint) { // Otherwise it is already on screen.
+			hasQuickCheckpoint = false;
+			loadCurCheckpoint();
+		}
+	});
 }
 
 void CheckpointPlugin::menuGoToShot(const ShotSelection& selection) {

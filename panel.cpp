@@ -80,10 +80,15 @@ void CheckpointPlugin::refreshPanel(CanvasWrapper& canvas, double now) {
 				panel.info = infoRevision;
 				panel.shots = shotsRevision;
 				panel.goals = learnGoals();
-				panel.learned = static_cast<int>(std::count_if(shotInfo.begin(), shotInfo.end(),
-					[this](const ShotInfo& info) { return Practice::Learned(info, panel.goals); }));
+				panel.learned = panel.total = 0;
+				for (size_t i = 0; i < shotInfo.size(); i++) {
+					if (copyOf(i) == i) { // Without varied copies.
+						panel.total++;
+						panel.learned += Practice::Learned(shotInfo[i], panel.goals) ? 1 : 0;
+					}
+				}
 			}
-			learned = std::to_string(panel.learned) + " of " + std::to_string(shotInfo.size()) + " shots learned";
+			learned = std::to_string(panel.learned) + " of " + std::to_string(panel.total) + " shots learned";
 		}
 		const float big = scale * 1.3f;
 		panel.dot = static_cast<int>(8 * scale);

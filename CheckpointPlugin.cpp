@@ -1771,7 +1771,7 @@ void CheckpointPlugin::renderCorner(CanvasWrapper canvas) {
 		text("Step " + std::to_string(planRun.step() + 1) + " of " + std::to_string(planSteps().size()) + ", " + planTimeLeft(), smallText);
 	}
 	if (shotMirrored || shotVaried) {
-		text(!shotVaried ? "Mirrored" : shotMirrored ? "Mirrored, different start" : "Different start", smallText);
+		text(!shotVaried ? "Mirrored" : shotMirrored ? "Mirrored, varied" : "Varied", smallText);
 	}
 	const auto& info = shotInfo[curCheckpoint];
 	std::string title = info.name;

@@ -251,7 +251,7 @@ void CheckpointPlugin::finishAttempt() {
 					session.learned++;
 					if (planRun.running()) {
 						learnedShot = true;
-						shotMessage = "You learned " + (info.name.empty() ? "shot " + std::to_string(&info - shotInfo.data() + 1) : info.name) + ": " +
+						shotMessage = "You learned " + (info.name.empty() ? "shot " + shotNumber(static_cast<size_t>(&info - shotInfo.data())) : info.name) + ": " +
 							std::to_string(info.recentGoals()) + " of your last " + std::to_string(std::min(info.tries, 10)) +
 							(info.save ? " were saves!" : " went in!");
 					}

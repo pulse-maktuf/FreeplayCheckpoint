@@ -264,6 +264,10 @@ TagShots::List CheckpointPlugin::findTagShots(const Trainer::Step& step) {
 		const auto shots = ShotInfoStore::ReadAll(getPresetPath(preset));
 		for (size_t i = 0; i < shots.size(); i++) {
 			const auto& info = shots[i].second;
+			if (!variedShots && info.vary > 0 && std::any_of(shots.begin(), shots.end(), [&](const auto& other) {
+					return other.second.vary == 0 && other.first == shots[i].first; })) {
+				continue; // A varied copy, and those are off.
+			}
 			if (!info.skip && !info.tags.empty() && TagShots::Match(ShotTags::Split(info.tags), wanted, step.all)) {
 				found.add({preset, shots[i].first, i}, info);
 			}

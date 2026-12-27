@@ -47,7 +47,7 @@ While frozen, a small mark in the corner shows whether you have a flip from that
 it means the flip runs out, and no time means nothing limits it, like after a flip reset.
 
 **Quick menu:** press the freeze button again while frozen to change the shot pack, which shot comes
-next, random mirroring, training variance, and whether a landing ball loads the next try, or to start your practice plan (press twice) without opening the plugin menu. Up/down picks a line, left/right changes it.
+next, random mirroring, random changes, and whether a landing ball loads the next try, or to start your practice plan (press twice) without opening the plugin menu. Up/down picks a line, left/right changes it.
 While you go through your shot packs, you see the first shot of each one. Drive to play it. If you froze a moment of your own,
 **Your frozen moment** takes you back to it, for example to save it in that shot pack.
 Drive to close the menu and play. Nothing is saved or deleted while it is open.
@@ -154,10 +154,10 @@ Point at the `(?)` next to a setting to see what it does.
     the ones you miss more often. **Tries per shot** sets how often you play a shot before it changes.
   - **Every try**: load the next try after a goal or a save, or when the ball lands, with an optional
     **countdown**. A save ends 2 seconds after your first touch, or right away if the ball goes in.
-  - To vary only some shots, tick them on the **Shots** tab and use **Edit... > Start**. The car is then turned
+  - To vary only some shots, tick them on the **Shots** tab and use **Edit... > Variation**. The car is then turned
     on every try, and stands a bit to the side and back. The ball stays the same. You can change the
     shots themselves, or keep them and add a second one after each that changes. This is saved in the shot pack and goes along when you share it.
-  - **Training variance**: varies the ball and car a little when the shot starts.
+  - **Random changes**: varies the ball and car a little on every shot.
 - **Import a training pack**: on the Shots tab, **Add shots > Make a shot pack from a training pack** makes a shot pack with every shot of
   a pack. Pick a favorite or one of your own, or paste any code. If the game has no copy of that pack yet, the plugin
   opens it for a few seconds and takes you back to Freeplay. Shots start with 100 boost, and time limits are left out.
@@ -168,16 +168,17 @@ Point at the `(?)` next to a setting to see what it does.
     interfering with bakkesmod default commands.
   - **Only delete shots from this menu**: `cpt_do_checkpoint` no longer deletes
     a frozen checkpoint when held.
+  - **In Custom Training**: only freeze and rewind, also save and load your own shots, or nothing. With your own
+    shots, the buttons only move through those while frozen; while driving, they change the shot of the pack as usual.
   - How to save shots from a replay.
 - **Settings**:
   - **Show boost while rewinding** (default on): shows the boost flame if the player was
     boosting while recording. Does not affect checkpoints.
   - **Refill boost pads when loading a shot**: respawns field boost pads in Freeplay.
     The car's recorded boost amount is still restored (`cpt_respawn_boost_on_checkpoint`).
-  - **Use saved shots in Custom Training**: allows saving and loading in training packs. While frozen, your
-    buttons only move through your own shots; while driving, they change the shot of the pack as usual.
+  - **Text on screen**: what the corner text, the messages and the plan panel show, their size and their place.
   - **Messages on screen** (`cpt_message_x`, `cpt_message_y`): moves the messages, for example when a controller overlay is in the way.
-  - Rewind length, and what the corner text shows while frozen, its size and its place.
+  - Rewind length.
   - **Advanced**: recording detail, active-dodge restore and debugging tools.
 
 **Other CVars**

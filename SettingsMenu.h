@@ -165,7 +165,7 @@ public:
 	virtual void menuRenamePreset(const std::string& name) = 0;
 	virtual void menuClonePreset() = 0;
 	virtual void menuDeletePreset(const std::string& filename) = 0;
-	virtual void menuDeleteAllShots(const std::string& filename) = 0;
+	virtual void menuPickPreset(const std::string& preset) = 0;
 	virtual void menuGoToShot(const ShotSelection& selection) = 0;
 	virtual void menuDeleteShots(const ShotSelection& selection) = 0;
 	virtual void menuUndoDeleteShots() = 0;

@@ -400,9 +400,7 @@ bool SettingsMenu::presetList(SettingsMenuHost& host) {
 		ImGui::SameLine(font * 2.0f);
 		const bool current = preset == state.currentPreset;
 		if (ImGui::Selectable(presetLabel(preset).c_str(), current, 0, ImVec2(font * 28.0f, 0))) {
-			if (!current) {
-				host.menuSet("cpt_filename", preset);
-			}
+			host.menuPickPreset(preset);
 			picked = true;
 		}
 		ImGui::SameLine(font * 31.0f);
@@ -568,23 +566,6 @@ void SettingsMenu::presetBar(SettingsMenuHost& host) {
 			}
 			ImGui::EndMenu();
 		}
-		if (ImGui::BeginMenu("Copy all shots to", !empty)) {
-			for (const auto& preset : state.presets) {
-				blockTitle(static_cast<size_t>(&preset - state.presets.data()));
-				if (preset != state.currentPreset && ImGui::MenuItem(presetLabel(preset).c_str())) {
-					ShotSelection all;
-					all.revision = state.shotsRevision;
-					for (int i = 0; i < state.shotCount; i++) {
-						all.shots.push_back(static_cast<size_t>(i));
-					}
-					host.menuSendShots(all, preset, true);
-				}
-			}
-			if (state.presets.size() <= 1) {
-				ImGui::TextUnformatted("Make another shot pack first.");
-			}
-			ImGui::EndMenu();
-		}
 		ImGui::Separator();
 		if (ImGui::MenuItem("Share as a file")) {
 			host.menuExport(false);
@@ -602,10 +583,6 @@ void SettingsMenu::presetBar(SettingsMenuHost& host) {
 		}
 		if (state.canUndoReset && ImGui::MenuItem("Undo reset")) {
 			host.menuUndoReset();
-		}
-		if (ImGui::MenuItem("Delete all shots...", nullptr, false, !empty)) {
-			confirmTarget = state.currentPreset;
-			open = "Delete all shots?";
 		}
 		if (ImGui::MenuItem("Delete shot pack...", nullptr, false, state.presets.size() > 1)) {
 			confirmTarget = state.currentPreset;
@@ -642,10 +619,6 @@ void SettingsMenu::presetBar(SettingsMenuHost& host) {
 	if (confirmPopup("Delete shot pack?", "Delete \"" + presetLabel(confirmTarget) +
 		"\" and every shot in it? A backup is kept, so you can bring it back with Backups.", "Delete it")) {
 		host.menuDeletePreset(confirmTarget);
-	}
-	if (confirmPopup("Delete all shots?", "Delete every shot in \"" + presetLabel(confirmTarget) +
-		"\", including locked ones? A backup is kept, so you can bring them back with Backups.", "Delete them all")) {
-		host.menuDeleteAllShots(confirmTarget);
 	}
 	SettingsMenuTraining training;
 	if (pickTraining("Import a training pack", "Makes a shot pack with every shot of a training pack.", true, training)) {
@@ -854,7 +827,10 @@ void SettingsMenu::setupControlsButton(SettingsMenuHost& host) {
 	} else {
 		ImGui::TextColored(WARN, "Some controls aren't working yet. Click the button below to set them up.");
 	}
-	const ImVec2 size(ImGui::GetFontSize() * 24.0f, ImGui::GetFontSize() * 2.4f);
+	if (ready && !customized) {
+		return;
+	}
+	const ImVec2 size(ImGui::GetFontSize() * 24.0f, ready ? 0 : ImGui::GetFontSize() * 2.4f);
 	if (ImGui::Button("USE RECOMMENDED CONTROLS", size)) {
 		if (customized) {
 			ImGui::OpenPopup("Replace your buttons?");
@@ -901,9 +877,9 @@ void SettingsMenu::tour(SettingsMenuHost& host) {
 		ImGui::TextUnformatted("Pick a shot pack:");
 		presetPicker(host);
 		ImGui::Spacing();
-		point("Go to Freeplay. For the next shot, " + press("cpt_next_checkpoint") + ".");
-		point("Drive to start playing it.");
-		point("To try it again, " + press("cpt_do_checkpoint") + ".");
+		point("Do this in Freeplay, and you see its first shot right away.");
+		point("Drive to play it. To try it again, " + press("cpt_do_checkpoint") + ".");
+		point("For the next shot, " + press("cpt_next_checkpoint") + " while the game is frozen.");
 		if (std::any_of(state.bindings.begin(), state.bindings.end(), [](const auto& b) { return !b.second.key.empty() && !b.second.applied; })) {
 			ImGui::Spacing();
 			setupControlsButton(host);
@@ -915,7 +891,7 @@ void SettingsMenu::tour(SettingsMenuHost& host) {
 	} else {
 		point("To save your own shot, freeze, steer left to go back in time and " + press("cpt_do_checkpoint") + ".");
 		point("On the Shots tab, tick shots and click Edit... to change several at once.");
-		point("There, Start makes a shot begin a bit differently on every try.");
+		point("There, Variation makes a shot start a bit differently on every try.");
 		ImGui::Spacing();
 		if (ImGui::Button("Open the Shots tab")) {
 			goToShots = true;
@@ -1463,7 +1439,7 @@ void SettingsMenu::shotsTab(SettingsMenuHost& host) {
 			const char* options[] = {"Leave as it is", "Always the same", "A bit different", "Different", "Very different"};
 			int at = shotEdit.vary + 1;
 			ImGui::AlignTextToFramePadding();
-			ImGui::TextUnformatted("Start");
+			ImGui::TextUnformatted("Variation");
 			ImGui::SameLine(column);
 			ImGui::SetNextItemWidth(width);
 			ImGui::Combo("##editvary", &at, options, 5);
@@ -1770,15 +1746,6 @@ void SettingsMenu::controlsTab(SettingsMenuHost& host) {
 		host.menuRemoveControls();
 	}
 
-	heading("Save shots from a replay");
-	const std::string save = press("cpt_do_checkpoint");
-	const std::string copy = press("cpt_copy");
-	const std::string paste = press("cpt_paste");
-	ImGui::TextWrapped("Open a replay, watch the player with their own camera, and pause at the right moment.");
-	ImGui::BulletText("To save the shot in the shot pack you are using, %s.", save.c_str());
-	ImGui::BulletText("Or to copy it, %s. You can paste it in a chat.", copy.c_str());
-	ImGui::BulletText("To try a copied shot, go to Freeplay and %s.", paste.c_str());
-
 	heading("When the buttons work");
 	static const char* IGNORE_CVARS[] = {"cpt_ignore_prev", "cpt_ignore_next", "cpt_ignore_freeze_ball"};
 	bool onlyFrozen = true;
@@ -1793,8 +1760,25 @@ void SettingsMenu::controlsTab(SettingsMenuHost& host) {
 	helpMarker("Recommended. Stops these buttons from interrupting you while you are driving.");
 	checkbox(host, "Only delete shots from this menu", "cpt_disable_delete_on_dpad_down",
 		("While frozen on a saved shot, you can also delete it: " + press("cpt_do_checkpoint") + " and hold for half a second.\nTick this so that never happens by accident.").c_str());
-	checkbox(host, "Turn off in Custom Training", "cpt_disable_training", "The plugin's buttons do nothing in training packs.\nPractice plans still work there.");
+	const int training = toInt(host.menuGet("cpt_disable_training")) != 0 ? 2 : toInt(host.menuGet("cpt_training_checkpoints")) != 0 ? 1 : 0;
+	const int picked = combo("In Custom Training", {"Freeze and rewind", "Also my saved shots", "Off"}, training,
+		"Also my saved shots: save and load your own shots in a training pack. While frozen, your buttons only move through your own shots. While driving, they change the shot of the pack as usual.\nOff: the plugin's buttons do nothing there. Practice plans still work.");
+	if (picked >= 0) {
+		host.menuSet("cpt_disable_training", picked == 2 ? "1" : "0");
+		host.menuSet("cpt_training_checkpoints", picked == 1 ? "1" : "0");
+	}
 	checkbox(host, "Turn off in workshop maps", "cpt_disable_workshop", "The plugin's buttons do nothing in workshop maps.");
+
+	ImGui::Dummy(ImVec2(0, ImGui::GetFontSize() * 0.4f));
+	if (ImGui::CollapsingHeader("How to save shots from a replay")) {
+		const std::string save = press("cpt_do_checkpoint");
+		const std::string copy = press("cpt_copy");
+		const std::string paste = press("cpt_paste");
+		ImGui::TextWrapped("Open a replay, watch the player with their own camera, and pause at the right moment.");
+		ImGui::BulletText("To save the shot in the shot pack you are using, %s.", save.c_str());
+		ImGui::BulletText("Or to copy it, %s. You can paste it in a chat.", copy.c_str());
+		ImGui::BulletText("To try a copied shot, go to Freeplay and %s.", paste.c_str());
+	}
 }
 
 // Returns the option the user picked, or -1.
@@ -1827,8 +1811,8 @@ void SettingsMenu::variationSection(SettingsMenuHost& host) {
 	if (customVariation && current != Off) {
 		current = Custom;
 	}
-	const int picked = combo("Training variance", {"Off", "Small", "Medium", "Large", "Custom"}, current,
-		"Changes the direction and speed of the ball and your car a little every time,\nso you learn the shot and not just one exact hit.");
+	const int picked = combo("Random changes", {"Off", "Small", "Medium", "Large", "Custom"}, current,
+		"Changes the direction and speed of the ball and your car a little every time,\nso you learn the shot and not just one exact hit.\nThis is for every shot. For only some, tick them on the Shots tab and use Edit... > Variation.");
 	if (picked >= 0) {
 		customVariation = picked == Custom;
 		if (picked == Custom ? !any && !Spins(now) : picked != Off) {
@@ -2927,29 +2911,25 @@ void SettingsMenu::trainingTab(SettingsMenuHost& host) {
 		slider(host, "Countdown", "cpt_countdown", 0, 5, "%d seconds",
 			("Counts down before each try and then starts it by itself.\nTo stop it and stay on the shot, " + load + ".").c_str(), true);
 		variationSection(host);
-		checkbox(host, "Randomly mirror shots", "cpt_mirror_loads", "Sometimes flips the shot to the other side, so you practice both.\nIn a plan, each step can have its own choice.");
+		checkbox(host, "Random mirroring", "cpt_mirror_loads", "Sometimes flips the shot to the other side, so you practice both.\nIn a plan, each step can have its own choice.");
 	}
 
 	if (section("Your progress", false)) {
 		slider(host, "Goals or saves to learn a shot", "cpt_mastery", 0, 10, "%d of the last 10 tries",
 			"During a practice plan, you move on when you learn a shot, and it stops coming up until the rest are learned too.\nOutside a plan nothing changes, and you get no messages about it.\nEach step of a plan can also have its own number.", true);
 		if (mastery > 0 && state.shots && !state.shots->empty()) {
-			const auto learned = std::count_if(state.shots->begin(), state.shots->end(),
-				[mastery](const SettingsMenuShot& s) { return s.recentGoals >= mastery; });
-			ImGui::Text("%d of %d shots learned in this shot pack", static_cast<int>(learned), static_cast<int>(state.shots->size()));
+			int learned = 0, count = 0; // Without varied copies, like everywhere else.
+			for (const auto& shot : *state.shots) {
+				count += shot.copy ? 0 : 1;
+				learned += !shot.copy && shot.recentGoals >= mastery ? 1 : 0;
+			}
+			ImGui::Text("%d of %d shots learned in this shot pack", learned, count);
 		}
 		progressSection(host);
 		ImGui::Spacing();
-		const bool needed = mode == 3 || mastery > 0;
-		beginDisabled(needed);
-		if (needed) {
-			bool on = true;
-			ImGui::Checkbox("Count my goals", &on);
-		} else {
+		if (mode != 3 && mastery == 0) { // Those need it, so then it's always on.
 			checkbox(host, "Count my goals", "cpt_track_goals", "Counts tries and goals for each saved shot in Freeplay.\nSee them on the Shots tab and on screen while frozen.");
 		}
-		endDisabled();
-		tooltip(needed ? "Learning shots and \"Ones I miss more often\" need this." : nullptr);
 		checkbox(host, "Show my best try", "cpt_show_ghost",
 			"Draws the path of your fastest goal on each shot, until you close the game.\nTurn it off if your game runs slower with it.");
 		resetButton(host);
@@ -2962,44 +2942,45 @@ void SettingsMenu::settingsTab(SettingsMenuHost& host) {
 		"Shows your boost flame at the moments you were boosting.");
 	checkbox(host, "Refill boost pads when loading a shot", "cpt_respawn_boost_on_checkpoint",
 		"Brings back every boost pad on the field each time you load a shot. Freeplay only.");
-	checkbox(host, "Use saved shots in Custom Training", "cpt_training_checkpoints",
-		"Lets you save and load your own shots while playing a training pack.\nWhile frozen, your buttons only move through your own shots. While driving, they change the shot of the pack as usual.");
 	slider(host, "How far back you can rewind", "cpt_history_length", 10, 120, "%d seconds", "Longer uses more memory.");
 
-	heading("Text in the corner while frozen");
-	const int show = std::min(std::max(toInt(host.menuGet("cpt_corner")), 0), 2);
-	const int picked = combo("Show", {"Everything", "Only the shot number", "Nothing"}, show,
-		"Everything is the shot number, your goals, whether you have a flip, and your note.");
-	if (picked >= 0) {
-		host.menuSet("cpt_corner", std::to_string(picked));
-	}
-	if (show != 2) {
-		slider(host, "Size", "cpt_corner_size", 50, 150, "%d%%", "Freeze in Freeplay to see it change.");
-		slider(host, "Left or right", "cpt_corner_x", 0, 95, "%d%%", "How far from the left side of the screen.");
-		slider(host, "Up or down", "cpt_corner_y", 0, 90, "%d%%", "How far from the top of the screen.");
-	}
-
-	heading("Messages on screen");
-	slider(host, "Left or right##message", "cpt_message_x", 0, 100, "%d%%", "50% is the middle. In Freeplay you see it change.");
-	slider(host, "Up or down##message", "cpt_message_y", 0, 90, "%d%%", "How far from the top. Move them if something else is in the way, like a controller overlay.");
-
-	heading("Panel during a practice plan");
-	const int panel = std::min(std::max(toInt(host.menuGet("cpt_panel")), 0), 2);
-	const int pickedPanel = combo("Show##panel", {"Everything", "One line", "Nothing"}, panel,
-		"Your step, the time left and your goals. If your game runs slower with it, pick One line.");
-	if (pickedPanel >= 0) {
-		host.menuSet("cpt_panel", std::to_string(pickedPanel));
-	}
-	if (panel != 2) {
-		slider(host, "Size##panel", "cpt_panel_size", 50, 150, "%d%%", "Start a plan to see it change.");
-		const int place = std::min(std::max(toInt(host.menuGet("cpt_panel_place")), 0), 2);
-		const int pickedPlace = combo("Place##panel", {"Bottom left", "Top right", "Somewhere else"}, place, "Where the panel is on your screen.");
-		if (pickedPlace >= 0) {
-			host.menuSet("cpt_panel_place", std::to_string(pickedPlace));
+	ImGui::Dummy(ImVec2(0, ImGui::GetFontSize() * 0.4f));
+	if (ImGui::CollapsingHeader("Text on screen: what you see, size and place")) {
+		heading("Text in the corner while frozen");
+		const int show = std::min(std::max(toInt(host.menuGet("cpt_corner")), 0), 2);
+		const int picked = combo("Show", {"Everything", "Only the shot number", "Nothing"}, show,
+			"Everything is the shot number, your goals, whether you have a flip, and your note.");
+		if (picked >= 0) {
+			host.menuSet("cpt_corner", std::to_string(picked));
 		}
-		if (place == 2) {
-			slider(host, "Left or right##panel", "cpt_panel_x", 0, 100, "%d%%", "0% is all the way to the left.");
-			slider(host, "Up or down##panel", "cpt_panel_y", 0, 100, "%d%%", "0% is all the way to the top.");
+		if (show != 2) {
+			slider(host, "Size", "cpt_corner_size", 50, 150, "%d%%", "Freeze in Freeplay to see it change.");
+			slider(host, "Left or right", "cpt_corner_x", 0, 95, "%d%%", "How far from the left side of the screen.");
+			slider(host, "Up or down", "cpt_corner_y", 0, 90, "%d%%", "How far from the top of the screen.");
+		}
+
+		heading("Messages on screen");
+		slider(host, "Left or right##message", "cpt_message_x", 0, 100, "%d%%", "50% is the middle. In Freeplay you see it change.");
+		slider(host, "Up or down##message", "cpt_message_y", 0, 90, "%d%%", "How far from the top. Move them if something else is in the way, like a controller overlay.");
+
+		heading("Panel during a practice plan");
+		const int panel = std::min(std::max(toInt(host.menuGet("cpt_panel")), 0), 2);
+		const int pickedPanel = combo("Show##panel", {"Everything", "One line", "Nothing"}, panel,
+			"Your step, the time left and your goals. If your game runs slower with it, pick One line.");
+		if (pickedPanel >= 0) {
+			host.menuSet("cpt_panel", std::to_string(pickedPanel));
+		}
+		if (panel != 2) {
+			slider(host, "Size##panel", "cpt_panel_size", 50, 150, "%d%%", "Start a plan to see it change.");
+			const int place = std::min(std::max(toInt(host.menuGet("cpt_panel_place")), 0), 2);
+			const int pickedPlace = combo("Place##panel", {"Bottom left", "Top right", "Somewhere else"}, place, "Where the panel is on your screen.");
+			if (pickedPlace >= 0) {
+				host.menuSet("cpt_panel_place", std::to_string(pickedPlace));
+			}
+			if (place == 2) {
+				slider(host, "Left or right##panel", "cpt_panel_x", 0, 100, "%d%%", "0% is all the way to the left.");
+				slider(host, "Up or down##panel", "cpt_panel_y", 0, 100, "%d%%", "0% is all the way to the top.");
+			}
 		}
 	}
 

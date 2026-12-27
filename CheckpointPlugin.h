@@ -412,7 +412,7 @@ private:
 		float done = 0; // Of the time.
 		int x = 0, y = 0, width = 0, height = 0;
 		int pad = 0, line = 0, dot = 0, dotsY = 0, bar = 0, barY = 0;
-		int info = -1, shots = -1, goals = -1, learned = 0; // Counted for this state of the preset.
+		int info = -1, shots = -1, goals = -1, learned = 0, total = 0; // Counted for this state of the preset.
 	} panel;
 	void registerPanelCVars();
 	void refreshPanel(CanvasWrapper& canvas, double now);
@@ -595,7 +595,7 @@ private:
 	void menuRenamePreset(const std::string& name) override;
 	void menuClonePreset() override;
 	void menuDeletePreset(const std::string& filename) override;
-	void menuDeleteAllShots(const std::string& filename) override;
+	void menuPickPreset(const std::string& preset) override;
 	void menuGoToShot(const ShotSelection& selection) override;
 	void menuDeleteShots(const ShotSelection& selection) override;
 	void menuUndoDeleteShots() override;
