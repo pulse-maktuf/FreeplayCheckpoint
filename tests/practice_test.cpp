@@ -235,33 +235,62 @@ int main() {
         struct V { float X, Y, Z; };
         struct R { int Pitch, Yaw, Roll; };
         struct Car { V location, velocity; R rotation; };
-        const auto speed = [](const V& v) { return std::sqrt(v.X * v.X + v.Y * v.Y + v.Z * v.Z); };
+        const auto near = [](float a, float b, float by) { return std::fabs(a - b) < by; };
+        const auto part = [](int angle) { return angle * 6.2831853f / 65536; };
         for (int amount = 1; amount <= 3; ++amount)
-            for (float a = -1; a <= 1; a += 0.25f)
+            for (float a = -1; a <= 1; a += 0.125f)
                 for (float b = -1; b <= 1; b += 0.25f)
                     for (int yaw = -32768; yaw < 32768; yaw += 4096)
-                        for (float x : {0.0f, 3650.0f, -3900.0f}) {
-                            const float r = yaw * 6.2831853f / 65536;
-                            const Car was{{x, 100, 17}, {std::cos(r) * 1000, std::sin(r) * 1000, 0}, {-100, yaw, 0}};
-                            Car now = was;
-                            Variation::VaryStart(now, amount, a, b, a);
-                            const auto& most = Variation::START[amount - 1];
-                            const float moved = std::hypot(now.location.X - was.location.X, now.location.Y - was.location.Y);
-                            assert(moved <= most.side + 0.01f && now.location.Z == 17);
-                            assert(x == 0 ? moved > most.side * 0.39f : x > 0 ? now.location.X < 3700 : moved == 0);
-                            assert(std::fabs(speed(now.velocity) / 1000 - 1) <= most.speed + 0.001f);
-                            // Still drives the way it points.
-                            const float n = now.rotation.Yaw * 6.2831853f / 65536;
-                            assert(std::fabs(std::cos(n) * now.velocity.Y - std::sin(n) * now.velocity.X) < 1);
-                            assert(now.rotation.Yaw >= -32768 && now.rotation.Yaw <= 32768 && now.rotation.Yaw != yaw);
+                        for (float speed : {0.0f, 1400.0f}) {
+                            const auto& change = Variation::START[amount - 1];
+                            const float r = part(yaw), share = speed > 0 ? 0.35f : 1.0f;
+                            const Car was{{0, 100, 17}, {std::cos(r) * speed, std::sin(r) * speed, 0}, {-100, yaw, 0}};
+                            Car car = was;
+                            Variation::VaryStart(car, amount, a, b, b);
+                            const float turned = std::remainder(part(car.rotation.Yaw - yaw), 6.2831853f) * 57.29578f;
+                            assert(std::fabs(turned) > change.leastTurn * share - 0.1f && std::fabs(turned) < change.mostTurn * share + 0.1f && (turned > 0) == (a >= 0));
+                            const float dx = car.location.X - was.location.X, dy = car.location.Y - was.location.Y;
+                            const float side = dy * std::cos(r) - dx * std::sin(r), back = -(dx * std::cos(r) + dy * std::sin(r));
+                            assert(side * turned <= 0.1f && std::fabs(side) <= change.mostSide * share + 0.1f); // To the other side of the turn.
+                            assert(back > -0.1f && back <= change.mostBack + 0.1f && (speed == 0 || back < 0.1f));
+                            assert(near(car.location.Z, 17, 1.5f) && near(static_cast<float>(car.rotation.Roll), 0, 90));
+                            const float n = part(car.rotation.Yaw); // Still drives the way it points.
+                            assert(near(std::hypot(car.velocity.X, car.velocity.Y), speed, 1) && near(std::cos(n) * car.velocity.Y, std::sin(n) * car.velocity.X, 1));
                         }
-        const Car wall{{4080, 0, 900}, {0, 0, 1000}, {16384, 0, 16384}};
-        Car now = wall;
-        Variation::VaryStart(now, 3, 1, 1, 1);
-        assert(now.location.X == 4080 && now.rotation.Yaw == 0 && now.velocity.X == 0 && now.velocity.Z > 1000);
-        now = wall;
-        Variation::VaryStart(now, 0, 1, 1, 1);
-        assert(now.velocity.Z == 1000);
+        // On a wall it stays on the wall, whichever way it drives.
+        for (float x : {-4070.0f, 4070.0f})
+            for (int a = 0; a < 65536; a += 1024) {
+                const float t = part(a), sn = std::sin(t), cs = std::cos(t), in = x > 0 ? -1.0f : 1.0f; // Up points into the field.
+                const float fy = cs, fz = sn, ly = -in * sn, lz = in * cs; // Across is up x front.
+                const float flat = std::fabs(fy);
+                if (flat < 0.01f) continue;
+                Car car{{x, 0, 900}, {0, fy * 1000, fz * 1000}, {static_cast<int>(std::atan2(fz, flat) / part(1)),
+                    static_cast<int>(std::atan2(fy, 0.0f) / part(1)), static_cast<int>(std::atan2(-lz, 0.0f) / part(1))}};
+                (void)ly;
+                const R before = car.rotation;
+                Variation::VaryStart(car, 3, 1, 1, 1);
+                assert(near(car.location.X, x, 1) && near(car.velocity.X, 0, 3) && near(std::hypot(car.velocity.Y, car.velocity.Z), 1000, 2));
+                assert(car.location.Z > 400 && car.location.Z < 1600);
+                const float p = part(car.rotation.Pitch), y = part(car.rotation.Yaw), r = part(car.rotation.Roll);
+                assert(near(-std::cos(r) * std::sin(p) * std::cos(y) - std::sin(r) * std::sin(y), in, 0.01f)); // Wheels still on it.
+                assert(near(std::sin(p) * 1000, car.velocity.Z, 3) && (before.Pitch != car.rotation.Pitch || before.Yaw != car.rotation.Yaw));
+            }
+        // In a curve it only turns, and next to a wall it stays in the field.
+        Car car{{3990, 0, 150}, {500, 0, 500}, {8192, 0, 0}};
+        Variation::VaryStart(car, 3, 1, 1, 1);
+        assert(car.location.X == 3990 && car.location.Z == 150 && car.rotation.Yaw != 0);
+        for (float a : {-1.0f, 1.0f}) {
+            car = {{3690, 0, 17}, {0, 0, 0}, {0, 16384, 0}};
+            Variation::VaryStart(car, 3, a, 1, 1);
+            assert(car.location.X < 3700 && car.rotation.Yaw != 16384);
+        }
+        car = {{0, 0, 17}, {1000, 0, 0}, {0, 0, 0}};
+        Variation::VaryStart(car, 0, 1, 1, 1);
+        assert(car.location.X == 0 && car.rotation.Yaw == 0);
+        const Car ball{{10, 0, 160}, {1000, 0, 0}, {}}, away{{10, 0, 160}, {-500, 0, 0}, {}};
+        assert(Variation::Carries(car, ball) && !Variation::Carries(car, away));
+        Variation::VaryStart(car, 3, 1, 1, 1, true);
+        assert(car.location.X == 0 && car.location.Y == 0 && car.rotation.Yaw > 0 && car.rotation.Yaw < 1800);
     }
     { // The online list and presets as text.
         const auto packs = ShotPacks::ParseIndex("flip-resets.fpc|2026-12-30|Flip resets|https://youtu.be/abc_D-1\r\n"

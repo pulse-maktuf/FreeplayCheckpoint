@@ -977,7 +977,8 @@ void CheckpointPlugin::loadShot(bool mirrored) {
 	const bool varied = vary > 0 && !dodge; // A flip in progress has to match its shot exactly.
 	if (varied) {
 		const auto any = [] { return rand() * 2.0f / RAND_MAX - 1.0f; };
-		Variation::VaryStart(checkpoint.car.actorState, vary, any(), any(), any());
+		Variation::VaryStart(checkpoint.car.actorState, vary, any(), any(), any(),
+			Variation::Carries(checkpoint.car.actorState, checkpoint.ball));
 	}
     loadCheckpointState(checkpoint, dodge);
 	rewindState.atCheckpoint = true;

@@ -1353,7 +1353,7 @@ void SettingsMenu::shotsTab(SettingsMenuHost& host) {
 			ImGui::SameLine(column);
 			ImGui::SetNextItemWidth(width);
 			ImGui::Combo("##editvary", &at, options, 5);
-			tooltip("Your car starts at another angle and a bit to the side on every try. The ball stays the same.\nIt's saved in the shot pack, so it goes along when you share it.");
+			tooltip("Your car is turned a bit on every try, and stands a bit to the side and back. The ball stays the same.\nIt's saved in the shot pack, so it goes along when you share it.");
 			shotEdit.vary = at - 1;
 			if (shotEdit.vary > 0 && !one) {
 				ImGui::Checkbox("Only every second shot", &shotEdit.everySecond);
