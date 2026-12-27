@@ -694,38 +694,59 @@ void SettingsMenu::packsPopup(SettingsMenuHost& host) {
 		return;
 	}
 	const float font = ImGui::GetFontSize();
-	ImGui::TextUnformatted("New shots for Maktuf's videos, and packs that come with the plugin. Your own shot packs stay as they are.");
+	ImGui::TextUnformatted("New shots from videos, and packs that come with the plugin. Your own shot packs stay as they are.");
 	ImGui::Spacing();
 	ImGui::BeginChild("packs", ImVec2(font * 48.0f, font * 18.0f), true);
-	ImGui::TextUnformatted("From Maktuf's videos");
-	ImGui::Separator();
+	std::vector<ShotPacks::Pack> online;
 	if (state.packs) {
 		for (const auto& entry : *state.packs) {
-			ImGui::PushID(entry.pack.file.c_str());
-			const bool latest = entry.added == ShotPacks::Added::Yes;
-			const bool older = entry.added == ShotPacks::Added::Older;
-			if (ImGui::Button(latest ? "Again" : older ? "Update" : "Add")) {
-				host.menuAddPack(entry.pack.file);
-			}
-			tooltip(latest ? "You have this one. Adds it again if you deleted or changed it." :
-				older ? "There is a newer version. If shots changed, it's added next to yours, so nothing is lost." : nullptr);
-			ImGui::SameLine(font * 5.0f);
-			ImGui::TextUnformatted(entry.pack.title.c_str());
-			ImGui::SameLine(font * 32.0f);
-			ImGui::TextDisabled("%s", entry.pack.date.c_str());
-			if (!entry.pack.video.empty()) {
-				ImGui::SameLine(font * 39.0f);
-				if (ImGui::Button("Watch video")) {
-					host.menuOpenVideo(entry.pack.video);
-				}
-			}
-			ImGui::PopID();
+			online.push_back(entry.pack);
 		}
 	}
-	if (!state.packs || state.packs->empty()) {
-		ImGui::TextDisabled("Nothing here yet.");
+	for (const auto& creator : ShotPacks::Creators(online)) {
+		ImGui::PushID(creator.c_str());
+		ImGui::TextUnformatted(("From " + creator + "'s videos").c_str());
+		const auto first = std::find_if(online.begin(), online.end(), [&creator](const ShotPacks::Pack& p) { return p.creator == creator && !p.channel.empty(); });
+		if (first != online.end()) {
+			ImGui::SameLine(font * 39.0f);
+			if (ImGui::SmallButton("Channel")) {
+				host.menuOpenVideo(first->channel);
+			}
+		}
+		ImGui::Separator();
+		bool any = false;
+		for (size_t n = 0; n < online.size(); n++) {
+			const auto& entry = (*state.packs)[n];
+			if (entry.pack.creator != creator) {
+				continue;
+			}
+			any = true;
+				ImGui::PushID(entry.pack.file.c_str());
+				const bool latest = entry.added == ShotPacks::Added::Yes;
+				const bool older = entry.added == ShotPacks::Added::Older;
+				if (ImGui::Button(latest ? "Again" : older ? "Update" : "Add")) {
+					host.menuAddPack(entry.pack.file);
+				}
+				tooltip(latest ? "You have this one. Adds it again if you deleted or changed it." :
+					older ? "There is a newer version. If shots changed, it's added next to yours, so nothing is lost." : nullptr);
+				ImGui::SameLine(font * 5.0f);
+				ImGui::TextUnformatted(entry.pack.title.c_str());
+				ImGui::SameLine(font * 32.0f);
+				ImGui::TextDisabled("%s", entry.pack.date.c_str());
+				if (!entry.pack.video.empty()) {
+					ImGui::SameLine(font * 39.0f);
+					if (ImGui::Button("Watch video")) {
+						host.menuOpenVideo(entry.pack.video);
+					}
+				}
+				ImGui::PopID();
+		}
+		if (!any) {
+			ImGui::TextDisabled("Nothing here yet.");
+		}
+		ImGui::Spacing();
+		ImGui::PopID();
 	}
-	ImGui::Spacing();
 	ImGui::TextUnformatted("In the plugin");
 	ImGui::Separator();
 	if (state.readyPacks) {

@@ -298,6 +298,11 @@ int main() {
         assert(packs.size() == 3 && packs[0].title == "Flip resets" && packs[0].video == "https://youtu.be/abc_D-1");
         assert(packs[1].file == "ok.fpc" && packs[1].video.empty() && packs[2].video.empty());
         assert(ShotPacks::ParseIndex("a.fpc|\";quit|x|\n").empty());
+        const auto more = ShotPacks::ParseIndex("a.fpc|2026-12-31|A|https://youtu.be/a|Jo|https://www.youtube.com/@jo\nb.fpc|2026-12-30|B|\n"
+            "c.fpc|2026-12-29|C||Jo|http://evil\nd.fpc|2026-12-28|D||Ann|\n");
+        assert(more.size() == 4 && more[0].creator == "Jo" && more[0].channel == "https://www.youtube.com/@jo" && more[1].creator == "Maktuf");
+        assert(more[1].channel.empty() && more[2].channel.empty() && more[2].creator == "Jo");
+        assert((ShotPacks::Creators(more) == std::vector<std::string>{"Maktuf", "Jo", "Ann"}) && ShotPacks::Creators({}).size() == 1);
         std::string have = ShotPacks::Remember("old.fpc", packs[0]);
         assert(have == "old.fpc|flip-resets.fpc@2026-12-30" && ShotPacks::Find(have, packs[0]) == ShotPacks::Added::Yes);
         auto newer = packs[0];

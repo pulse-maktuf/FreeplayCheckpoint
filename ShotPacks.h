@@ -12,6 +12,8 @@ struct Pack {
     std::string date;
     std::string title;
     std::string video; // YouTube link, "" for none.
+    std::string creator = "Maktuf";
+    std::string channel = {}; // Their YouTube channel, "" for none.
 };
 
 inline bool SafeCharacters(const std::string& text, const char* extra) {
@@ -27,11 +29,12 @@ inline bool SafeFile(const std::string& name) {
 }
 
 inline bool SafeVideo(const std::string& link) {
-    return link.size() <= 200 && SafeCharacters(link, "-_./:?=&") &&
+    return link.size() <= 200 && SafeCharacters(link, "-_./:?=&@") &&
         (link.rfind("https://www.youtube.com/", 0) == 0 || link.rfind("https://youtu.be/", 0) == 0);
 }
 
-// One pack per line: file.fpc|2026-12-31|Title|https://youtu.be/...
+// One pack per line: file.fpc|2026-12-31|Title|https://youtu.be/...|Creator|https://www.youtube.com/@creator
+// The last two are only there for other creators.
 // The list comes from the internet, so odd lines and links are left out.
 inline std::vector<Pack> ParseIndex(const std::string& text) {
     std::vector<Pack> packs;
@@ -45,11 +48,29 @@ inline std::vector<Pack> ParseIndex(const std::string& text) {
             !std::getline(fields, pack.title, '|')) continue;
         std::getline(fields, pack.video, '|');
         if (!SafeFile(pack.file) || pack.date.size() > 10 || !SafeCharacters(pack.date, "-") || pack.title.empty() || pack.title.size() > 100) continue;
+        std::string creator;
+        std::getline(fields, creator, '|');
+        std::getline(fields, pack.channel, '|');
+        for (char& c : creator) if (static_cast<unsigned char>(c) < 32) c = ' ';
+        if (creator.size() > 40) continue;
+        if (!creator.empty()) pack.creator = creator;
         for (char& c : pack.title) if (static_cast<unsigned char>(c) < 32) c = ' ';
         if (!SafeVideo(pack.video)) pack.video.clear();
+        if (!SafeVideo(pack.channel)) pack.channel.clear();
         packs.push_back(pack);
     }
     return packs;
+}
+
+// Maktuf first, then everyone in the order of the list, newest first.
+inline std::vector<std::string> Creators(const std::vector<Pack>& packs) {
+    std::vector<std::string> names{Pack{}.creator};
+    for (const auto& pack : packs) {
+        bool known = false;
+        for (const auto& name : names) known = known || name == pack.creator;
+        if (!known) names.push_back(pack.creator);
+    }
+    return names;
 }
 
 // Which packs the player added, and of which date: file.fpc@2026-12-31|other.fpc@...
