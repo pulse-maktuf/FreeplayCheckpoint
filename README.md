@@ -53,7 +53,7 @@ While you go through your shot packs, you see the first shot of each one. Drive 
 Drive to close the menu and play. Nothing is saved or deleted while it is open.
 
 **Edit this shot** in the quick menu moves the ball (left and right are as you see them), and changes its speed, your
-boost and flip, or mirrors the shot. You can drive to try it before saving. **Save changes** updates the shot,
+boost and flip, mirrors the shot, or switches it between a shot and a save. You can drive to try it before saving. **Save changes** updates the shot,
 and **Save as new shot** adds one new shot and leaves the original alone, for making easier or harder versions.
 
 **Command Reference:**

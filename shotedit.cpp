@@ -38,6 +38,7 @@ void CheckpointPlugin::beginShotEdit() {
 	if (rewindState.atCheckpoint && curCheckpoint < shotInfo.size()) {
 		shotChange.id = shotInfo[curCheckpoint].id;
 		shotChange.mirroredLoad = shotMirrored;
+		shotChange.save = shotInfo[curCheckpoint].save;
 		dodge = selectedCheckpointDodge;
 		if (shotVaried) { // Change the saved shot, not the random start on screen.
 			latest = shotMirrored ? checkpoints[curCheckpoint].mirror() : checkpoints[curCheckpoint];
@@ -123,6 +124,11 @@ void CheckpointPlugin::mirrorShotEdit() {
 	showShotEdit();
 }
 
+void CheckpointPlugin::changeShotType() {
+	beginShotEdit();
+	shotChange.save = !shotChange.save;
+}
+
 // The shot on screen is now this one in the preset.
 void CheckpointPlugin::finishShotEdit(size_t index, const DodgeHistoryState& dodge, bool mirroredLoad) {
 	curCheckpoint = index;
@@ -160,6 +166,14 @@ void CheckpointPlugin::saveShotEdit() {
 		checkpoints[k] = checkpoints[i];
 		checkpointDodge[k] = checkpointDodge[i];
 	}
+	copies.push_back(i);
+	for (size_t k : copies) {
+		if (k < shotInfo.size() && shotInfo[k].save != shotChange.save) {
+			shotInfo[k].setSave(shotChange.save);
+			infoRevision++;
+			infoChanged = true;
+		}
+	}
 	forgetDeletedShot();
 	saveCheckpointFile();
 	finishShotEdit(i, quickCheckpointDodge, shotChange.mirroredLoad);
@@ -174,7 +188,6 @@ void CheckpointPlugin::saveShotEditAsNew() {
 		const auto& old = shotInfo[from];
 		info.note = old.note;
 		info.tags = old.tags;
-		info.save = old.save;
 		info.vary = old.vary;
 		if (!old.name.empty()) {
 			info.name = ShotTags::NextName(old.name, [this](const std::string& name) {
@@ -182,6 +195,7 @@ void CheckpointPlugin::saveShotEditAsNew() {
 			});
 		}
 	}
+	info.save = shotChange.save;
 	const DodgeHistoryState dodge = quickCheckpointDodge;
 	shotInfo.resize(checkpoints.size());
 	checkpointDodge.resize(checkpoints.size());

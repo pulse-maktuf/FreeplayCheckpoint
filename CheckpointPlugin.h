@@ -461,6 +461,7 @@ private:
 		std::uint64_t id = 0; // The saved shot, 0 if it wasn't one.
 		bool mirroredLoad = false; // It was on screen mirrored.
 		bool mirrored = false;
+		bool save = false; // A shot to stop.
 		GameState original;
 		DodgeHistoryState originalDodge;
 		std::uint64_t shown = 0;
@@ -476,6 +477,7 @@ private:
 	void changeBallSpeed(int by);
 	void changeShotCar(int boost, bool flip);
 	void mirrorShotEdit();
+	void changeShotType();
 	void finishShotEdit(size_t index, const DodgeHistoryState& dodge, bool mirroredLoad);
 	void saveShotEdit();
 	void saveShotEditAsNew();
