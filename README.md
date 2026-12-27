@@ -47,7 +47,7 @@ While frozen, a small mark in the corner shows whether you have a flip from that
 it means the flip runs out, and no time means nothing limits it, like after a flip reset.
 
 **Quick menu:** press the freeze button again while frozen to change the shot pack, which shot comes
-next, random mirroring, random changes, and whether a landing ball loads the next try, or to start your practice plan (press twice) without opening the plugin menu. Up/down picks a line, left/right changes it.
+next, random mirroring, training variance, and whether the shot resets when the ball lands, or to start your practice plan (press twice) without opening the plugin menu. Up/down picks a line, left/right changes it.
 While you go through your shot packs, you see the first shot of each one. Drive to play it. If you froze a moment of your own,
 **Your frozen moment** takes you back to it, for example to save it in that shot pack.
 Drive to close the menu and play. Nothing is saved or deleted while it is open.
@@ -157,7 +157,7 @@ Point at the `(?)` next to a setting to see what it does.
   - To vary only some shots, tick them on the **Shots** tab and use **Edit... > Variation**. The car is then turned
     on every try, and stands a bit to the side and back. The ball stays the same. You can change the
     shots themselves, or keep them and add a second one after each that changes. This is saved in the shot pack and goes along when you share it.
-  - **Random changes**: varies the ball and car a little on every shot.
+  - **Training variance**: varies the ball and car a little on every shot.
 - **Import a training pack**: on the Shots tab, **Add shots > Make a shot pack from a training pack** makes a shot pack with every shot of
   a pack. Pick a favorite or one of your own, or paste any code. If the game has no copy of that pack yet, the plugin
   opens it for a few seconds and takes you back to Freeplay. Shots start with 100 boost, and time limits are left out.

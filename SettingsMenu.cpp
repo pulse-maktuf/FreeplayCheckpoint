@@ -1811,7 +1811,7 @@ void SettingsMenu::variationSection(SettingsMenuHost& host) {
 	if (customVariation && current != Off) {
 		current = Custom;
 	}
-	const int picked = combo("Random changes", {"Off", "Small", "Medium", "Large", "Custom"}, current,
+	const int picked = combo("Training variance", {"Off", "Small", "Medium", "Large", "Custom"}, current,
 		"Changes the direction and speed of the ball and your car a little every time,\nso you learn the shot and not just one exact hit.\nThis is for every shot. For only some, tick them on the Shots tab and use Edit... > Variation.");
 	if (picked >= 0) {
 		customVariation = picked == Custom;
@@ -2904,9 +2904,9 @@ void SettingsMenu::trainingTab(SettingsMenuHost& host) {
 
 	if (section("Every try", false)) {
 		ImGui::TextDisabled("To end a try, %s. Or let these do it for you:", load.c_str());
-		checkbox(host, "After a goal or a save", "cpt_reset_on_goal",
+		checkbox(host, "Reset after a goal or a save", "cpt_reset_on_goal",
 			"Loads the next try when you score. For shots marked as Save, 2 seconds after your first touch,\nor right away if the ball goes in. Without a touch it doesn't count. Freeplay only.");
-		checkbox(host, "When the ball touches the ground", "cpt_reset_on_ball_ground",
+		checkbox(host, "Reset when ball lands", "cpt_reset_on_ball_ground",
 			"Loads the next try when the ball lands. Good for air dribbles. Freeplay only.");
 		slider(host, "Countdown", "cpt_countdown", 0, 5, "%d seconds",
 			("Counts down before each try and then starts it by itself.\nTo stop it and stay on the shot, " + load + ".").c_str(), true);
