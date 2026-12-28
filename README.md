@@ -107,12 +107,13 @@ Point at the `(?)` next to a setting to see what it does.
   - Quick checkpoints (*freezes*) stay available when switching shot packs, so you can
     freeze a shot, switch to another shot pack and save it there. On a saved shot, switching
     takes you to the first shot of the new shot pack instead.
-  - Tick shots to edit, reorder, lock, copy, move or delete them together. Point at a shot's name to see
+  - Select shots to edit, reorder, lock, copy, move or delete them together. Point at a shot's name to see
     where it starts. **Move to** takes them out of this shot pack, **Copy to** leaves them here too.
   - **Edit**: name, a note that shows on screen while the shot is frozen, type, boost and flip, or mirror left
     to right. Click tags to add them, or type your own. Easy, medium and hard also show as a colored dot in the
     list. With several shots, only the tags you add or remove change.
-  - **Practice**: play only some of the shots, or skip some.
+  - **Practice**: play only the selected shots, or skip them. Previous and next then only go through the shots you
+    practice, and **Practice all shots** brings back the others.
   - **Varied shots** shows up in shot packs that have shots with a different start. Turn it off to play only the exact
     ones, also from the quick menu. **Remove added shots** deletes just the varied copies.
     A copy has the number of its shot with a V: 1, 1V, 2, 2V.
@@ -125,7 +126,7 @@ Point at the `(?)` next to a setting to see what it does.
 - **Training**:
   - **Practice plan**: plays shot packs one after another, each for the minutes you pick. Only time spent
     practicing counts, so the plan waits while the game is paused. Pick a ready-made plan or build your own, and keep up to 20.
-  - **Random mirroring**: tick it to randomly mirror the shots of that step only.
+  - **Random mirroring**: turn it on to randomly mirror the shots of that step only.
   - **Finisher**: a step that brings back the shots you missed since you opened the game, from every shot pack
     you played, until you make each one twice in a row.
   - **Training packs**: a step can also be a training pack of the game. Pick one of your favorites or paste a
@@ -145,7 +146,7 @@ Point at the `(?)` next to a setting to see what it does.
     this step and how many shots you learned. It is in the bottom left corner. The Settings tab
     can move it to the top right or anywhere else, change its size, or make it one line.
   - **Reset progress**: scores and personal bests of the shot packs you pick, and your daily history if you
-    want. **Undo reset** works until you close the game. For single shots, use **More** on the Shots tab after ticking them.
+    want. **Undo reset** works until you close the game. For single shots, use **More** on the Shots tab after selecting them.
   - Your progress per day, and your fastest goal, hardest shot and longest streak.
   - **Count my goals** (`cpt_track_goals`): tries and goals per shot, in Freeplay. A try that ends
     within a second doesn't count, and neither does one where you go back in time.
@@ -154,7 +155,7 @@ Point at the `(?)` next to a setting to see what it does.
     the ones you miss more often. **Tries per shot** sets how often you play a shot before it changes.
   - **Every try**: load the next try after a goal or a save, or when the ball lands, with an optional
     **countdown**. A save ends 2 seconds after your first touch, or right away if the ball goes in.
-  - To vary only some shots, tick them on the **Shots** tab and use **Edit... > Variation**. The car is then turned
+  - To vary only some shots, select them on the **Shots** tab and use **Edit... > Variation**. The car is then turned
     on every try, and stands a bit to the side and back. The ball stays the same. You can change the
     shots themselves, or keep them and add a second one after each that changes. This is saved in the shot pack and goes along when you share it.
   - **Training variance**: varies the ball and car a little on every shot.

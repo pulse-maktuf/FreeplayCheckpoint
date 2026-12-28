@@ -427,5 +427,12 @@ void CheckpointPlugin::menuSkipShots(const ShotSelection& selection, bool skip, 
 		}
 		infoRevision++;
 		infoChanged = true;
+		// Show the first one that is practiced, if the shot on screen isn't anymore.
+		if (rewindMode && rewindState.atCheckpoint && !planRun.running() && enabledLoads() && !editingShot() &&
+			passesOver(curCheckpoint) && !passesOver(firstShot())) {
+			rewindState.deletion.cancel();
+			curCheckpoint = firstShot();
+			loadCurCheckpoint();
+		}
 	});
 }

@@ -286,7 +286,7 @@ void CheckpointPlugin::menuPickPreset(const std::string& preset) {
 		if (loadedPreset.filename().string() != preset) {
 			cvarManager->getCvar("cpt_filename").setValue(preset);
 		} else {
-			curCheckpoint = 0;
+			curCheckpoint = firstShot();
 			rewindState.atCheckpoint = rewindState.atCheckpoint && !show;
 		}
 		if (!show) {

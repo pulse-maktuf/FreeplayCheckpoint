@@ -554,14 +554,30 @@ void CheckpointPlugin::randCheckpoint(std::vector<std::string> command) {
 	loadRandomCheckpoint();
 }
 
-// To the next or previous shot in the list.
+// Shots that the player chose not to practice, and copies while varied shots are off.
+bool CheckpointPlugin::passesOver(size_t shot) const {
+	return leftOut(shot) || (shot < shotInfo.size() && shotInfo[shot].skip);
+}
+
+// Where a shot pack starts.
+size_t CheckpointPlugin::firstShot() const {
+	for (size_t i = 0; i < checkpoints.size(); i++) {
+		if (!passesOver(i)) {
+			return i;
+		}
+	}
+	return 0;
+}
+
+// To the next or previous shot in the list that is being practiced.
 void CheckpointPlugin::stepShot(bool next) {
+	const bool any = !checkpoints.empty() && !passesOver(firstShot()); // With every shot skipped, none is.
 	size_t gap = deletedGap;
 	do {
 		curCheckpoint = next ? CheckpointCursor::Next(curCheckpoint, gap, checkpoints.size())
 			: CheckpointCursor::Previous(curCheckpoint, gap, checkpoints.size());
 		gap = CheckpointCursor::NO_GAP;
-	} while (leftOut(curCheckpoint)); // Its exact one is never left out.
+	} while (any ? passesOver(curCheckpoint) : leftOut(curCheckpoint)); // An exact one is never left out.
 }
 
 void CheckpointPlugin::prevCheckpoint(std::vector<std::string> command) {
@@ -908,6 +924,9 @@ void CheckpointPlugin::loadRandomCheckpoint() {
 	}
 	hasQuickCheckpoint = false;
 	curCheckpoint = rand() % checkpoints.size();
+	if (passesOver(curCheckpoint)) {
+		stepShot(true);
+	}
 	loadLatestCheckpoint();
 }
 
@@ -943,6 +962,7 @@ void CheckpointPlugin::switchPreset() {
 		detachFromCheckpoint();
 	}
 	loadCheckpointFile();
+	curCheckpoint = firstShot();
 	if (!onShot) {
 		return;
 	}

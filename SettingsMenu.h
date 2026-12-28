@@ -295,7 +295,7 @@ private:
 	std::string activeSlider; // Slider being dragged; applied on release.
 	float sliderValue[2] = {0, 0};
 	std::string confirmTarget; // Preset named in the open confirmation.
-	std::vector<bool> selected; // Shots ticked in the list.
+	std::vector<bool> selected; // In the list of shots.
 	int selectedRevision = -1;
 	size_t lastClicked = 0; // For selecting a range with Shift.
 	std::vector<bool> expectedSelection; // After our own change to the list.
@@ -321,8 +321,8 @@ private:
 	char planAbout[201] = "";
 	int planTimes = 0;
 	char programName[41] = "";
-	std::vector<bool> sharePlans; // Ticked in the share window.
-	std::vector<std::string> resetPresets; // Ticked in the reset window.
+	std::vector<bool> sharePlans; // In the share window.
+	std::vector<std::string> resetPresets; // In the reset window.
 	bool resetHistory = false;
 	ShotEdit shotEdit; // In the edit window.
 	int editBoost = 100;

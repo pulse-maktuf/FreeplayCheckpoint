@@ -470,7 +470,7 @@ void SettingsMenu::presetRows(SettingsMenuHost& host, bool opened, const std::st
 	}
 }
 
-// Where the ticked shots go. Moving and copying each have their own button, and
+// Where the selected shots go. Moving and copying each have their own button, and
 // the title says which one it is.
 void SettingsMenu::sendPopup(SettingsMenuHost& host, const ShotSelection& selection, bool keep) {
 	if (!ImGui::BeginPopup(keep ? "copy shots" : "move shots")) {
@@ -890,7 +890,7 @@ void SettingsMenu::tour(SettingsMenuHost& host) {
 		point("\"Edit this shot\" moves the ball or changes its speed and your boost.");
 	} else {
 		point("To save your own shot, freeze, steer left to go back in time and " + press("cpt_do_checkpoint") + ".");
-		point("On the Shots tab, tick shots and click Edit... to change several at once.");
+		point("On the Shots tab, select shots and click Edit... to change several at once.");
 		point("There, Variation makes a shot start a bit differently on every try.");
 		ImGui::Spacing();
 		if (ImGui::Button("Open the Shots tab")) {
@@ -993,7 +993,7 @@ void SettingsMenu::startTab(SettingsMenuHost& host) {
 	ImGui::TextDisabled("Plugins only run offline. To play online, start Rocket League with Easy Anti-Cheat on.");
 }
 
-// Keeps the ticks in place after our own changes; any other change clears them.
+// Keeps the selection in place after our own changes; any other change clears them.
 void SettingsMenu::updateSelection() {
 	const size_t count = state.shots ? state.shots->size() : 0;
 	if (selectedRevision == state.shotsRevision && selected.size() == count) {
@@ -1225,7 +1225,7 @@ void SettingsMenu::shotsTab(SettingsMenuHost& host) {
 		}
 	}
 	endDisabled();
-	tooltip("Hold Shift to tick a whole range.");
+	tooltip("Hold Shift to select a whole range.");
 	ImGui::SameLine();
 	beginDisabled(none);
 	if (ImGui::Button("Clear")) {
@@ -1264,18 +1264,35 @@ void SettingsMenu::shotsTab(SettingsMenuHost& host) {
 		}
 	}
 
-	// This line keeps its place, so the list doesn't jump when you tick a shot.
+	// This line keeps its place, so the list doesn't jump when you select a shot.
 	const char* open = nullptr;
-	if (none) {
+	const int inPack = state.shots ? static_cast<int>(state.shots->size()) : 0; // None until the game has sent them.
+	const int practiced = inPack == 0 ? 0 : static_cast<int>(std::count_if(state.shots->begin(), state.shots->end(), [](const auto& shot) { return !shot.skipped; }));
+	const auto practiceAll = [&] {
+		if (ImGui::Button("Practice all shots")) {
+			ShotSelection all;
+			all.revision = state.shotsRevision;
+			for (size_t i = 0; i < selected.size(); i++) {
+				all.shots.push_back(i);
+			}
+			host.menuSkipShots(all, false, false);
+		}
+		tooltip(("You are practicing " + std::to_string(practiced) + " of " + std::to_string(inPack) + " shots. This brings back the others.").c_str());
+	};
+	if (none && practiced < inPack) {
+		practiceAll();
+		ImGui::SameLine();
+		ImGui::TextDisabled("You are practicing %d of %d shots.", practiced, inPack);
+	} else if (none) {
 		ImGui::AlignTextToFramePadding();
-		ImGui::TextDisabled("Tick shots to change, move or delete them. Point at a shot's name to see it.");
+		ImGui::TextDisabled("Select shots to change, move or delete them. Point at a shot's name to see it.");
 	} else {
 		beginDisabled(busy);
 		if (ImGui::Button("Edit...")) {
 			const auto& shot = (*state.shots)[selection.shots.front()];
 			std::snprintf(shotName, sizeof(shotName), "%s", shot.name.c_str());
 			std::snprintf(shotNote, sizeof(shotNote), "%s", shot.note.c_str());
-			auto common = ShotTags::Split(shot.tags); // The ones all ticked shots have.
+			auto common = ShotTags::Split(shot.tags); // The ones all selected shots have.
 			for (size_t i : selection.shots) {
 				const auto tags = ShotTags::Split((*state.shots)[i].tags);
 				common.erase(std::remove_if(common.begin(), common.end(), [&tags](const std::string& tag) {
@@ -1289,10 +1306,14 @@ void SettingsMenu::shotsTab(SettingsMenuHost& host) {
 		endDisabled();
 		tooltip("Name, note, tags, type, boost, flip and mirror.");
 		ImGui::SameLine();
-		if (ImGui::Button("Practice...")) {
-			ImGui::OpenPopup("practice");
+		if (practiced < inPack) {
+			practiceAll();
+		} else {
+			if (ImGui::Button("Practice...")) {
+				ImGui::OpenPopup("practice");
+			}
+			tooltip("Choose which shots you practice.");
 		}
-		tooltip("Choose which shots come up when you practice.");
 		ImGui::SameLine();
 		beginDisabled(busy || !ownOrder);
 		for (const bool up : {true, false}) {
@@ -1308,7 +1329,7 @@ void SettingsMenu::shotsTab(SettingsMenuHost& host) {
 		if (ImGui::Button("Move to...")) {
 			ImGui::OpenPopup("move shots");
 		}
-		tooltip("Puts the ticked shots in another shot pack and takes them out of this one.");
+		tooltip("Puts the selected shots in another shot pack and takes them out of this one.");
 		ImGui::SameLine();
 		if (ImGui::Button("Copy to...")) {
 			ImGui::OpenPopup("copy shots");
@@ -1348,19 +1369,13 @@ void SettingsMenu::shotsTab(SettingsMenuHost& host) {
 	sendPopup(host, selection, false);
 	sendPopup(host, selection, true);
 	if (ImGui::BeginPopup("practice")) {
-		if (ImGui::MenuItem("Practice only the ticked shots", nullptr, false, !none)) {
+		ImGui::MenuItem("Practice all shots", nullptr, true); // Otherwise the button does this.
+		if (ImGui::MenuItem("Practice only the selected shots", nullptr, false, !none)) {
 			host.menuSkipShots(selection, false, true);
 		}
-		if (ImGui::MenuItem("Skip the ticked shots", nullptr, false, !none)) {
+		tooltip("Left and right then only go through these shots.");
+		if (ImGui::MenuItem("Skip the selected shots", nullptr, false, !none)) {
 			host.menuSkipShots(selection, true, false);
-		}
-		if (ImGui::MenuItem("Practice every shot")) {
-			ShotSelection all;
-			all.revision = state.shotsRevision;
-			for (size_t i = 0; i < selected.size(); i++) {
-				all.shots.push_back(i);
-			}
-			host.menuSkipShots(all, false, false);
 		}
 		if (practiceMode(host) == 0) {
 			ImGui::Separator();
@@ -1812,7 +1827,7 @@ void SettingsMenu::variationSection(SettingsMenuHost& host) {
 		current = Custom;
 	}
 	const int picked = combo("Training variance", {"Off", "Small", "Medium", "Large", "Custom"}, current,
-		"Changes the direction and speed of the ball and your car a little every time,\nso you learn the shot and not just one exact hit.\nThis is for every shot. For only some, tick them on the Shots tab and use Edit... > Variation.");
+		"Changes the direction and speed of the ball and your car a little every time,\nso you learn the shot and not just one exact hit.\nThis is for every shot. For only some, select them on the Shots tab and use Edit... > Variation.");
 	if (picked >= 0) {
 		customVariation = picked == Custom;
 		if (picked == Custom ? !any && !Spins(now) : picked != Off) {
@@ -2040,7 +2055,7 @@ bool SettingsMenu::tagsPopup(std::vector<Trainer::Step>& steps) {
 		}
 		if (order.empty()) {
 			ImGui::PushTextWrapPos(right);
-			ImGui::TextWrapped("None of your shots have tags yet. On the Shots tab, tick some shots, open \"Edit this shot\" and click their tags.");
+			ImGui::TextWrapped("None of your shots have tags yet. On the Shots tab, select some shots, open \"Edit this shot\" and click their tags.");
 			ImGui::PopTextWrapPos();
 		}
 		ImGui::Spacing();
@@ -2534,7 +2549,7 @@ void SettingsMenu::sharePlansPopup(SettingsMenuHost& host) {
 	const float font = ImGui::GetFontSize();
 	auto plans = state.plans;
 	sharePlans.resize(plans.size(), false);
-	ImGui::TextUnformatted("Tick one plan, or several to make a program that is done in this order:");
+	ImGui::TextUnformatted("Select one plan, or several to make a program that is done in this order:");
 	ImGui::BeginChild("sharelist", ImVec2(font * 38.0f, font * 11.0f), true);
 	int up = -1;
 	for (size_t i = 0; i < plans.size(); i++) {
@@ -2835,7 +2850,7 @@ void SettingsMenu::resetPopup(SettingsMenuHost& host) {
 	}
 	ImGui::EndChild();
 	ImGui::Checkbox("Also my daily history", &resetHistory);
-	ImGui::TextDisabled("Your shots, names, notes and tags stay. For single shots, tick them on the Shots tab and use More...");
+	ImGui::TextDisabled("Your shots, names, notes and tags stay. For single shots, select them on the Shots tab and use More...");
 	ImGui::Spacing();
 	beginDisabled(resetPresets.empty() && !resetHistory);
 	if (ImGui::Button("Reset")) {

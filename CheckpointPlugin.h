@@ -565,6 +565,8 @@ private:
 	size_t copyOf(size_t shot) const;
 	std::string shotNumber(size_t shot);
 	void stepShot(bool next);
+	size_t firstShot() const;
+	bool passesOver(size_t shot) const;
 	bool leftOut(size_t shot) const;
 	void variedShotsChanged();
 	size_t addVariedShots(const std::vector<bool>& selected, int amount);
