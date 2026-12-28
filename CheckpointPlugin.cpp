@@ -352,7 +352,7 @@ void CheckpointPlugin::onLoad()
 		unshareKeys();
 		planLeft();
 	});
-	if (newInstall || !personalPack().empty() || !waitingPlans().empty()) { // A bit later, when the player's own buttons and settings are loaded for sure.
+	if (newInstall || !personalPack().empty()) { // A bit later, when the player's own buttons and settings are loaded for sure.
 		std::weak_ptr<bool> alive = pluginAlive;
 		gameWrapper->SetTimeout([this, alive](GameWrapper*) {
 			if (alive.expired()) {
@@ -362,7 +362,6 @@ void CheckpointPlugin::onLoad()
 				setUpFirstButtons();
 			}
 			addPersonalPack();
-			addWaitingPlans();
 		}, 3.0f);
 	}
 

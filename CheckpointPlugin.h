@@ -484,9 +484,6 @@ private:
 	ShotPacks::Added packAdded(const ShotPacks::Pack& pack);
 	void listReadyPacks();
 	void addPersonalPack();
-	std::vector<std::filesystem::path> waitingPlans();
-	void addWaitingPlans();
-	void showFirstShots();
 
 	void migrateLegacyPresets();
 	void ensureDefaultPreset();
@@ -608,7 +605,7 @@ private:
 	void menuSkipShots(const ShotSelection& selection, bool skip, bool others) override;
 	void menuSetPlans(const std::vector<Trainer::Plan>& plans, size_t current) override;
 	void menuSkipStep() override;
-	void menuSharePlans(const std::vector<size_t>& plans, const std::string& program, int how) override;
+	void menuSharePlans(const std::vector<size_t>& plans, const std::string& program, bool text) override;
 	void menuStartPlan(bool start) override;
 	void menuCopyText() override;
 	void menuPasteText() override;

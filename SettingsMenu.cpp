@@ -8,7 +8,6 @@
 
 #define _CRT_SECURE_NO_WARNINGS
 #include "SettingsMenu.h"
-#include <tuple>
 #include "PresetBlocks.h"
 #include "TagShots.h"
 #include "ShotOrder.h"
@@ -2577,20 +2576,15 @@ void SettingsMenu::sharePlansPopup(SettingsMenuHost& host) {
 		ImGui::SetNextItemWidth(font * 20.0f);
 		ImGui::InputTextWithHint("Name of the program", "First month", programName, sizeof(programName));
 	}
-	ImGui::TextUnformatted("Everything they need goes along: the shots with their names and notes, and the codes of training packs.");
+	ImGui::TextDisabled("All the shots in the plans go along, also the ones picked by tags, with their names and notes. Your scores don't.\nTraining packs open by their code, so nobody needs them in their favorites.\nThey add it with \"Import plan...\" on this tab.");
 	ImGui::Spacing();
 	const bool ready = !picked.empty() && up < 0 && (picked.size() == 1 || !trimmed(programName, " \t").empty());
 	beginDisabled(!ready);
-	const std::tuple<const char*, int, const char*> ways[] = {
-		{"Make an installer", SettingsMenuHost::AsInstaller, "The easiest: one file to send. They open it and click Install, and get both plugins and this plan.\nIf they already have the plugins, it updates them and adds the plan."},
-		{"Save as a file", SettingsMenuHost::AsFile, "A small file for somebody who has the plugin. They add it with \"Import plan...\" on this tab."},
-		{"Copy as text##plan", SettingsMenuHost::AsText, "The same as the file, to paste in a chat."}};
-	for (const auto& way : ways) {
-		if (ImGui::Button(std::get<0>(way))) {
-			host.menuSharePlans(picked, programName, std::get<1>(way));
+	for (const bool text : {false, true}) {
+		if (ImGui::Button(text ? "Copy as text##plan" : "Save as a file")) {
+			host.menuSharePlans(picked, programName, text);
 			ImGui::CloseCurrentPopup();
 		}
-		tooltip(std::get<2>(way));
 		ImGui::SameLine();
 	}
 	endDisabled();
