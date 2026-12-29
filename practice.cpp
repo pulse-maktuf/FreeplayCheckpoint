@@ -322,7 +322,7 @@ void CheckpointPlugin::flushShotInfo() {
 	}
 	infoChanged = false;
 	if (!ShotInfoStore::Save(loadedPreset, checkpoints, shotInfo)) {
-		cvarManager->log("Freeplay Checkpoint: could not save shot names and scores");
+		cvarManager->log("Freeplay Checkpoint Trainer: could not save shot names and scores");
 	}
 }
 

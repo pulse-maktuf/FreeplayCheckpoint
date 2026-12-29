@@ -3073,8 +3073,9 @@ void SettingsMenu::settingsTab(SettingsMenuHost& host) {
 		checkbox(host, "Log recording performance", "cpt_history_profile", "Writes timings to the BakkesMod console (F6). For developers.");
 	}
 
-	heading("Help");
-	ImGui::TextUnformatted("Guide and bug reports:");
+	heading("About");
+	ImGui::TextUnformatted("Made by Maktuf, based on Freeplay Checkpoint.");
+	ImGui::TextUnformatted("Original plugin by NitrOP7674, later changes by SimpleTheory:");
 	ImGui::TextUnformatted("https://github.com/SimpleTheory/FreeplayCheckpoint");
 }
 

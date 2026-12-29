@@ -81,9 +81,9 @@ void CheckpointPlugin::registerBindingCVars() {
 	cvarManager->registerCvar("cpt_copy_key", "C", "Key to bind cpt_copy to on cpt_apply_bindings");
 	cvarManager->registerCvar("cpt_paste_key", "V", "Key to bind cpt_paste to on cpt_apply_bindings");
 	cvarManager->registerNotifier("cpt_remove_bindings", bind(&CheckpointPlugin::removeBindKeys, this, _1),
-		"Removes the configured button bindings for the Freeplay Checkpoint plugin", PERMISSION_ALL);
+		"Removes the configured button bindings for the Freeplay Checkpoint Trainer plugin", PERMISSION_ALL);
 	cvarManager->registerNotifier("cpt_apply_bindings", bind(&CheckpointPlugin::applyBindKeys, this, _1),
-		"Applys the configured button bindings for the Freeplay Checkpoint plugin", PERMISSION_ALL);
+		"Applys the configured button bindings for the Freeplay Checkpoint Trainer plugin", PERMISSION_ALL);
 	cvarManager->registerNotifier("cpt_reset_default_bindings", bind(&CheckpointPlugin::resetDefaultBindKeys, this, _1),
 		"Resets bindings to the default values", PERMISSION_ALL);
 	cvarManager->registerNotifier(SharedKeys::Command, [this](std::vector<std::string> params) {

@@ -1,6 +1,6 @@
 """Makes a copy of the finished plugin that brings its own shots and plan.
 
-python personal_version.py CheckpointPlugin.dll "Name (plan).fpc" output\\CheckpointPlugin.dll
+python personal_version.py CheckpointTrainer.dll "Name (plan).fpc" output\\CheckpointTrainer.dll
 
 The .fpc file comes from the Training tab (Plan options > Share). The plugin adds it
 once, the first time it starts.

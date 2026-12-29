@@ -30,7 +30,7 @@ using namespace std::placeholders;
 
 std::string_view DEFAULT_SAVE_FILE_NAME = "freeplaycheckpoint.data";
 
-BAKKESMOD_PLUGIN(CheckpointPlugin, "Freeplay Checkpoint", plugin_version, PLUGINTYPE_FREEPLAY)
+BAKKESMOD_PLUGIN(CheckpointPlugin, "Freeplay Checkpoint Trainer", plugin_version, PLUGINTYPE_FREEPLAY)
 
 std::shared_ptr<CVarManagerWrapper> _globalCvarManager;
 
@@ -213,7 +213,7 @@ void CheckpointPlugin::onLoad()
 		const std::string filename = now.getStringValue();
 		const auto presets = getPresetFiles();
 		if (std::find(presets.begin(), presets.end(), filename) == presets.end()) {
-			cvarManager->log("Freeplay Checkpoint: rejected nonexistent shot pack: " + filename);
+			cvarManager->log("Freeplay Checkpoint Trainer: rejected nonexistent shot pack: " + filename);
 			now.setValue(old);
 			return;
 		}
@@ -1818,7 +1818,7 @@ void CheckpointPlugin::loadCheckpointFile() {
 	std::error_code ec;
 	const bool exists = std::filesystem::exists(path, ec);
 	if (ec) {
-		cvarManager->log("Freeplay Checkpoint: could not check shot pack file: " + path.string());
+		cvarManager->log("Freeplay Checkpoint Trainer: could not check shot pack file: " + path.string());
 		return;
 	}
 	if (!exists) {
@@ -1827,7 +1827,7 @@ void CheckpointPlugin::loadCheckpointFile() {
 	}
 	ShotCollection loaded;
 	if (!isValidPresetFile(path) || !readPresetFile(path, loaded)) {
-		cvarManager->log("Freeplay Checkpoint: shot pack file is invalid: " + path.string());
+		cvarManager->log("Freeplay Checkpoint Trainer: shot pack file is invalid: " + path.string());
 		return;
 	}
 	checkpoints = std::move(loaded.shots);
@@ -1847,7 +1847,7 @@ bool CheckpointPlugin::saveCheckpointFile() {
 	}
 	infoChanged = false;
 	if (!warning.empty()) {
-		cvarManager->log("Freeplay Checkpoint: " + warning);
+		cvarManager->log("Freeplay Checkpoint Trainer: " + warning);
 	}
 	return true;
 }

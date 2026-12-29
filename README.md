@@ -1,12 +1,16 @@
-# Freeplay Checkpoint
+# Freeplay Checkpoint Trainer
 ### Rewind, Save, and Restore Checkpoints in Freeplay, Replays, and Custom Training!
 <p align="center"><img src="banner.png" width="350"></p>
+
+Made by Maktuf, based on [Freeplay Checkpoint](https://github.com/NitrOP7674/FreeplayCheckpoint) by NitrOP7674, with later changes by [SimpleTheory](https://github.com/SimpleTheory/FreeplayCheckpoint).
+
+The file is `CheckpointTrainer.dll`. It replaces `CheckpointPlugin.dll`: never run both at the same time. The installer takes care of that. Saved shots, buttons and settings are shared with the old one.
 
 **Setup:**
 
 1. Open bakkesmod window (F2 by default)
 2. Click "Plugins"
-3. Find "Freeplay Checkpoint" in the plugin list on the left.
+3. Find "Freeplay Checkpoint Trainer" in the plugin list on the left.
 4. On the "Start here" tab, click "Use recommended controls".
 5. Optional: choose your own buttons on the "Controls" tab.
 

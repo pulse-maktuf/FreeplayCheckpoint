@@ -1,5 +1,5 @@
 @echo off
-rem build.bat CheckpointPlugin.dll ControllerInputOverlay.dll output.exe
+rem build.bat CheckpointTrainer.dll InputOverlay.dll output.exe
 call "C:\Program Files\Microsoft Visual Studio\18\Community\VC\Auxiliary\Build\vcvars64.bat" >nul 2>&1
 cd /d %~dp0
 copy /y "%~1" a.dll >nul && copy /y "%~2" b.dll >nul

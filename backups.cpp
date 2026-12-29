@@ -89,7 +89,7 @@ void CheckpointPlugin::backupPreset(const std::filesystem::path& preset, bool fo
 	std::vector<PresetPack::File> files;
 	const auto directory = getDataDirectory("backups");
 	if (!packPreset(preset, files, true) || !PresetPack::Write(directory / (stem + " " + timestamp() + ".fpc"), files)) {
-		cvarManager->log("Freeplay Checkpoint: could not back up " + stem);
+		cvarManager->log("Freeplay Checkpoint Trainer: could not back up " + stem);
 		return;
 	}
 	backedUp.insert(stem);

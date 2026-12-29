@@ -37,7 +37,7 @@ void CheckpointPlugin::saveTrainer() {
 		out.close();
 		if (!out) {
 			std::filesystem::remove(temp, ec);
-			cvarManager->log("Freeplay Checkpoint: could not save the trainer");
+			cvarManager->log("Freeplay Checkpoint Trainer: could not save the trainer");
 			return;
 		}
 	}

@@ -1,5 +1,7 @@
-// Installs Freeplay Checkpoint and Controller Input Overlay in BakkesMod.
+// Installs Freeplay Checkpoint Trainer and Controller/KBM Input Overlay in BakkesMod.
+// Turns off the versions with the old names: both at once would clash.
 // Saved shots, plans and settings are in other folders and are never touched.
+#define NOMINMAX
 #include <windows.h>
 #include <commctrl.h>
 #include <shellapi.h>
@@ -7,17 +9,18 @@
 #include <algorithm>
 #include <filesystem>
 #include <fstream>
+#include <iterator>
 #include <sstream>
 #include <string>
 #include <vector>
 namespace fs = std::filesystem;
 
-struct Plugin { int resource; const wchar_t* file; const char* load; };
+struct Plugin { int resource; const wchar_t* file; const char* load; const wchar_t* oldFile; const char* oldLoad; };
 const Plugin PLUGINS[] = {
-	{101, L"CheckpointPlugin.dll", "checkpointplugin"},
-	{102, L"ControllerInputOverlay.dll", "controllerinputoverlay"},
+	{101, L"CheckpointTrainer.dll", "checkpointtrainer", L"CheckpointPlugin.dll", "checkpointplugin"},
+	{102, L"InputOverlay.dll", "inputoverlay", L"ControllerInputOverlay.dll", "controllerinputoverlay"},
 };
-const wchar_t* TITLE = L"Maktuf's Rocket League plugins";
+const wchar_t* TITLE = L"Freeplay Checkpoint Trainer";
 
 int ask(const wchar_t* head, const std::wstring& text, const wchar_t* button, bool cancel, PCWSTR icon = nullptr) {
 	TASKDIALOG_BUTTON b{100, button};
@@ -84,26 +87,36 @@ bool write(const fs::path& path, const char* data, size_t size) {
 	return false;
 }
 
-// The list of plugins that BakkesMod starts. Only adds what isn't there.
-std::string withPlugins(std::string list) {
-	std::string lower = list;
-	std::transform(lower.begin(), lower.end(), lower.begin(), [](unsigned char c) { return static_cast<char>(tolower(c)); });
-	for (const auto& plugin : PLUGINS) {
-		std::istringstream in(lower);
-		std::string line;
-		bool there = false;
-		while (std::getline(in, line)) {
-			std::istringstream words(line);
-			std::string a, b, name;
-			words >> a >> b >> name;
-			there |= a == "plugin" && b == "load" && name == plugin.load;
+// The plugin that a line of the list starts, in small letters.
+std::string loads(std::string line) {
+	std::transform(line.begin(), line.end(), line.begin(), [](unsigned char c) { return static_cast<char>(tolower(c)); });
+	std::istringstream words(line);
+	std::string a, b, name;
+	words >> a >> b >> name;
+	return a == "plugin" && b == "load" ? name : "";
+}
+
+// The list of plugins that BakkesMod starts, with the new names instead of the old ones.
+std::string withPlugins(const std::string& list) {
+	std::string now;
+	bool there[std::size(PLUGINS)]{};
+	for (size_t at = 0; at < list.size();) {
+		const size_t end = std::min(list.find('\n', at), list.size() - 1) + 1;
+		const std::string line = list.substr(at, end - at), name = loads(line);
+		at = end;
+		bool old = false;
+		for (size_t i = 0; i < std::size(PLUGINS); i++) {
+			there[i] |= name == PLUGINS[i].load;
+			old |= name == PLUGINS[i].oldLoad;
 		}
-		if (!there) {
-			if (!list.empty() && list.back() != '\n') list += "\r\n";
-			list += std::string("plugin load ") + plugin.load + "\r\n";
-		}
+		if (!old) now += line;
 	}
-	return list;
+	for (size_t i = 0; i < std::size(PLUGINS); i++) {
+		if (there[i]) continue;
+		if (!now.empty() && now.back() != '\n') now += "\r\n";
+		now += std::string("plugin load ") + PLUGINS[i].load + "\r\n";
+	}
+	return now;
 }
 
 enum Result { Done, NoList, Failed };
@@ -113,10 +126,11 @@ Result install(const fs::path& root) {
 	std::string list;
 	if (!read(cfg, list)) return NoList;
 	std::vector<std::pair<fs::path, std::string>> before; // To undo everything if one of them fails.
-	std::vector<fs::path> added;
+	std::vector<fs::path> added, putAway;
 	const auto undo = [&] {
 		for (const auto& file : before) write(file.first, file.second.data(), file.second.size());
 		for (const auto& file : added) DeleteFileW(file.c_str());
+		for (const auto& file : putAway) MoveFileExW((file.wstring() + L".old").c_str(), file.c_str(), MOVEFILE_WRITE_THROUGH);
 		return Failed;
 	};
 	for (const auto& plugin : PLUGINS) {
@@ -131,6 +145,13 @@ Result install(const fs::path& root) {
 		if (existed && !read(target, old)) return undo();
 		if (!write(target, data, SizeofResource(nullptr, found))) return undo();
 		if (existed) before.push_back({target, old}); else added.push_back(target);
+	}
+	for (const auto& plugin : PLUGINS) { // Kept as .old, which BakkesMod doesn't see.
+		const auto file = root / "plugins" / plugin.oldFile;
+		std::error_code ec;
+		if (!fs::exists(file, ec)) continue;
+		if (!MoveFileExW(file.c_str(), (file.wstring() + L".old").c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) return undo();
+		putAway.push_back(file);
 	}
 	const std::string now = withPlugins(list);
 	if (now != list && !write(cfg, now.data(), now.size())) return undo();
@@ -151,8 +172,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
 		}
 		return 1;
 	}
-	if (ask(L"Freeplay Checkpoint and Controller Input Overlay",
-			L"Save shots and practice them, with your controller on screen.\n\nIf you already have them, this updates them. Your shots, plans and settings stay.", L"Install", true) != 100) {
+	if (ask(L"Freeplay Checkpoint Trainer and Controller/KBM Input Overlay",
+			L"Save shots and practice them, with your controller or keyboard on screen.\n\nIf you already have them, or the versions with the old names, this updates them. Your shots, plans and settings stay.", L"Install", true) != 100) {
 		return 1;
 	}
 	while (gameRunning()) {

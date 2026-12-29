@@ -731,7 +731,7 @@ bool CheckpointPlugin::importPresetFile(
         return false;
     }
 
-    // Only accept valid Freeplay Checkpoint files.
+    // Only accept valid Freeplay Checkpoint Trainer files.
     if (!isValidPresetFile(source)) {
         report("selected file is not a valid shot pack");
         return false;
@@ -814,7 +814,7 @@ bool CheckpointPlugin::importPresetFile(
 void CheckpointPlugin::importPreset(
 	std::vector<std::string> command
 ) {
-	report("press F2 and go to Plugins > Freeplay Checkpoint > Shots > Add shots");
+	report("press F2 and go to Plugins > Freeplay Checkpoint Trainer > Shots > Add shots");
 }
 
 void CheckpointPlugin::migrateLegacyPresets() {

@@ -29,7 +29,7 @@ void CheckpointPlugin::SetImGuiContext(uintptr_t ctx) {
 }
 
 std::string CheckpointPlugin::GetPluginName() {
-	return "Freeplay Checkpoint";
+	return "Freeplay Checkpoint Trainer";
 }
 
 void CheckpointPlugin::runMenuAction(std::function<void()> action) {
@@ -169,7 +169,7 @@ bool CheckpointPlugin::isBound(const std::string& key, const std::string& comman
 
 // Logs the result of an action and shows it at the top of the menu.
 void CheckpointPlugin::report(std::string message) {
-	cvarManager->log("Freeplay Checkpoint: " + message);
+	cvarManager->log("Freeplay Checkpoint Trainer: " + message);
 	if (!message.empty()) {
 		message[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(message[0])));
 	}
