@@ -11,7 +11,9 @@
 #include "PresetPack.h"
 #include "BuiltInPacks.h"
 #include "TrainingFiles.h"
+#ifndef FPC_OPEN
 #include "bakkesmod/wrappers/http/HttpWrapper.h"
+#endif
 #include <cmath>
 #include <shellapi.h>
 
@@ -19,12 +21,14 @@
 // here starts with a click in the menu, so nothing happens while playing. Downloads run in the background.
 
 namespace {
+#ifndef FPC_OPEN
 	// Only this address is ever contacted, and only to read.
 	// See tools/publish_pack.py for how packs get there.
 	const std::string PACKS_URL = "https://raw.githubusercontent.com/pulse-maktuf/shot-packs/main/";
 	const char* const COACHING_URL = "https://maktufcoaching.com/coaching";
 	constexpr size_t MAX_LIST_BYTES = 200 * 1024;
 	constexpr size_t MAX_PACK_BYTES = 20 * 1024 * 1024;
+#endif
 
 	bool readClipboard(std::string& text) {
 		if (!OpenClipboard(nullptr)) {
@@ -124,6 +128,16 @@ ShotPacks::Added CheckpointPlugin::packAdded(const ShotPacks::Pack& pack) {
 	return ShotPacks::Find(cvarManager->getCvar("cpt_packs_added").getStringValue(), pack);
 }
 
+#ifdef FPC_OPEN
+void CheckpointPlugin::menuListPacks(bool) {
+	runMenuAction([this] { listReadyPacks(); });
+	setPacks(nullptr, "");
+}
+
+void CheckpointPlugin::menuAddPack(const std::string&) {}
+void CheckpointPlugin::menuOpenCoaching() {}
+void CheckpointPlugin::menuOpenVideo(const std::string&) {}
+#else
 void CheckpointPlugin::menuListPacks(bool online) {
 	runMenuAction([this] { listReadyPacks(); });
 	if (!online) {
@@ -220,6 +234,8 @@ void CheckpointPlugin::menuOpenVideo(const std::string& link) {
 		ShellExecuteA(nullptr, "open", link.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
 	}
 }
+
+#endif
 
 // The packs inside the plugin. Read when the list opens and after adding one.
 void CheckpointPlugin::listReadyPacks() {

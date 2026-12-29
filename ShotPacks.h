@@ -7,6 +7,14 @@
 #include <vector>
 
 namespace ShotPacks {
+// The open version (built with FPC_OPEN, see README.md) has no online shot packs and no
+// coaching links, and never uses the internet.
+#ifdef FPC_OPEN
+constexpr bool Online = false;
+#else
+constexpr bool Online = true;
+#endif
+
 struct Pack {
     std::string file;  // Downloaded from the same place as the list.
     std::string date;

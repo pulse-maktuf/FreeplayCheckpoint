@@ -671,16 +671,17 @@ void SettingsMenu::packsPopup(SettingsMenuHost& host) {
 		return;
 	}
 	const float font = ImGui::GetFontSize();
-	ImGui::TextUnformatted("New shots from videos, and packs that come with the plugin. Your own shot packs stay as they are.");
+	ImGui::TextUnformatted(ShotPacks::Online ? "New shots from videos, and packs that come with the plugin. Your own shot packs stay as they are." :
+		"Packs that come with the plugin. Your own shot packs stay as they are.");
 	ImGui::Spacing();
 	ImGui::BeginChild("packs", ImVec2(font * 48.0f, font * 18.0f), true);
 	std::vector<ShotPacks::Pack> online;
-	if (state.packs) {
+	if (ShotPacks::Online && state.packs) {
 		for (const auto& entry : *state.packs) {
 			online.push_back(entry.pack);
 		}
 	}
-	for (const auto& creator : ShotPacks::Creators(online)) {
+	for (const auto& creator : ShotPacks::Online ? ShotPacks::Creators(online) : std::vector<std::string>{}) {
 		ImGui::PushID(creator.c_str());
 		ImGui::TextUnformatted(("From " + creator + "'s videos").c_str());
 		const auto first = std::find_if(online.begin(), online.end(), [&creator](const ShotPacks::Pack& p) { return p.creator == creator && !p.channel.empty(); });
@@ -755,16 +756,18 @@ void SettingsMenu::packsPopup(SettingsMenuHost& host) {
 	if (!state.newPackPresets.empty()) {
 		addToPlanButton(host);
 	}
-	if (ImGui::Button("Check again")) {
-		host.menuListPacks(true);
+	if constexpr (ShotPacks::Online) {
+		if (ImGui::Button("Check again")) {
+			host.menuListPacks(true);
+		}
+		tooltip("Looks online for new packs. The ones in the plugin work without internet.");
+		ImGui::SameLine();
+		if (ImGui::Button("Book coaching")) {
+			host.menuOpenCoaching();
+		}
+		tooltip("Opens maktufcoaching.com in your browser.");
+		ImGui::SameLine();
 	}
-	tooltip("Looks online for new packs. The ones in the plugin work without internet.");
-	ImGui::SameLine();
-	if (ImGui::Button("Book coaching")) {
-		host.menuOpenCoaching();
-	}
-	tooltip("Opens maktufcoaching.com in your browser.");
-	ImGui::SameLine();
 	if (ImGui::Button("Close")) {
 		ImGui::CloseCurrentPopup();
 	}
@@ -864,7 +867,9 @@ void SettingsMenu::tour(SettingsMenuHost& host) {
 	heading(titles[tourStep]);
 	if (tourStep == 0) {
 		point("Click the button and press Add next to a shot pack.");
-		point("Does it say Update? Then there is a newer version.");
+		if constexpr (ShotPacks::Online) {
+			point("Does it say Update? Then there is a newer version.");
+		}
 		ImGui::Spacing();
 		if (ImGui::Button("GET READY-MADE SHOT PACKS", big)) {
 			host.menuListPacks(true);
@@ -898,11 +903,13 @@ void SettingsMenu::tour(SettingsMenuHost& host) {
 			tourStep = -1;
 			return;
 		}
-		ImGui::SameLine();
-		if (ImGui::Button("Book coaching")) {
-			host.menuOpenCoaching();
+		if constexpr (ShotPacks::Online) {
+			ImGui::SameLine();
+			if (ImGui::Button("Book coaching")) {
+				host.menuOpenCoaching();
+			}
+			tooltip("Want to know which shots you need? Opens maktufcoaching.com in your browser.");
 		}
-		tooltip("Want to know which shots you need? Opens maktufcoaching.com in your browser.");
 	}
 	ImGui::Spacing();
 	ImGui::Separator();

@@ -198,6 +198,11 @@ New ones can also be published without a new version. **Look for more** reads th
 3. Add a line to `index.txt` on that branch: `file.fpc|2026-12-31|Title|https://youtu.be/...`
    The video link is optional and must be a YouTube link.
 
+**Open version:**
+
+Define `FPC_OPEN` when building (for example `set CL=/DFPC_OPEN` before `msbuild`) for a version without the
+online shot packs and the coaching links. It never uses the internet. Everything else is the same.
+
 **Uninstalling:**
 
 To conveniently remove bindings from buttons, click "Remove all buttons"
