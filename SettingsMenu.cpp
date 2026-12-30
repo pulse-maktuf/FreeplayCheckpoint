@@ -1551,16 +1551,26 @@ static void shotPicture(const SettingsMenuShot& shot, int index, int mastery) {
 	ImGui::EndTooltip();
 }
 
-// Click a tag to add or remove it. Works on the text field, so typing still works too.
-void SettingsMenu::tagButtons() {
+// The tags that all of these shots have.
+std::vector<std::string> SettingsMenu::commonTags(const std::vector<size_t>& shots) const {
+	auto common = ShotTags::Split((*state.shots)[shots.front()].tags);
+	for (size_t i : shots) {
+		const auto tags = ShotTags::Split((*state.shots)[i].tags);
+		common.erase(std::remove_if(common.begin(), common.end(), [&tags](const std::string& tag) {
+			return !ShotTags::Has(tags, tag); }), common.end());
+	}
+	return common;
+}
+
+// Every tag, to click on and off. Drag one to move it. Pointing at one shows a small x that deletes it.
+// has: 0 for none of the shots, 1 for some and 2 for all of them.
+void SettingsMenu::tagButtons(SettingsMenuHost& host, const std::function<int(const std::string&)>& has, const std::function<void(const std::string&, bool)>& set, float left) {
 	const float font = ImGui::GetFontSize();
-	const float start = font * 6.0f, right = font * 34.0f;
-	const float gap = font * 0.35f;
-	auto tags = ShotTags::Split(shotTags);
-	bool changed = false;
+	const float start = ImGui::GetCursorPosX() + left, right = start + font * 40.0f;
+	const float gap = font * 0.35f, room = font * 0.9f; // room: for the x, half of it on each side of the text.
+	const float height = ImGui::GetFrameHeight();
 	float x = start;
-	auto button = [&](const std::string& tag, const ImVec4* color) {
-		const float width = ImGui::CalcTextSize(tag.c_str()).x + ImGui::GetStyle().FramePadding.x * 2.0f;
+	const auto next = [&](float width) {
 		if (x > start && x + width > right) {
 			x = start;
 		}
@@ -1570,43 +1580,203 @@ void SettingsMenu::tagButtons() {
 			ImGui::SetCursorPosX(start);
 		}
 		x += width + gap;
-		const bool on = ShotTags::Has(tags, tag);
+	};
+	const auto remove = [&](const std::string& tag) {
+		askedTag = tag;
+		deletedTagOn = has(tag) == 2;
+		host.menuDeleteTag(tag, false);
+	};
+	const auto button = [&](const std::string& tag, const ImVec4* color, const std::string* after) {
+		const float width = ImGui::CalcTextSize(tag.c_str()).x + ImGui::GetStyle().FramePadding.x * 2.0f + (color ? 0.0f : room);
+		next(width);
+		const int on = has(tag);
 		const ImVec4 lit = color ? *color : ImGui::GetStyleColorVec4(ImGuiCol_ButtonActive);
 		const ImVec4 off = color ? ImVec4(color->x * 0.35f, color->y * 0.35f, color->z * 0.35f, 1.0f) : ImGui::GetStyleColorVec4(ImGuiCol_FrameBg);
-		const ImVec4 hover(lit.x * 0.8f, lit.y * 0.8f, lit.z * 0.8f, 1.0f);
-		ImGui::PushStyleColor(ImGuiCol_Button, on ? lit : off);
-		ImGui::PushStyleColor(ImGuiCol_ButtonHovered, on ? lit : hover);
+		const ImVec4 some((lit.x + off.x) * 0.5f, (lit.y + off.y) * 0.5f, (lit.z + off.z) * 0.5f, 1.0f);
+		ImGui::PushStyleColor(ImGuiCol_Button, on == 2 ? lit : on == 1 ? some : off);
+		ImGui::PushStyleColor(ImGuiCol_ButtonHovered, on == 2 ? lit : ImVec4(lit.x * 0.8f, lit.y * 0.8f, lit.z * 0.8f, 1.0f));
 		ImGui::PushStyleColor(ImGuiCol_ButtonActive, lit);
-		if (ImGui::Button((tag + "##tag").c_str())) {
-			if (on) {
-				ShotTags::Remove(tags, tag);
-			} else if (ShotTags::Join(tags).size() + tag.size() + 2 < sizeof(shotTags)) {
-				ShotTags::Add(tags, tag);
-			}
-			changed = true;
-		}
+		const bool clicked = ImGui::Button((tag + "##tag").c_str(), ImVec2(width, 0));
 		ImGui::PopStyleColor(3);
+		if (color) {
+			if (clicked) {
+				set(tag, on != 2);
+			}
+			return;
+		}
+		const ImVec2 from = ImGui::GetItemRectMin(), to = ImGui::GetItemRectMax();
+		const bool hovered = ImGui::IsItemHovered() && ImGui::GetDragDropPayload() == nullptr;
+		const float edge = to.x - room * 0.5f - ImGui::GetStyle().FramePadding.x;
+		const bool cross = ImGui::GetIO().MousePos.x >= edge;
+		if (hovered) {
+			auto* draw = ImGui::GetWindowDrawList();
+			const ImVec2 middle((edge + to.x) * 0.5f, (from.y + to.y) * 0.5f);
+			if (cross) {
+				draw->AddRectFilled(ImVec2(edge, from.y), to, ImGui::GetColorU32(ImVec4(0.75f, 0.22f, 0.20f, 1.0f)), ImGui::GetStyle().FrameRounding);
+			}
+			const float arm = font * 0.17f;
+			const ImU32 ink = ImGui::GetColorU32(ImVec4(1, 1, 1, cross ? 1.0f : 0.6f));
+			draw->AddLine(ImVec2(middle.x - arm, middle.y - arm), ImVec2(middle.x + arm, middle.y + arm), ink, 1.3f);
+			draw->AddLine(ImVec2(middle.x - arm, middle.y + arm), ImVec2(middle.x + arm, middle.y - arm), ink, 1.3f);
+			if (cross) {
+				ImGui::SetTooltip("Delete this tag");
+			} else if (!ImGui::GetIO().WantTextInput && ImGui::IsKeyPressed(0x2E, false)) {
+				remove(tag);
+			}
+		}
+		if (clicked) {
+			if (cross) {
+				remove(tag);
+			} else {
+				set(tag, on != 2);
+			}
+		}
+		if (ImGui::BeginDragDropSource()) {
+			draggedTag = tag;
+			ImGui::SetDragDropPayload("FPC_TAG", "", 1);
+			ImGui::TextUnformatted(tag.c_str());
+			ImGui::EndDragDropSource();
+		}
+		if (after != nullptr && ImGui::BeginDragDropTarget()) {
+			if (const ImGuiPayload* payload = ImGui::AcceptDragDropPayload("FPC_TAG", ImGuiDragDropFlags_AcceptBeforeDelivery | ImGuiDragDropFlags_AcceptNoDrawDefaultRect)) {
+				const bool behind = ImGui::GetIO().MousePos.x > (from.x + to.x) * 0.5f;
+				const float line = behind ? to.x + gap * 0.5f : from.x - gap * 0.5f;
+				ImGui::GetWindowDrawList()->AddLine(ImVec2(line, from.y), ImVec2(line, to.y), ImGui::GetColorU32(ImGuiCol_DragDropTarget), 2.0f);
+				const std::string& before = behind ? *after : tag;
+				if (payload->IsDelivery() && !ShotTags::Same(draggedTag, tag) && !ShotTags::Same(draggedTag, before)) {
+					host.menuPlaceTag(draggedTag, before);
+				}
+			}
+			ImGui::EndDragDropTarget();
+		}
 	};
 	for (int i = 0; i < 3; i++) {
-		button(ShotTags::Difficulty[i], &DIFFICULTY[i]);
+		button(ShotTags::Difficulty[i], &DIFFICULTY[i], nullptr);
 	}
 	x = start;
-	ShotTags::List known(std::begin(ShotTags::Difficulty), std::end(ShotTags::Difficulty));
-	for (const char* tag : ShotTags::Common) {
-		button(tag, nullptr);
-		known.push_back(tag);
+	static const std::string end;
+	for (size_t i = 0; i < state.tags.size(); i++) {
+		button(state.tags[i], nullptr, i + 1 < state.tags.size() ? &state.tags[i + 1] : &end);
 	}
-	for (const auto& shot : *state.shots) { // Your own tags in this preset.
-		for (const auto& tag : ShotTags::Split(shot.tags)) {
-			if (!ShotTags::Has(known, tag) && known.size() < 40) {
-				button(tag, nullptr);
-				known.push_back(tag);
+	if (!addingTag) {
+		next(height);
+		if (ImGui::Button("+##addtag", ImVec2(height, 0))) {
+			addingTag = focusTag = true;
+			newTag[0] = 0;
+		}
+		tooltip("New tag");
+	} else {
+		next(font * 11.0f);
+		ImGui::SetNextItemWidth(font * 11.0f);
+		if (focusTag) {
+			ImGui::SetKeyboardFocusHere();
+			focusTag = false;
+		}
+		bool add = ImGui::InputTextWithHint("##newtag", "New tag", newTag, sizeof(newTag), ImGuiInputTextFlags_EnterReturnsTrue);
+		add = add || (ImGui::IsItemActive() && ImGui::IsKeyPressed(0x0D, false)); // Not every menu passes Enter on.
+		next(ImGui::CalcTextSize("Add").x + ImGui::GetStyle().FramePadding.x * 2.0f);
+		if (ImGui::Button("Add##newtag") || add) {
+			std::string tag = ShotTags::Clean(newTag);
+			if (!tag.empty()) {
+				const size_t known = ShotTags::Find(state.tags, tag);
+				if (known < state.tags.size()) {
+					tag = state.tags[known]; // Written the same way everywhere.
+				} else {
+					host.menuPlaceTag(tag, "");
+				}
+				set(tag, true);
+			}
+			addingTag = false;
+		}
+		if (std::any_of(std::begin(ShotTags::Common), std::end(ShotTags::Common), [this](const char* tag) { return !ShotTags::Has(state.tags, tag); })) {
+			next(ImGui::CalcTextSize("Bring back the basic tags").x + ImGui::GetStyle().FramePadding.x * 2.0f);
+			if (ImGui::Button("Bring back the basic tags")) {
+				host.menuBasicTags();
+				addingTag = false;
 			}
 		}
 	}
-	if (changed) {
-		std::snprintf(shotTags, sizeof(shotTags), "%s", ShotTags::Join(tags).c_str());
+	ShotTags::List others; // On shots, but not in the list. Older ones, or from somebody else.
+	const auto gather = [&](const std::string& tag) {
+		if (others.size() < 40 && !ShotTags::IsDifficulty(tag) && !ShotTags::Has(state.tags, tag) && !ShotTags::Has(others, tag)) {
+			others.push_back(tag);
+		}
+	};
+	for (const auto& shot : *state.shots) {
+		for (const auto& tag : ShotTags::Split(shot.tags)) gather(tag);
 	}
+	if (state.listed) {
+		for (const auto& shot : *state.listed) {
+			for (const auto& tag : shot.tags) gather(tag);
+		}
+	}
+	if (!others.empty()) {
+		ImGui::SetCursorPosX(start);
+		ImGui::TextDisabled("Also on your shots");
+		x = start;
+		for (const auto& tag : others) {
+			button(tag, nullptr, nullptr);
+		}
+	}
+	ImGui::SetCursorPosX(start);
+	if (!askedTag.empty() && ShotTags::Same(state.tagInUse, askedTag) && (ShotTags::Has(state.tags, askedTag) || ShotTags::Has(others, askedTag))) {
+		ImGui::AlignTextToFramePadding();
+		ImGui::TextColored(WARN, "Take \"%s\" off %d %s in %d %s?", askedTag.c_str(), state.tagShots, state.tagShots == 1 ? "shot" : "shots",
+			state.tagPacks, state.tagPacks == 1 ? "shot pack" : "shot packs");
+		if (state.tagInPlan) {
+			tooltip("One of your plans uses this tag too. It won't find shots with it anymore.");
+		}
+		ImGui::SameLine();
+		if (ImGui::Button("Delete tag")) {
+			host.menuDeleteTag(askedTag, true);
+			askedTag.clear();
+		}
+		ImGui::SameLine();
+		if (ImGui::Button("Keep it")) {
+			askedTag.clear();
+		}
+	} else if (!state.tagUndo.empty()) {
+		ImGui::AlignTextToFramePadding();
+		ImGui::TextDisabled("Deleted \"%s\"", state.tagUndo.c_str());
+		ImGui::SameLine();
+		if (ImGui::Button("Undo##tag")) {
+			host.menuUndoTag();
+		}
+	} else {
+		ImGui::AlignTextToFramePadding();
+		ImGui::TextDisabled("Click to add or take off. Drag to move.");
+	}
+}
+
+// Right-click on a shot: its tags, or those of all the selected ones. Changes them right away.
+void SettingsMenu::tagPopup(SettingsMenuHost& host) {
+	if (!ImGui::BeginPopup("shot tags")) {
+		return;
+	}
+	const auto& shots = tagTargets.shots;
+	if (tagTargets.revision != state.shotsRevision || shots.empty() || shots.back() >= state.shots->size()) { // The list changed.
+		ImGui::CloseCurrentPopup();
+		ImGui::EndPopup();
+		return;
+	}
+	if (shots.size() == 1) {
+		const auto& shot = (*state.shots)[shots.front()];
+		ImGui::TextUnformatted(("Tags of shot " + shot.number + (shot.name.empty() ? "" : ": " + shot.name)).c_str());
+	} else {
+		ImGui::Text("Tags of %d shots", static_cast<int>(shots.size()));
+	}
+	ImGui::Spacing();
+	std::vector<ShotTags::List> tags;
+	for (size_t i : shots) {
+		tags.push_back(ShotTags::Split((*state.shots)[i].tags));
+	}
+	tagButtons(host, [&tags](const std::string& tag) {
+		const auto count = std::count_if(tags.begin(), tags.end(), [&tag](const ShotTags::List& t) { return ShotTags::Has(t, tag); });
+		return count == 0 ? 0 : count < static_cast<std::ptrdiff_t>(tags.size()) ? 1 : 2;
+	}, [&](const std::string& tag, bool on) {
+		host.menuTagShots(tagTargets, on ? ShotTags::List{} : ShotTags::List{tag}, on ? ShotTags::List{tag} : ShotTags::List{});
+	}, 0);
+	ImGui::EndPopup();
 }
 
 void SettingsMenu::addShotButton(SettingsMenuHost& host) {
@@ -1805,6 +1975,10 @@ void SettingsMenu::shotsTab(SettingsMenuHost& host) {
 				}
 			}
 		}
+		std::stable_sort(tags.begin(), tags.end(), [this](const std::string& a, const std::string& b) { // In your own order.
+			const auto rank = [this](const std::string& tag) { return ShotTags::IsDifficulty(tag) ? 0 : 1 + ShotTags::Find(state.tags, tag); };
+			return rank(a) < rank(b);
+		});
 		if (!tags.empty()) {
 			ImGui::SameLine();
 			ImGui::SetNextItemWidth(font * 12.0f);
@@ -1855,20 +2029,18 @@ void SettingsMenu::shotsTab(SettingsMenuHost& host) {
 		tooltip("Selects them, so you can delete or move them. The first one of each stays.");
 	} else if (none) {
 		ImGui::AlignTextToFramePadding();
-		ImGui::TextDisabled("Select shots to change or delete them. Drag shots to move them, or point at a name to see it.");
+		ImGui::TextDisabled("Select shots to change or delete them. Drag them to change the order, or right-click for tags.");
 	} else {
 		beginDisabled(busy);
 		if (ImGui::Button("Edit...")) {
 			const auto& shot = (*state.shots)[selection.shots.front()];
 			std::snprintf(shotName, sizeof(shotName), "%s", shot.name.c_str());
 			std::snprintf(shotNote, sizeof(shotNote), "%s", shot.note.c_str());
-			auto common = ShotTags::Split(shot.tags); // The ones all selected shots have.
-			for (size_t i : selection.shots) {
-				const auto tags = ShotTags::Split((*state.shots)[i].tags);
-				common.erase(std::remove_if(common.begin(), common.end(), [&tags](const std::string& tag) {
-					return !ShotTags::Has(tags, tag); }), common.end());
-			}
-			tagsBefore = ShotTags::Join(common);
+			tagsBefore = ShotTags::Join(commonTags(selection.shots));
+			addingTag = false;
+			askedTag.clear();
+			tagUndoSeen = state.tagUndo;
+			host.menuListShots();
 			std::snprintf(shotTags, sizeof(shotTags), "%s", tagsBefore.c_str());
 			shotEdit = {};
 			open = "Edit shots";
@@ -1992,7 +2164,38 @@ void SettingsMenu::shotsTab(SettingsMenuHost& host) {
 		text("Tags", "##tags", "Click some below, or type your own", shotTags, sizeof(shotTags));
 		tooltip(one ? "For finding shots in the list. Put commas between them." :
 			"The tags these shots share. Each shot also keeps its other tags.");
-		tagButtons();
+		{
+			auto tags = ShotTags::Split(shotTags); // The same text, so typing works too.
+			const auto known = state.tagUndo;
+			const auto write = [this](const ShotTags::List& list, char* to, size_t size) {
+				if (ShotTags::Join(list).size() < size) {
+					std::snprintf(to, size, "%s", ShotTags::Join(list).c_str());
+				}
+			};
+			tagButtons(host, [&tags](const std::string& tag) { return ShotTags::Has(tags, tag) ? 2 : 0; }, [&](const std::string& tag, bool on) {
+				if (on) {
+					ShotTags::Add(tags, tag);
+				} else {
+					ShotTags::Remove(tags, tag);
+				}
+				write(tags, shotTags, sizeof(shotTags));
+			}, column);
+			if (known != tagUndoSeen) { // A tag was deleted or came back, so the text must follow.
+				const std::string changed = known.empty() ? tagUndoSeen : known;
+				auto before = ShotTags::Split(tagsBefore);
+				tags = ShotTags::Split(shotTags);
+				if (!known.empty()) {
+					ShotTags::Remove(tags, changed);
+					ShotTags::Remove(before, changed);
+				} else if (deletedTagOn) {
+					ShotTags::Add(tags, changed);
+					ShotTags::Add(before, changed);
+				}
+				write(tags, shotTags, sizeof(shotTags));
+				tagsBefore = ShotTags::Join(before);
+				tagUndoSeen = known;
+			}
+		}
 		ImGui::Spacing();
 		auto pick = [&](const char* label, const char* id, int value, const char* no, const char* yes) {
 			const char* options[] = {"Leave as it is", no, yes};
@@ -2162,6 +2365,7 @@ void SettingsMenu::shotsTab(SettingsMenuHost& host) {
 		ImGui::EndDragDropSource();
 	};
 	scrollWhileDragging();
+	bool openTags = false;
 	ImGuiListClipper clipper(static_cast<int>(view.size())); // Only visible rows cost anything.
 	while (clipper.Step()) {
 		for (int position = clipper.DisplayStart; position < clipper.DisplayEnd; position++) {
@@ -2306,6 +2510,12 @@ void SettingsMenu::shotsTab(SettingsMenuHost& host) {
 				ImGui::TextDisabled(shot.locked ? "Locked" : shot.vary > 0 && variedOn ? "Varied" : "");
 			}
 			const float half = ImGui::GetStyle().ItemSpacing.y * 0.5f;
+			const float mouse = ImGui::GetIO().MousePos.y;
+			if (ImGui::IsMouseClicked(1) && mouse >= top - half && mouse < top + ImGui::GetFrameHeight() + half &&
+				ImGui::IsWindowHovered(ImGuiHoveredFlags_AllowWhenBlockedByActiveItem)) {
+				tagTargets = selected[i] ? selection : ShotSelection{state.shotsRevision, {i}};
+				openTags = true;
+			}
 			bool after = false;
 			if (canDrag && dropLine("FPC_SHOT", after, 0, top - half, top + ImGui::GetFrameHeight() + half)) {
 				dropAt = i + (after ? 1 : 0);
@@ -2339,6 +2549,13 @@ void SettingsMenu::shotsTab(SettingsMenuHost& host) {
 		boostSent = false;
 	}
 	ImGui::EndChild();
+	if (openTags) {
+		addingTag = false;
+		askedTag.clear();
+		host.menuListShots(); // For the tags that other shot packs use.
+		ImGui::OpenPopup("shot tags");
+	}
+	tagPopup(host);
 }
 
 void SettingsMenu::updateCapture(SettingsMenuHost& host) {
@@ -2608,7 +2825,7 @@ bool SettingsMenu::tagChips(std::vector<std::string>& picked, float right, const
 		}
 	}
 	const size_t levels = order.size();
-	for (const char* tag : ShotTags::Common) place(tag);
+	for (const auto& tag : state.tags) place(tag); // In your own order.
 	for (const auto& tag : used) {
 		if (!TagShots::IsDifficulty(tag)) {
 			place(tag);

@@ -1,3 +1,5 @@
+#include <fstream>
+#include <filesystem>
 #undef NDEBUG
 #include "../BallNudge.h"
 #include "../ShotTags.h"
@@ -74,6 +76,26 @@ int main() {
     assert(Angle(0) == "Not turned" && Angle(-2) == "20 degrees left" && Angle(18) == "180 degrees right");
 
     using namespace ShotTags;
+    {
+        const auto folder = std::filesystem::temp_directory_path() / "known_tags_test";
+        std::filesystem::remove_all(folder);
+        std::filesystem::create_directories(folder);
+        const auto file = folder / "tags.txt";
+        List k = ReadKnown(file);
+        assert(k.size() == 32 && k.front() == "Fast aerial" && k.back() == "Clear");
+        for (const auto& tag : k) assert(Clean(tag) == tag && Find(k, tag) == static_cast<std::size_t>(&tag - k.data())); // None twice.
+        PlaceKnown(k, "clear", "Fast aerial");
+        assert(k.size() == 32 && k[0] == "Clear" && k[1] == "Fast aerial");
+        PlaceKnown(k, "Clear", "Clear");
+        PlaceKnown(k, "Clear", "gone");
+        assert(k.back() == "Clear");
+        PlaceKnown(k, "Mine", "Stall");
+        assert(k.size() == 33 && Find(k, "Mine") + 1 == Find(k, "Stall"));
+        assert(WriteKnown(file, k) && ReadKnown(file) == k && WriteKnown(file, {}) && ReadKnown(file).empty()); // All deleted stays that way.
+        assert(Clean("  a, b ") == "a  b" && Clean("easy").empty() && Clean(" ").empty() && Clean(std::string(50, 'x')).size() == MaxTag);
+        assert(Clean(std::string(29, 'x') + "\xC3\xA9") == std::string(29, 'x'));
+        std::filesystem::remove_all(folder);
+    }
     assert(Join(Split(" flick ,, Easy,FLICK ")) == "flick, Easy");
     List tags = Split("flick, easy");
     assert(DifficultyOf(tags) == 0);

@@ -116,6 +116,9 @@ Point at the `(?)` next to a setting to see what it does.
   - A shot that is in the shot pack twice says **Same as** and the number of the other one. Mirrored shots count as the same. It compares where the
     ball and car are, how they move and where the car points, not the boost, flip, tags or name. **Select the extra ones** selects them, for example to delete them.
     When only a speed or direction is different, it says **Almost**. You also get a message when you move, copy or paste a shot that is already there.
+  - **Tags**: right-click a shot, or one of several selected shots, and click tags on or off. Drag a tag to move it, and click **+** to make a new one.
+    Point at a tag and click its small **x** (or press Delete) to delete it. If shots have it, you're asked first, and **Undo** brings it back.
+    Your list and order are used everywhere, and are kept in `tags.txt`. Easy, Medium and Hard always stay.
   - **+ Add a shot**: paste a copied shot into this shot pack, or pick shots from another one.
     **Wait after a goal** (`cpt_goal_delay`, 0 to 4 seconds in steps of a half, 0.5 by default) leaves time to see the goal explosion. The game starts over
     by itself about 3 seconds after an explosion, so the next try loads then at the latest.

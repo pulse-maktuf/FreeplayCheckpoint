@@ -95,6 +95,9 @@ void CheckpointPlugin::refreshMenuState() {
 		}
 		next.blocks = PresetBlocks::All(next.blocks, keptBlocks, blockOrder);
 	}
+	readTags();
+	next.tags = knownTags;
+	next.tagUndo = deletedTag.tag;
 	next.currentPreset = cvarManager->getCvar("cpt_filename").getStringValue();
 	next.shotCount = static_cast<int>(checkpoints.size());
 	next.shotsRevision = shotsRevision;
@@ -179,6 +182,10 @@ void CheckpointPlugin::refreshMenuState() {
 	next.listed = sharedMenuState.listed;
 	next.packShots = sharedMenuState.packShots;
 	next.packShotsOf = sharedMenuState.packShotsOf;
+	next.tagInUse = sharedMenuState.tagInUse;
+	next.tagShots = sharedMenuState.tagShots;
+	next.tagPacks = sharedMenuState.tagPacks;
+	next.tagInPlan = sharedMenuState.tagInPlan;
 	next.packStatus = sharedMenuState.packStatus;
 	next.newPackPresets = sharedMenuState.newPackPresets;
 	next.heldButton = sharedMenuState.heldButton;

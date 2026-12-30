@@ -645,7 +645,12 @@ void CheckpointPlugin::menuTagShots(const ShotSelection& selection, const std::v
 		}
 		for (size_t i : selection.shots) {
 			auto& tags = shotInfo[i].tags;
-			tags = ShotInfoStore::CleanName(ShotTags::Join(ShotTags::Change(ShotTags::Split(tags), before, after)), ShotInfoStore::MaxNote);
+			const auto next = ShotTags::Join(ShotTags::Change(ShotTags::Split(tags), before, after));
+			if (next.size() > ShotInfoStore::MaxNote && next.size() > tags.size()) { // Never half a tag.
+				report("a shot can't have more tags than that");
+				continue;
+			}
+			tags = ShotInfoStore::CleanName(next, ShotInfoStore::MaxNote);
 		}
 		infoRevision++;
 		infoChanged = true;

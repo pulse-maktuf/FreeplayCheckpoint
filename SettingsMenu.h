@@ -161,6 +161,11 @@ struct SettingsMenuState {
 	std::vector<int> presetShots; // Number of shots, in the same order.
 	std::vector<std::string> presetBlocks; // The block of each, "" for none. Empty if there are no blocks.
 	std::vector<std::string> blocks; // Every block in order, also the empty ones.
+	std::vector<std::string> tags; // The ones to choose from, in the player's order.
+	std::string tagInUse; // Waits for a yes before it is deleted.
+	int tagShots = 0, tagPacks = 0; // That have it.
+	bool tagInPlan = false;
+	std::string tagUndo; // The last one that was deleted, "" for none.
 	std::string currentPreset;
 	int shotCount = 0;
 	std::shared_ptr<const std::vector<SettingsMenuShot>> shots; // Replaced, never changed.
@@ -240,6 +245,10 @@ public:
 	virtual void menuExportPresets(const std::vector<std::string>& presets) = 0; // In one file.
 	virtual void menuCombinePresets(const std::vector<std::string>& presets, const std::string& name) = 0; // Into a new one.
 	virtual void menuPasteShot() = 0;
+	virtual void menuPlaceTag(const std::string& tag, const std::string& before) = 0; // Adds it, or moves it. "" is the end.
+	virtual void menuDeleteTag(const std::string& tag, bool sure) = 0; // Asks first with state.tagInUse if shots have it.
+	virtual void menuUndoTag() = 0;
+	virtual void menuBasicTags() = 0; // Brings back the ones that are gone.
 	virtual void menuListPackShots(const std::string& preset) = 0;
 	virtual void menuTakeShots(const std::string& preset, const std::vector<size_t>& shots, size_t count) = 0; // Copies them from another shot pack, which has "count".
 	virtual void menuMoveBlock(const std::string& block, const std::string& before) = 0;
@@ -467,7 +476,14 @@ private:
 	char shotNote[121] = "";
 	char shotTags[121] = "";
 	std::string tagsBefore;
-	void tagButtons();
+	void tagButtons(SettingsMenuHost& host, const std::function<int(const std::string&)>& has, const std::function<void(const std::string&, bool)>& set, float left);
+	void tagPopup(SettingsMenuHost& host);
+	std::vector<std::string> commonTags(const std::vector<size_t>& shots) const;
+	ShotSelection tagTargets; // The shots that were right-clicked.
+	std::string tagUndoSeen;
+	std::string draggedTag, askedTag; // askedTag: its x was clicked.
+	bool addingTag = false, focusTag = false, deletedTagOn = false;
+	char newTag[ShotTags::MaxTag + 1] = "";
 	std::string tagFilter; // Only show shots with this tag, "" for all.
 	int sortShots = 0; // 0 = the order in the preset.
 	bool customVariation = false; // Picked "Custom" in the menu.

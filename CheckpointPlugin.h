@@ -221,6 +221,18 @@ private:
 	std::string presetBlock(const std::string& preset);
 	std::vector<PresetBlocks::Entry> blockEntries();
 	PresetBlocks::Names blockOrder; // The player's own, from blocks.txt.
+	ShotTags::List knownTags; // To choose from, in the player's order, from tags.txt.
+	bool tagsRead = false;
+	struct TaggedShot { size_t index; std::uint64_t key; };
+	struct {
+		std::string tag;
+		std::string before; // The next one in the list.
+		bool known = false;
+		std::map<std::string, std::vector<TaggedShot>> shots; // By shot pack.
+	} deletedTag;
+	void readTags();
+	void saveTags();
+	bool changeTags(const std::string& preset, const std::function<bool(const std::vector<GameState>&, std::vector<ShotInfo>&)>& change);
 	PresetBlocks::Names keptBlocks; // Stay when they are empty, from emptyblocks.txt.
 	bool blockOrderRead = false;
 	void readBlockOrder();
@@ -731,6 +743,10 @@ private:
 	void menuCombinePresets(const std::vector<std::string>& presets, const std::string& name) override;
 	void menuPasteShot() override;
 	void menuListPackShots(const std::string& preset) override;
+	void menuPlaceTag(const std::string& tag, const std::string& before) override;
+	void menuDeleteTag(const std::string& tag, bool sure) override;
+	void menuUndoTag() override;
+	void menuBasicTags() override;
 	void menuTakeShots(const std::string& preset, const std::vector<size_t>& shots, size_t count) override;
 	void menuMoveBlock(const std::string& block, const std::string& before) override;
 	void menuListBackups() override;

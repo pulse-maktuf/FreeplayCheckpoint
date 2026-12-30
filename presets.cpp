@@ -1218,3 +1218,171 @@ void CheckpointPlugin::clonePreset(
 ) {
 	duplicatePreset(getCurrentPresetPath(), true);
 }
+
+void CheckpointPlugin::readTags() {
+	if (!tagsRead) {
+		tagsRead = true;
+		knownTags = ShotTags::ReadKnown(blockOrderPath().replace_filename("tags.txt"));
+	}
+}
+
+void CheckpointPlugin::saveTags() {
+	if (!ShotTags::WriteKnown(blockOrderPath().replace_filename("tags.txt"), knownTags)) {
+		report("could not save the list of tags");
+	}
+}
+
+void CheckpointPlugin::menuPlaceTag(const std::string& tag, const std::string& before) {
+	runMenuAction([this, tag, before] {
+		readTags();
+		ShotTags::PlaceKnown(knownTags, ShotTags::Clean(tag), before);
+		saveTags();
+	});
+}
+
+void CheckpointPlugin::menuBasicTags() {
+	runMenuAction([this] {
+		readTags();
+		for (const char* tag : ShotTags::Common) {
+			if (!ShotTags::Has(knownTags, tag)) {
+				ShotTags::PlaceKnown(knownTags, tag, "");
+			}
+		}
+		saveTags();
+	});
+}
+
+// Changes only names and tags, in the open shot pack or in another one. The shots stay as they are.
+bool CheckpointPlugin::changeTags(const std::string& preset, const std::function<bool(const std::vector<GameState>&, std::vector<ShotInfo>&)>& change) {
+	const auto path = getPresetPath(preset);
+	if (path == getCurrentPresetPath()) {
+		if (shotInfo.size() == checkpoints.size() && change(checkpoints, shotInfo)) {
+			infoRevision++;
+			infoChanged = true;
+			flushShotInfo();
+		}
+		return true;
+	}
+	ShotCollection pack;
+	if (!isValidPresetFile(path) || !readPresetFile(path, pack)) {
+		return false;
+	}
+	pack.info.resize(pack.shots.size());
+	return !change(pack.shots, pack.info) || ShotInfoStore::Save(path, pack.shots, pack.info);
+}
+
+// Takes a tag off the list and off every shot. If shots have it, it asks first.
+void CheckpointPlugin::menuDeleteTag(const std::string& tag, bool sure) {
+	runMenuAction([this, tag, sure] {
+		readTags();
+		flushShotInfo();
+		if (tag.empty() || ShotTags::IsDifficulty(tag)) {
+			return;
+		}
+		std::vector<std::string> packs;
+		int count = 0;
+		for (const auto& preset : getPresetFiles()) { // Only reads the small text files.
+			int here = 0;
+			for (const auto& shot : ShotInfoStore::ReadAll(getPresetPath(preset))) {
+				here += ShotTags::Has(ShotTags::Split(shot.second.tags), tag) ? 1 : 0;
+			}
+			count += here;
+			if (here > 0) {
+				packs.push_back(preset);
+			}
+		}
+		if (count > 0 && !sure) {
+			bool planned = false;
+			for (const auto& plan : trainer.plans) {
+				for (const auto& step : plan.steps) {
+					planned = planned || ShotTags::Has(ShotTags::Split(step.tags), tag);
+				}
+			}
+			std::lock_guard<std::mutex> lock(menuMutex);
+			sharedMenuState.tagInUse = tag;
+			sharedMenuState.tagShots = count;
+			sharedMenuState.tagPacks = static_cast<int>(packs.size());
+			sharedMenuState.tagInPlan = planned;
+			return;
+		}
+		deletedTag = {};
+		deletedTag.tag = tag;
+		const size_t at = ShotTags::Find(knownTags, tag);
+		if (at < knownTags.size()) {
+			deletedTag.known = true;
+			deletedTag.tag = knownTags[at];
+			deletedTag.before = at + 1 < knownTags.size() ? knownTags[at + 1] : "";
+			ShotTags::Remove(knownTags, tag);
+			saveTags();
+		}
+		bool ok = true;
+		for (const auto& preset : packs) {
+			ok = changeTags(preset, [&](const std::vector<GameState>& shots, std::vector<ShotInfo>& info) {
+				auto& had = deletedTag.shots[preset];
+				for (size_t i = 0; i < shots.size(); i++) {
+					auto tags = ShotTags::Split(info[i].tags);
+					if (ShotTags::Has(tags, tag)) {
+						had.push_back({i, ShotInfoStore::Fingerprint(shots[i])});
+						ShotTags::Remove(tags, tag);
+						info[i].tags = ShotTags::Join(tags);
+					}
+				}
+				return !had.empty();
+			}) && ok;
+		}
+		if (!ok) {
+			report("could not take the tag off every shot");
+		}
+		if (count > 0) {
+			menuListShots(); // The Training tab shows how many shots have a tag.
+		}
+	});
+}
+
+void CheckpointPlugin::menuUndoTag() {
+	runMenuAction([this] {
+		const auto undo = std::move(deletedTag);
+		deletedTag = {};
+		if (undo.tag.empty()) {
+			return;
+		}
+		readTags();
+		flushShotInfo();
+		if (undo.known) {
+			ShotTags::PlaceKnown(knownTags, undo.tag, undo.before);
+			saveTags();
+		}
+		const auto presets = getPresetFiles();
+		for (const auto& entry : undo.shots) {
+			if (std::find(presets.begin(), presets.end(), entry.first) == presets.end()) {
+				continue; // Deleted or renamed since then.
+			}
+			changeTags(entry.first, [&](const std::vector<GameState>& shots, std::vector<ShotInfo>& info) {
+				std::vector<std::uint64_t> keys;
+				for (const auto& shot : shots) {
+					keys.push_back(ShotInfoStore::Fingerprint(shot));
+				}
+				bool changed = false;
+				for (const auto& shot : entry.second) {
+					size_t i = shot.index;
+					if (i >= keys.size() || keys[i] != shot.key) { // The order changed.
+						i = static_cast<size_t>(std::find(keys.begin(), keys.end(), shot.key) - keys.begin());
+					}
+					if (i >= keys.size()) {
+						continue;
+					}
+					auto tags = ShotTags::Split(info[i].tags);
+					ShotTags::Add(tags, undo.tag);
+					if (ShotTags::Join(tags).size() <= ShotInfoStore::MaxNote) {
+						info[i].tags = ShotTags::Join(tags);
+						changed = true;
+					}
+				}
+				return changed;
+			});
+		}
+		if (!undo.shots.empty()) {
+			menuListShots();
+		}
+	});
+}
