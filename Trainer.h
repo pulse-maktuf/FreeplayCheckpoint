@@ -1,5 +1,7 @@
 #pragma once
 // The practice plan and the daily history of the Training tab.
+#include "Practice.h"
+#include "Skills.h"
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
@@ -22,11 +24,13 @@ struct Step {
     int vary = -1; // Training variance: 0 no, 1 small, 2 medium, 3 large, -1 for the usual setting.
     std::vector<std::string> packs = {}; // Several shot packs, then there is no preset. With tags, only their shots with those.
     int cap = 2; // The hardest shots that join in: 0 easy, 1 medium, 2 hard, so every shot.
+    int skills = 0; // Only shots for these, see Skills.h. 0 for all of them.
+    int tries = 0; // How often to play a shot before the next one, 0 for the usual setting.
     bool tagged() const { return !tags.empty(); }
     bool pack() const { return !code.empty(); }
     bool finisher() const { return preset.empty() && !pack() && !tagged() && packs.empty(); }
     // Its shots are picked from a list, instead of one whole preset.
-    bool listed() const { return !pack() && !finisher() && (tagged() || !packs.empty() || which != 0 || cap < 2); }
+    bool listed() const { return !pack() && !finisher() && (tagged() || !packs.empty() || which != 0 || cap < 2 || skills != 0); }
     bool uses(const std::string& file) const { return preset == file || std::find(packs.begin(), packs.end(), file) != packs.end(); }
     // One shot pack is just a preset.
     void tidy() {
@@ -59,6 +63,8 @@ struct Quick {
     int cap = 2;     // Like in a step.
     int vary = -1;   // 0 for none, 1 for some, -1 for what suits the training.
     int mirror = -1; // The same.
+    int skill = 0;   // To focus on, 0 for the first one that has shots.
+    bool every = false; // All shot packs were picked, so new ones join in.
 };
 
 struct Day {
@@ -75,8 +81,9 @@ struct Data {
     Quick quick;
 };
 
-inline constexpr std::size_t MaxSteps = 12;
+inline constexpr std::size_t MaxSteps = 20;
 inline constexpr std::size_t MaxPlans = 20;
+inline constexpr int MaxQuick = 5; // The last kind of quick training.
 inline constexpr std::size_t MaxPlanName = 40;
 inline constexpr std::size_t MaxAbout = 200;
 inline constexpr int MaxTimes = 20;
@@ -321,6 +328,8 @@ inline std::string Encode(const Data& data) {
             if (s.which != 0 && s.listed()) out << "which " << s.which << '\n'; // The newest are last.
             if (s.vary >= 0 && !s.pack()) out << "vary " << s.vary << '\n';
             if (s.cap < 2 && s.listed()) out << "cap " << s.cap << '\n';
+            if (s.skills != 0 && s.listed()) out << "skills " << s.skills << '\n';
+            if (s.tries > 0 && s.listed()) out << "tries " << s.tries << '\n';
         }
     }
     if (data.quick.type >= 0) {
@@ -333,6 +342,8 @@ inline std::string Encode(const Data& data) {
         for (const auto& preset : data.quick.packs) out << "quickfrom " << preset << '\n';
         if (!data.quick.tags.empty()) out << "quickwith " << data.quick.tags << '\n';
         out << "quickhow " << data.quick.cap << ' ' << data.quick.vary << ' ' << data.quick.mirror << '\n';
+        if (data.quick.skill > 0) out << "quickskill " << data.quick.skill << '\n';
+        if (data.quick.every) out << "quickall 1\n";
     }
     out << "use " << data.plan << '\n';
     for (const auto& d : data.days)
@@ -364,7 +375,7 @@ inline Data Decode(const std::string& text) {
             added = afterStep;
         } else if (kind == "which") {
             int which = 0;
-            if (afterStep && fields >> which && which >= 0 && which <= 5) data.plans.back().steps.back().which = which;
+            if (afterStep && fields >> which && which >= 0 && which <= Practice::LastWhich) data.plans.back().steps.back().which = which;
             added = afterStep;
         } else if (kind == "vary") {
             int vary = 0;
@@ -374,6 +385,19 @@ inline Data Decode(const std::string& text) {
             int cap = 2;
             if (afterStep && fields >> cap && cap >= 0 && cap <= 2) data.plans.back().steps.back().cap = cap;
             added = afterStep;
+        } else if (kind == "skills") {
+            int skills = 0;
+            if (afterStep && fields >> skills) data.plans.back().steps.back().skills = skills & Skills::Every;
+            added = afterStep;
+        } else if (kind == "tries") {
+            int tries = 0;
+            if (afterStep && fields >> tries) data.plans.back().steps.back().tries = std::min(std::max(tries, 0), 20);
+            added = afterStep;
+        } else if (kind == "quickskill") {
+            int skill = 0;
+            if (fields >> skill && skill > 0 && skill < Skills::Count) data.quick.skill = skill;
+        } else if (kind == "quickall") {
+            data.quick.every = true;
         } else if (kind == "from" || kind == "with") {
             std::string text;
             fields.get();
@@ -386,14 +410,14 @@ inline Data Decode(const std::string& text) {
             added = afterStep;
         } else if (kind == "quick") {
             Quick q;
-            if ((fields >> q.type >> q.minutes >> q.last) && q.type >= 0 && q.type <= 3) {
+            if ((fields >> q.type >> q.minutes >> q.last) && q.type >= 0 && q.type <= MaxQuick) {
                 q.minutes = std::min(std::max(q.minutes, 1), MaxMinutes);
                 data.quick = q;
             }
         } else if (kind == "quickthen") {
             auto& then = data.quick.then;
             for (int type; data.quick.type >= 0 && fields >> type;)
-                if (type >= 0 && type <= 3 && type != data.quick.type && std::find(then.begin(), then.end(), type) == then.end()) then.push_back(type);
+                if (type >= 0 && type <= MaxQuick && type != data.quick.type && std::find(then.begin(), then.end(), type) == then.end()) then.push_back(type);
         } else if (kind == "quickhow") {
             int cap = 2, vary = -1, mirror = -1;
             if (fields >> cap >> vary >> mirror) {

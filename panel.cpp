@@ -42,7 +42,7 @@ void CheckpointPlugin::refreshPanel(CanvasWrapper& canvas, double now) {
 	panel.line = static_cast<int>(19 * scale);
 	panel.texts.clear();
 
-	std::string name = step.listed() && step.which != 0 ? QuickTraining::WhichName(step.which) : QuickTraining::Source(step);
+	std::string name = step.skills != 0 ? QuickTraining::StepName(step) : step.listed() && step.which != 0 ? QuickTraining::WhichName(step.which) : QuickTraining::Source(step);
 	const std::string shorter = ShotInfoStore::CleanName(name, 28);
 	name = shorter.size() < name.size() ? shorter + "..." : name;
 	const double total = planRun.length(step.minutes);

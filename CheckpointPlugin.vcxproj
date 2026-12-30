@@ -163,6 +163,7 @@
     <ClInclude Include="Practice.h" />
     <ClInclude Include="TagShots.h" />
     <ClInclude Include="QuickTraining.h" />
+    <ClInclude Include="Skills.h" />
     <ClInclude Include="Trainer.h" />
     <ClInclude Include="Variation.h" />
     <ClInclude Include="BallNudge.h" />

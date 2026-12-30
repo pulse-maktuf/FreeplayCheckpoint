@@ -147,6 +147,7 @@ struct SettingsMenuListed {
 	Practice::Which kind = Practice::NewShots;
 	int recent = 0; // Goals or saves in the last 10 tries.
 	bool rested = false; // Not played in a while.
+	int skills = 0; // See Skills.h.
 };
 
 // Copied from the game thread, so the menu never touches game state directly.
@@ -478,6 +479,7 @@ private:
 	std::string tagsBefore;
 	void tagButtons(SettingsMenuHost& host, const std::function<int(const std::string&)>& has, const std::function<void(const std::string&, bool)>& set, float left);
 	void tagPopup(SettingsMenuHost& host);
+	std::vector<std::string> packsWithShots() const;
 	std::vector<std::string> commonTags(const std::vector<size_t>& shots) const;
 	ShotSelection tagTargets; // The shots that were right-clicked.
 	std::string tagUndoSeen;

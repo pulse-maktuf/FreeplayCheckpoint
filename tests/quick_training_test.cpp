@@ -9,53 +9,119 @@ int main() {
     assert(KindOf(50, 6) == KnownShots && KindOf(50, 5) == InconsistentShots);
 
     using namespace QuickTraining;
+    using V = std::vector<int>;
+    const auto shots = [](std::initializer_list<int> skills, int each = 5) {
+        Counts c{each, each, each};
+        for (int skill : skills) c.skill[skill] = c.basic[skill] = c.harder[skill] = each;
+        return c;
+    };
+    const auto total = [](const Trainer::Plan& plan) { int n = 0; for (const auto& s : plan.steps) n += s.minutes; return n; };
+    const auto rich = shots({Skills::Aerials, Skills::ToNeutral, Skills::Finishes, Skills::Ceiling});
     Trainer::Quick quick;
     quick.packs = {"a.data", "b.data"};
     for (int type = 0; type < TYPES; ++type)
-        for (int minutes = 1; minutes <= 60; ++minutes)
-            for (int kinds = 1; kinds < 8; ++kinds) {
-                quick.type = type;
-                quick.minutes = minutes;
-                Counts counts;
-                counts.fresh = kinds & 1 ? 5 : 0;
-                counts.inconsistent = kinds & 2 ? 5 : 0;
-                counts.known = kinds & 4 ? 5 : 0;
-                const auto plan = Make(quick, counts);
-                int total = 0, vary = -1;
-                for (const auto& step : plan.steps) {
-                    total += step.minutes;
-                    assert(step.minutes >= 1 && step.listed() && step.vary >= vary);
-                    vary = step.vary;
+        for (int minutes = Need(type); minutes <= 60; ++minutes)
+            for (const auto& counts : {rich, shots({}), shots({Skills::Mustys}), shots({Skills::Finishes}, 2), shots({Skills::Aerials})})
+                for (int cap = 0; cap < 3; ++cap) {
+                    quick.type = type;
+                    quick.minutes = minutes;
+                    quick.cap = cap;
+                    const auto plan = Make(quick, counts);
+                    assert(total(plan) == minutes && plan.steps.size() <= 5 && plan.name.size() <= Trainer::MaxPlanName);
+                    int vary = -1;
+                    for (const auto& step : plan.steps) {
+                        assert(step.minutes >= 1 && (step.listed() || step.pack()) && !step.finisher());
+                        if (step.pack()) { assert(type == WarmUp && cap == 2 && &step == &plan.steps.back()); continue; }
+                        assert(step.cap == cap);
+                        if (type != New) { assert(step.vary >= vary); vary = step.vary; }
+                        if (step.skills != 0 && step.which == EasyShots && minutes >= 10) assert(step.minutes >= 2); // Long enough for one skill.
+                    }
                 }
-                assert(plan.steps.size() == (type == Full ? 4u : 1u));
-                if (minutes >= 10) assert(total == minutes);
-            }
-    assert(!CanStart(Inconsistent, {5, 0, 5}) && CanStart(New, {0, 0, 5}) && !CanStart(Mix, {}));
-    assert(Suggested({5, 0, 0}) == New && Suggested({5, 1, 0}) == Full);
+    quick.cap = 2;
+
+    // The full session, step by step.
+    const auto make = [&](int type, int minutes, const Counts& counts) { quick.type = type; quick.minutes = minutes; return Make(quick, counts); };
+    auto full = make(Full, 25, rich);
+    assert(full.steps.size() == 5 && StepName(full.steps[0]) == "Basics: Aerials" && StepName(full.steps[1]) == "Basics: Resets to neutral");
+    assert(full.steps[0].minutes == 3 && full.steps[1].minutes == 2 && full.steps[0].tries == 2 && full.steps[0].vary == 0 && full.steps[0].mirror == 0 && full.steps[0].mode == InOrder);
+    assert(full.steps[2].which == MediumShots && full.steps[2].mode == Random && full.steps[2].vary == 0 && StepName(full.steps[2]) == "Medium shots" && full.steps[2].skills == (2 | 4 | 8 | 16));
+    assert(full.steps[3].mode == WeakShots && full.steps[3].skills == 0 && full.steps[3].vary == 0 && full.steps[4].vary == 2 && full.steps[4].mirror == 1 && full.steps[4].mode == Random);
+    assert(full.steps[2].minutes == 6 && full.steps[3].minutes == 8 && full.steps[4].minutes == 6);
+    auto tomorrow = rich;
+    tomorrow.turn = 1;
+    assert(StepName(make(Full, 25, tomorrow).steps[1]) == "Basics: Finishes" && StepName(make(Full, 25, tomorrow).steps[0]) == "Basics: Aerials");
+    full = make(Full, 40, rich);
+    assert(full.steps[0].minutes + full.steps[1].minutes == 5); // Never longer.
+    assert(make(Full, 10, rich).steps.size() == 4 && make(Full, 10, rich).steps[0].minutes == 2);
+    assert(StepName(make(Full, 25, shots({Skills::Mustys})).steps[0]) == "Basics: Mustys, flicks");
+    full = make(Full, 25, shots({})); // Nothing is recognized: the easiest shots.
+    assert(full.steps.size() == 4 && full.steps[0].skills == 0 && full.steps[0].which == EasyShots && full.steps[0].tries == 2 && full.steps[1].skills == 0);
+    auto hardOnly = rich;
+    for (int& n : hardOnly.basic) n = 0;
+    assert(make(Full, 25, hardOnly).steps[0].skills == 0);
+
+    // The warm-up: 5 minutes of own shots, then the training pack, or own shots with a lower limit.
+    auto warm = make(WarmUp, 10, rich);
+    assert(warm.steps.size() == 3 && warm.steps[0].minutes == 3 && warm.steps[1].minutes == 2 && warm.steps[2].minutes == 5 && warm.steps[2].code == Trainer::PackCode(PackCode));
+    quick.cap = 1;
+    warm = make(WarmUp, 10, rich);
+    assert(warm.steps.size() == 3 && !warm.steps[2].pack() && warm.steps[2].which == EveryShot && warm.steps[2].mode == WeakShots && warm.steps[2].cap == 1);
+    quick.cap = 2;
+    assert(make(WarmUp, 15, rich).steps.size() == 4);
+
+    auto fresh = make(New, 15, rich);
+    assert(fresh.steps.size() == 2 && fresh.steps[0].which == NewShots && fresh.steps[0].tries == 2 && fresh.steps[1].which == JustTrained && fresh.steps[1].mode == Random);
+    auto weak = make(Inconsistent, 15, rich);
+    assert(weak.steps.size() == 2 && weak.steps[0].tries == 2 && weak.steps[0].vary == 0 && weak.steps[1].vary == 1 && weak.steps[1].mode == WeakShots);
+    quick.skill = Skills::Finishes;
+    auto focus = make(Focus, 15, rich);
+    assert(focus.name == "Focus: Finishes" && focus.steps.size() == 3 && StepName(focus.steps[0]) == "Basics: Finishes" && StepName(focus.steps[1]) == "Finishes" && StepName(focus.steps[2]) == "Random shots: Finishes");
+    for (const auto& step : focus.steps) assert(step.skills == Skills::Bit(Skills::Finishes));
+    assert(make(Focus, 15, shots({Skills::Mustys})).name == "Focus: Mustys, flicks" && !CanStart(quick, shots({})) && CanStart(quick, rich)); // The chosen one has no shots there.
+    quick.skill = 0;
+    quick.type = Inconsistent;
+    assert(!CanStart(quick, {5, 0, 5}) && CanStart(quick, {5, 1, 5}));
+    quick.type = Mix;
+    assert(!CanStart(quick, {}) && CanStart(quick, {0, 0, 5}));
 
     const auto share = [](std::vector<int> types, int minutes) { return Share(types, minutes); };
-    using V = std::vector<int>;
-    assert(share({New, Full}, 15) == V({5, 10}) && share({New, Full}, 25) == V({12, 13}) && share({New, Full}, 40) == V({20, 20}));
-    assert(share({New, Inconsistent}, 25) == V({13, 12}) && share({New, Full, Mix}, 25) == V({8, 10, 7}) && share({Full}, 10) == V({10}));
+    assert(share({New, Full}, 15) == V({5, 10}) && share({New, Full}, 25) == V({13, 12}) && share({New, Full}, 40) == V({20, 20}));
+    assert(share({New, Inconsistent}, 25) == V({13, 12}) && share({Full}, 10) == V({10}) && share({Full, WarmUp, Mix}, 25) == V({10, 10, 5}));
     assert(!Fits({New, Full}, 10) && Fits({Full}, 10) && Fits({New, Mix, Inconsistent}, 10) && Fits({New, Full}, 15));
+    assert(AtLeast({New, Full}, 10) == 15 && AtLeast({Full}, 10) == 10 && AtLeast({0, 1, 2, 3, 4, 5}, 10) == 40 && AtLeast({Mix}, 25) == 25);
     for (const int minutes : MINUTES) // Every way to combine them adds up.
-        for (int code = 0; code < 256; ++code) {
+        for (int mask = 1; mask < 64; ++mask) {
             V types;
-            for (int i = 0, rest = code; i < 4; ++i, rest /= 4) if (!Has(types, rest % 4)) types.push_back(rest % 4);
-            if (!Fits(types, minutes)) continue;
-            auto several = quick;
-            several.type = types[0];
-            several.then.assign(types.begin() + 1, types.end());
-            several.minutes = minutes;
-            const auto plan = Make(several, {5, 5, 5});
-            int total = 0;
-            for (const auto& step : plan.steps) total += step.minutes;
-            assert(total == minutes && plan.steps.size() == types.size() + (Has(types, Full) ? 3 : 0) && plan.steps.size() <= Trainer::MaxSteps);
-            assert(plan.name.size() <= Trainer::MaxPlanName);
-            Trainer::Data saved;
-            saved.quick = several;
-            assert(Trainer::Decode(Trainer::Encode(saved)).quick.then == several.then);
+            for (int i = 0; i < TYPES; ++i) if (mask & (1 << i)) types.push_back(i);
+            do {
+                if (!Fits(types, minutes)) continue;
+                auto several = quick;
+                several.type = types[0];
+                several.then.assign(types.begin() + 1, types.end());
+                several.minutes = minutes;
+                const auto shares = Share(types, minutes);
+                if (types.size() > 1) for (std::size_t i = 0; i < types.size(); ++i) assert(shares[i] >= Need(types[i]));
+                const auto plan = Make(several, rich);
+                assert(total(plan) == minutes && plan.steps.size() <= Trainer::MaxSteps && plan.name.size() <= Trainer::MaxPlanName);
+                Trainer::Data saved;
+                saved.quick = several;
+                saved.quick.skill = 3;
+                saved.quick.every = true;
+                saved.plans = {plan};
+                const auto back = Trainer::Decode(Trainer::Encode(saved));
+                assert(back.quick.then == several.then && back.quick.skill == 3 && back.quick.every && Trainer::Encode(back) == Trainer::Encode(saved));
+                assert(back.plans[0].steps.size() == plan.steps.size() && back.plans[0].steps[0].tries == plan.steps[0].tries && back.plans[0].steps[0].skills == plan.steps[0].skills);
+            } while (mask % 7 == 0 && std::next_permutation(types.begin(), types.end()));
         }
+
+    // Which skill a shot is for.
+    using namespace Skills;
+    const auto of = [](std::vector<std::string> tags, const char* pack = "", const char* block = "") { return Skills::Of(tags, pack, block); };
+    assert(of({"Easy", "Air dribble", "Neutral position"}) == Bit(Aerials) && of({"Long air dribble"}) == Bit(Aerials) && of({"Dribble"}) == Bit(Ground));
+    assert(of({"Reset to neutral"}) == Bit(ToNeutral) && of({"Neutral to reset"}) == Bit(FlipResets) && of({"Heli reset"}, "Finish 1") == Bit(FlipResets));
+    assert(of({"Medium", "Off the wall"}, "Finish 2 - From an air dribble") == (Bit(Finishes) | Bit(Aerials)) && of({}, "ARR", "7. Finishes") == Bit(Finishes));
+    assert(of({}, "Maktuf - Airroll medium pack") == Bit(Aerials) && of({"Neutral to ceiling"}) == Bit(Ceiling) && of({"Wave dash"}) == Bit(Dashes) && of({"Pre-flip"}) == 0);
+    assert(of({"Backboard read"}) == Bit(Reads) && of({}, "Already good") == 0 && of({}, "Spread") == 0 && Single(Bit(Reads)) == Reads && Single(6) == None && Single(0) == None);
 
     TagShots::List all;
     auto add = [&](const char* preset, std::uint64_t key, const char* tags, int tries, int goals) {
@@ -123,11 +189,13 @@ int main() {
     const auto text = Trainer::Encode(data);
     const auto back = Trainer::Decode(text);
     assert(Trainer::Encode(back) == text && back.plans[0].steps[0].cap == 1 && back.quick.cap == 0 && back.quick.vary == 0 && back.quick.mirror == 1);
-    const auto calm = Make(back.quick, {5, 5, 5});
+    data.quick.minutes = 25;
+    const auto calm = Make(back.quick, rich);
     for (const auto& part : calm.steps) assert(part.vary == 0 && part.cap == 0);
     quick.type = Mix;
     quick.vary = 1;
     quick.mirror = -1;
+    quick.minutes = 10;
     assert(Make(quick, {5, 5, 5}).steps[0].vary == 1 && Make(quick, {5, 5, 5}).steps[0].mirror == -1);
 
     // Shots that weren't played in a while.
@@ -141,18 +209,34 @@ int main() {
     recent.played = today - RestedAfter + 1;
     unknown.played = 0; // From before this was written down.
     assert(Rested(old) && !Rested(recent) && !Rested(unknown) && !Rested(ShotInfo{}));
-    TagShots::List some, warm;
+    TagShots::List some;
     some.add({"a", 1, 0}, recent);
     some.add({"a", 2, 1}, old);
-    old.played -= 5;
     some.add({"a", 3, 2}, old);
-    warm.add({"a", 1, 0}, recent);
-    warm.addRested(some, 1);
-    assert(warm.shots.size() == 2 && warm.shots[1].key == 3); // The longest ago.
-    warm.addRested(some, 5);
-    assert(warm.shots.size() == 3);
     some.keep(RestedShots, 0.5);
     assert(some.shots.size() == 2);
+
+    // Medium with a few hard ones, and the new ones that were just played.
+    TagShots::List levels;
+    for (std::uint64_t i = 0; i < 30; ++i) {
+        ShotInfo info;
+        info.tags = i < 10 ? "Easy" : i < 22 ? "Medium" : "Hard";
+        levels.add({"a", i, 0}, info);
+    }
+    auto middle = levels;
+    middle.keep(MediumShots, 0.99);
+    assert(middle.shots.size() == 15 && middle.shots.front().key == 10 && middle.shots.back().key == 29);
+    auto few = levels;
+    few.keep(EasyShots, 0, 6);
+    assert(few.shots.size() == 6);
+    levels.shots.resize(11);
+    levels.info.resize(11);
+    levels.info[4].add(false);
+    middle = levels;
+    middle.keep(MediumShots, 0);
+    assert(middle.shots.size() == 11); // Too few of them.
+    levels.keep(JustTrained, 0);
+    assert(levels.shots.size() == 1 && levels.shots[0].key == 4);
     const std::string noDates = "FPCINFO1\n5 3 2 1 Name\nx 0 0 1 2 1 1\tFlick\tNote\nv 2\nd 20000\n6 1 1 1 Other\nd 20001\n";
     assert(ShotInfoStore::WithoutScores(noDates) == "FPCINFO1\n5 0 0 0 Name\nx 0 0 0 0 0 0\tFlick\tNote\nv 2\n6 0 0 0 Other\n");
 

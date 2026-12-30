@@ -13,7 +13,7 @@ constexpr const char* Common[] = { // The ones everybody starts with. All of the
     "Fast aerial", "Single jump", "Speed flip", "Half flip", "Flip cancel", "Stall", "Wave dash", "Freestyle", "Ceiling shot", "Pinch",
     "Power shot", "Dribble", "Air dribble", "Double tap", "Spinning", "Flick", "Musty", "Beautiful musty", "Pre-flip", "Scoop",
     "Flip reset", "Pop reset", "Rapid reset", "Heli reset", "BB reset", "Maktuf", "Redirect", "Backboard read", "Corner read",
-    "Sidewall read", "Psycho", "Clear"};
+    "Sidewall read", "Psycho", "Clear", "Reset to neutral", "Finish"};
 constexpr std::size_t MaxTag = 30, MaxKnown = 200;
 using List = std::vector<std::string>;
 

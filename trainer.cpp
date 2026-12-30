@@ -200,9 +200,8 @@ bool CheckpointPlugin::beginStep(size_t from) {
 			}
 		} else if (step.listed()) {
 			tagShots = i < stepShots.size() ? stepShots[i] : findShots(step);
-			const auto every = playQuick && step.which == Practice::EasyShots ? tagShots : TagShots::List{};
-			tagShots.keep(static_cast<Practice::Which>(step.which), rand() / (RAND_MAX + 1.0));
-			tagShots.addRested(every, 3); // The warm-up of a full session brings some back.
+			tagShots.keep(static_cast<Practice::Which>(step.which), rand() / (RAND_MAX + 1.0),
+				step.skills != 0 || step.tries > 1 ? 6 : TagShots::List::WarmUp); // Few, to play each of them often.
 			if (tagShots.empty()) {
 				continue;
 			}
@@ -363,7 +362,8 @@ TagShots::List CheckpointPlugin::findShots(const Trainer::Step& step) {
 				continue; // A varied copy, and those are off.
 			}
 			if (!info.skip && (wanted.empty() || (!info.tags.empty() && TagShots::Match(ShotTags::Split(info.tags), wanted, step.all))) &&
-				(step.cap >= 2 || TagShots::Level(info.tags, preset) <= step.cap)) {
+				(step.cap >= 2 || TagShots::Level(info.tags, preset) <= step.cap) &&
+				(step.skills == 0 || (Skills::Of(ShotTags::Split(info.tags), QuickTraining::PackName(preset), presetBlock(preset)) & step.skills) != 0)) {
 				found.add({preset, shots[i].first, i}, info);
 			}
 		}
@@ -490,7 +490,7 @@ bool CheckpointPlugin::goToTagShot() {
 // For a step with tags: the next shot, picked the way the step says.
 bool CheckpointPlugin::pickTagShot() {
 	const auto& step = planSteps()[planRun.step()];
-	const bool next = tagShots.fresh || triesAtShot >= triesPerShot || learnedShot;
+	const bool next = tagShots.fresh || triesAtShot >= std::max(step.tries, triesPerShot) || learnedShot;
 	if (next && (step.mode != Practice::SameShot || tagShots.fresh || learnedShot)) {
 		const auto mode = step.mode == Practice::SameShot ? Practice::InOrder : static_cast<Practice::Mode>(step.mode);
 		tagShots.next(mode, rand() / (RAND_MAX + 1.0), planMastery());
@@ -621,8 +621,13 @@ QuickTraining::Counts CheckpointPlugin::countQuick(const Trainer::Quick& quick) 
 	step.tags = quick.tags;
 	step.cap = quick.cap;
 	QuickTraining::Counts counts;
-	for (const auto& info : findShots(step).info) {
-		counts.add(Practice::KindOf(info.tries, info.recentGoals()));
+	counts.turn = ShotInfo::Today();
+	const auto found = findShots(step);
+	for (size_t i = 0; i < found.shots.size(); i++) {
+		const auto& info = found.info[i];
+		const auto& preset = found.shots[i].preset;
+		counts.add(Practice::KindOf(info.tries, info.recentGoals()),
+			Skills::Of(ShotTags::Split(info.tags), QuickTraining::PackName(preset), presetBlock(preset)), TagShots::Level(info.tags, preset));
 	}
 	return counts;
 }
@@ -854,6 +859,9 @@ void CheckpointPlugin::menuListShots() {
 				for (int i = static_cast<int>(shots.size()); i < count; i++) { // No names or scores yet.
 					known.shots.push_back({preset, {}, Practice::NewShots});
 				}
+			}
+			for (auto& shot : known.shots) { // Its shot pack can be in another block now.
+				shot.skills = Skills::Of(shot.tags, QuickTraining::PackName(preset), presetBlock(preset));
 			}
 			list->insert(list->end(), known.shots.begin(), known.shots.end());
 		}

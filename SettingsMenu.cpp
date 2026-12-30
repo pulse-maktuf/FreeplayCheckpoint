@@ -3174,6 +3174,16 @@ static void endColumn() {
 	ImGui::EndGroup();
 }
 
+std::vector<std::string> SettingsMenu::packsWithShots() const {
+	std::vector<std::string> packs;
+	for (size_t i = 0; i < state.presets.size() && i < state.presetShots.size(); i++) {
+		if (state.presetShots[i] > 0) {
+			packs.push_back(state.presets[i]);
+		}
+	}
+	return packs;
+}
+
 // Four columns and go. Nothing is saved, except the choices for next time.
 void SettingsMenu::quickSection(SettingsMenuHost& host) {
 	const float font = ImGui::GetFontSize();
@@ -3187,13 +3197,10 @@ void SettingsMenu::quickSection(SettingsMenuHost& host) {
 		quickTags = ShotTags::Split(quick.tags);
 		quickTags.erase(std::remove_if(quickTags.begin(), quickTags.end(), TagShots::IsDifficulty), quickTags.end()); // There is a limit for those.
 		quick.packs.erase(std::remove_if(quick.packs.begin(), quick.packs.end(), [&](const std::string& p) { return !exists(p); }), quick.packs.end());
-		if (quick.packs.empty() && quickTags.empty()) { // The one in use, or the first one with shots.
-			for (size_t i = 0; i < state.presets.size() && i < state.presetShots.size(); i++) {
-				if (state.presetShots[i] > 0 && (quick.packs.empty() || state.presets[i] == state.currentPreset)) {
-					quick.packs = {state.presets[i]};
-				}
-			}
+		if (quick.every || (quick.packs.empty() && quickTags.empty())) { // Every one, until the player picks some.
+			quick.packs = packsWithShots();
 		}
+		quick.minutes = QuickTraining::AtLeast(QuickTraining::Types(quick), quick.minutes);
 	}
 	if (countedList != state.listed.get() || countedPacks != quick.packs || countedTags != quickTags || countedCap != quick.cap) {
 		countedList = state.listed.get();
@@ -3201,6 +3208,7 @@ void SettingsMenu::quickSection(SettingsMenuHost& host) {
 		countedTags = quickTags;
 		countedCap = quick.cap;
 		quickCounts = {};
+		quickCounts.turn = ShotInfo::Today();
 		const std::string* last = nullptr;
 		bool whole = false;
 		for (const auto& shot : state.listed ? *state.listed : std::vector<SettingsMenuListed>()) {
@@ -3210,19 +3218,18 @@ void SettingsMenu::quickSection(SettingsMenuHost& host) {
 			last = &shot.preset;
 			if (whole && (quickTags.empty() || TagShots::Match(shot.tags, quickTags, false)) &&
 				(quick.cap >= 2 || TagShots::Level(ShotTags::Join(shot.tags), shot.preset) <= quick.cap)) {
-				quickCounts.add(shot.kind);
-				quickCounts.rested += shot.rested ? 1 : 0;
+				quickCounts.add(shot.kind, shot.skills, TagShots::Level(ShotTags::Join(shot.tags), shot.preset));
 			}
 		}
 	}
 	const auto& counts = quickCounts;
 	auto chosen = quick;
 	if (chosen.type < 0) {
-		chosen.type = QuickTraining::Suggested(counts);
+		chosen.type = QuickTraining::Suggested();
 		chosen.then.clear();
 	}
 	const auto types = quickNone ? std::vector<int>() : QuickTraining::Types(chosen);
-	const bool full = QuickTraining::Has(types, QuickTraining::Full);
+	const int focus = QuickTraining::FocusOn(chosen, counts);
 
 	const float gap = ImGui::GetStyle().ItemSpacing.x;
 	const float avail = ImGui::GetContentRegionAvail().x;
@@ -3238,15 +3245,15 @@ void SettingsMenu::quickSection(SettingsMenuHost& host) {
 	};
 
 	column(0, "What");
-	const int shown[] = {counts.fresh, counts.inconsistent, counts.all(), counts.all()};
-	static const char* about[] = {"never trained", "often missed", "in random order", "easy to hard"};
+	const std::string about[] = {std::to_string(counts.fresh) + " never trained", std::to_string(counts.inconsistent) + " often missed",
+		std::to_string(counts.all()) + " in random order", "from easy to hard", quick.cap >= 2 ? "ends with a hard pack" : "easy, then harder", "one skill only"};
 	ImGui::PushStyleVar(ImGuiStyleVar_ButtonTextAlign, ImVec2(0.0f, 0.5f));
 	for (const int i : QuickTraining::ORDER) {
 		const auto at = std::find(types.begin(), types.end(), i);
 		const bool on = at != types.end();
 		ImGui::PushStyleColor(ImGuiCol_Button, ImGui::GetStyleColorVec4(on ? ImGuiCol_ButtonActive : ImGuiCol_FrameBg));
-		const std::string label = std::string(QuickTraining::Name(i)) + "\n" + std::to_string(shown[i]) + (i == QuickTraining::Full ? ", " : " ") + about[i] + "###type" + std::to_string(i);
-		if (ImGui::Button(label.c_str(), ImVec2(-1.0f, font * 3.2f))) {
+		const std::string label = std::string(QuickTraining::Name(i)) + "\n" + about[i] + "###type" + std::to_string(i);
+		if (ImGui::Button(label.c_str(), ImVec2(-1.0f, font * 2.7f))) {
 			auto next = types;
 			if (on) {
 				next.erase(next.begin() + (at - types.begin()));
@@ -3255,8 +3262,8 @@ void SettingsMenu::quickSection(SettingsMenuHost& host) {
 			} else {
 				next.push_back(i);
 			}
-			if (!QuickTraining::Fits(next, quick.minutes)) {
-				next = {i};
+			if (!next.empty()) {
+				quick.minutes = QuickTraining::AtLeast(next, quick.minutes); // More of them need more time.
 			}
 			quickNone = next.empty();
 			quick.type = quickNone ? -1 : next.front();
@@ -3272,8 +3279,7 @@ void SettingsMenu::quickSection(SettingsMenuHost& host) {
 	}
 	ImGui::PopStyleVar();
 	ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
-	ImGui::TextWrapped("%s", quick.minutes > QuickTraining::FullMinutes || !full ? "Click several to play them in that order." :
-		"Pick more than 10 minutes to add others to a full session.");
+	ImGui::TextWrapped("Click several to play them in that order.");
 	ImGui::PopStyleColor();
 	endColumn();
 
@@ -3298,15 +3304,30 @@ void SettingsMenu::quickSection(SettingsMenuHost& host) {
 		endDisabled();
 		ImGui::PopStyleVar();
 		ImGui::PopStyleColor();
-		tooltip(fits ? nullptr : "A full session takes at least 10 minutes, so there is no time left for the others.");
+		tooltip(fits ? nullptr : "Too short for everything you picked in step 1.");
 	}
 	ImGui::Dummy(ImVec2(0, font * 0.6f));
 	ImGui::TextDisabled("Difficulty");
 	capPicker(quick.cap, ImGui::GetContentRegionAvail().x);
-	if (full && types.size() == 1 && quick.cap > 0) {
+	if (QuickTraining::Has(types, QuickTraining::Focus)) {
+		ImGui::Dummy(ImVec2(0, font * 0.6f));
+		ImGui::TextDisabled("Focus on");
+		ImGui::SetNextItemWidth(-1.0f);
+		if (ImGui::BeginCombo("##skill", focus == Skills::None ? "No shots for this" : Skills::Name(focus), ImGuiComboFlags_HeightLarge)) {
+			for (int skill = 1; skill < Skills::Count; skill++) {
+				if (counts.skill[skill] > 0 && ImGui::Selectable((std::string(Skills::Name(skill)) + " (" + std::to_string(counts.skill[skill]) + ")###skill" + std::to_string(skill)).c_str(), skill == focus)) {
+					quick.skill = skill;
+				}
+			}
+			ImGui::EndCombo();
+		}
+		tooltip("Found by the tags of your shots, or else by the name of the shot pack or block.");
+	}
+	if (QuickTraining::Has(types, QuickTraining::WarmUp)) {
 		ImGui::Spacing();
 		ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
-		ImGui::TextWrapped("Starts with the easiest shots and ends with a mix of all of them.");
+		ImGui::TextWrapped("%s", quick.cap >= 2 ? "The warm-up ends with Maktuf's own training pack. It's hard: with \"Up to medium\" it uses your shots instead." :
+			"The warm-up only uses your own shots.");
 		ImGui::PopStyleColor();
 	}
 	endColumn();
@@ -3315,11 +3336,16 @@ void SettingsMenu::quickSection(SettingsMenuHost& host) {
 	quick.tags = ShotTags::Join(quickTags);
 	chosen = quick; // With what was just clicked.
 	if (chosen.type < 0) {
-		chosen.type = QuickTraining::Suggested(counts);
+		chosen.type = QuickTraining::Suggested();
 	}
 	const auto plan = QuickTraining::Make(chosen, counts);
-	const auto parts = QuickTraining::Types(chosen);
-	const auto minutes = QuickTraining::Share(parts, chosen.minutes);
+	const auto parts = QuickTraining::Parts(chosen, counts);
+	const auto picked = QuickTraining::Types(chosen);
+	const auto uses = [&picked](std::initializer_list<int> which) {
+		return std::any_of(which.begin(), which.end(), [&picked](int type) { return QuickTraining::Has(picked, type); });
+	};
+	const bool ownVary = uses({QuickTraining::Full, QuickTraining::Focus, QuickTraining::Inconsistent}); // They decide when.
+	const bool ownMirror = uses({QuickTraining::Full, QuickTraining::Focus});
 	const bool ready = state.listed && !quickNone && QuickTraining::CanStart(chosen, counts);
 	bool usualVary = false; // The setting for every try.
 	for (const char* cvar : {"cpt_variance_ball_dir", "cpt_variance_ball_spd", "cpt_variance_car_dir", "cpt_variance_car_spd"}) {
@@ -3338,50 +3364,66 @@ void SettingsMenu::quickSection(SettingsMenuHost& host) {
 		ImGui::PopStyleColor();
 	} else if (!ready) {
 		ImGui::PushStyleColor(ImGuiCol_Text, WARN);
-		ImGui::TextWrapped("%s", counts.all() > 0 ? "No inconsistent shots here. Train new shots first: the ones you often miss show up by themselves." :
+		ImGui::TextWrapped("%s", counts.all() > 0 && chosen.type != QuickTraining::Inconsistent ? "Your shots have no tags or names to find a skill by. Right-click a shot on the Shots tab to give it tags." :
+			counts.all() > 0 ? "No inconsistent shots here. Train new shots first: the ones you often miss show up by themselves." :
 			quick.packs.empty() && quickTags.empty() ? "Pick your shots in step 2 first." :
 			quick.cap < 2 || !quickTags.empty() ? "No shots fit. Pick more shot packs, fewer tags or a higher difficulty." :
 			"No shots in there yet. Pick another shot pack, or add shots on the Shots tab.");
 		ImGui::PopStyleColor();
 	} else {
-		size_t part = 0, inFull = 0;
-		for (const auto& step : plan.steps) {
-			const bool inside = parts.size() > 1 && parts[part] == QuickTraining::Full;
-			if (inside && inFull == 0) {
-				ImGui::TextDisabled("%d min", minutes[part]);
+		for (const auto& part : parts) {
+			const bool inside = parts.size() > 1 && part.steps.size() > 1;
+			if (inside) {
+				int total = 0;
+				for (const auto& step : part.steps) {
+					total += step.minutes;
+				}
+				ImGui::TextDisabled("%d min", total);
 				ImGui::SameLine(font * 3.7f);
-				ImGui::TextUnformatted("Full session:");
+				ImGui::TextWrapped("%s:", part.name.c_str());
 			}
-			inFull = parts[part] == QuickTraining::Full ? inFull + 1 : 0;
-			if (inFull == 0 || inFull == 4) { // A full session has 4 steps, the others one.
-				part++;
-				inFull = 0;
+			for (const auto& step : part.steps) {
+				const int skill = Skills::Single(step.skills);
+				std::string what = step.pack() ? step.title + ", a training pack" :
+					step.which == Practice::EasyShots ? skill != Skills::None ? "Basics: " + std::string(Skills::Name(skill)) : "Your easiest shots" :
+					step.which == Practice::EveryShot && step.mode == Practice::WeakShots ? "All shots, missed ones more" :
+					step.which == Practice::EveryShot ? "Random shots" :
+					step.which == Practice::MediumShots ? "Harder ones, mixed" :
+					step.which == Practice::JustTrained ? "The same ones, mixed" :
+					step.which == Practice::NewShots && counts.fresh == 0 ? "Least trained shots" :
+					step.which == Practice::InconsistentShots && counts.inconsistent == 0 ? "The ones you just missed" : QuickTraining::WhichName(step.which);
+				if (!step.pack()) {
+					const bool varies = step.vary > 0 || (step.vary < 0 && usualVary);
+					what += step.tries > 1 ? ", " + std::to_string(step.tries) + " tries each" : "";
+					what += step.vary > 1 ? ", more variation" : step.vary == 1 ? ", a little variation" : varies ? ", with variation" : "";
+					what += step.mirror == 1 || (step.mirror < 0 && usualMirror) ? ", both sides" : "";
+				}
+				const float in = inside ? font * 0.9f : 0.0f;
+				ImGui::SetCursorPosX(ImGui::GetCursorPosX() + in);
+				ImGui::TextDisabled("%d min", step.minutes);
+				ImGui::SameLine(font * 3.7f + in);
+				ImGui::TextWrapped("%s", what.c_str());
 			}
-			std::string what = step.which == Practice::EasyShots ? counts.rested > 0 ? "Easiest shots and a few you haven't played lately" : "Easiest shots" : step.which == Practice::EveryShot ? "Random shots" :
-				step.which == Practice::NewShots && counts.fresh == 0 ? "Least trained shots" :
-				step.which == Practice::InconsistentShots && counts.inconsistent == 0 ? "The ones you just missed" : QuickTraining::WhichName(step.which);
-			const bool varies = step.vary > 0 || (step.vary < 0 && usualVary);
-			what += step.vary > 1 ? ", more variation" : step.vary == 1 ? ", a little variation" : varies ? ", with variation" : "";
-			what += step.mirror == 1 || (step.mirror < 0 && usualMirror) ? ", both sides" : "";
-			const float in = inside ? font * 0.9f : 0.0f;
-			ImGui::SetCursorPosX(ImGui::GetCursorPosX() + in);
-			ImGui::TextDisabled("%d min", step.minutes);
-			ImGui::SameLine(font * 3.7f + in);
-			ImGui::TextWrapped("%s", what.c_str());
 		}
 	}
 	ImGui::EndChild();
-	const auto toggle = [&](const char* label, int& choice, bool usual, const char* help) {
+	const auto toggle = [&](const char* label, int& choice, bool full, bool usual, const char* help) {
 		bool on = choice < 0 ? full || usual : choice == 1;
 		if (ImGui::Checkbox(label, &on)) {
 			choice = !on ? 0 : full || usual ? -1 : 1;
 		}
 		tooltip(help);
 	};
-	toggle("Variation", quick.vary, usualVary, "Changes the ball and your car a little on every try. A full session only does it near the end.");
-	toggle("Mirroring", quick.mirror, usualMirror, "Sometimes plays the shot from the other side. A full session only does it near the end.");
+	toggle("Variation", quick.vary, ownVary, usualVary, "Changes the ball and your car a little on every try. Never while you warm up, only near the end.");
+	toggle("Mirroring", quick.mirror, ownMirror, usualMirror, "Sometimes plays the shot from the other side. Never while you warm up, only near the end.");
 	ImGui::SetCursorPosY(std::max(ImGui::GetCursorPosY(), bottom));
-	startButton("START TRAINING", ready, [&] { host.menuStartQuick(chosen, plan); }, -1.0f);
+	startButton("START TRAINING", ready, [&] {
+		const auto all = packsWithShots(); // Then new shot packs join in the next time.
+		chosen.every = all.size() > 1 && std::all_of(all.begin(), all.end(), [&](const std::string& pack) {
+			return std::find(chosen.packs.begin(), chosen.packs.end(), pack) != chosen.packs.end(); });
+		quick.every = chosen.every;
+		host.menuStartQuick(chosen, plan);
+	}, -1.0f);
 	beginDisabled(!ready || drafting);
 	if (ImGui::Button("Customize...", ImVec2(-1.0f, font * 2.0f))) {
 		setDraft(plan, plan.name);
@@ -3962,7 +4004,7 @@ void SettingsMenu::planPicker(SettingsMenuHost& host) {
 		ImGui::TextDisabled("Start from");
 		if (quickReady && !quickNone && quickCounts.all() > 0 && ImGui::MenuItem("My quick training")) {
 			auto chosen = quick;
-			chosen.type = quick.type >= 0 ? quick.type : QuickTraining::Suggested(quickCounts);
+			chosen.type = quick.type >= 0 ? quick.type : QuickTraining::Suggested();
 			const auto plan = QuickTraining::Make(chosen, quickCounts);
 			setDraft(plan, plan.name);
 		}
@@ -4364,6 +4406,7 @@ bool SettingsMenu::stepHow(SettingsMenuHost& host, std::vector<Trainer::Step>& s
 			ImGui::TextDisabled("Only some");
 			static const std::pair<int, const char*> kinds[] = {
 				{Practice::EasyShots, "The easy ones, to warm up. By their tags, or else by the name of the shot pack and your goals."},
+				{Practice::MediumShots, "Mostly the medium ones, with a few hard ones in between."},
 				{Practice::NewShots, "Shots you have never trained, easy ones first. If there are none left, those you trained least."},
 				{Practice::InconsistentShots, "Only shots you often miss: less than 6 of the last 10 went well. If there are none, every shot."},
 				{Practice::KnownShots, "Shots you make at least 6 of 10 times. If there are none, every shot."},
@@ -4374,12 +4417,35 @@ bool SettingsMenu::stepHow(SettingsMenuHost& host, std::vector<Trainer::Step>& s
 					each(usesShots, [&](Trainer::Step& s) {
 						s.which = kind.first;
 						s.mode = kind.first == Practice::InconsistentShots ? Practice::WeakShots :
-							kind.first == Practice::KnownShots || kind.first == Practice::RestedShots ? Practice::Random : Practice::InOrder;
+							kind.first == Practice::KnownShots || kind.first == Practice::RestedShots || kind.first == Practice::MediumShots ? Practice::Random : Practice::InOrder;
 					});
 				}
 				tooltip(kind.second);
 			}
 			ImGui::EndCombo();
+		}
+		if (step->skills != 0) { // From a quick training that was customized.
+			space();
+			label("Skill", false);
+			ImGui::SetNextItemWidth(-1.0f);
+			const int skill = Skills::Single(step->skills);
+			if (ImGui::BeginCombo("##stepskill", skill == Skills::None ? "Several" : Skills::Name(skill), ImGuiComboFlags_HeightLarge)) {
+				for (int i = 0; i < Skills::Count; i++) {
+					if (ImGui::Selectable(Skills::Name(i), i > 0 && i == skill)) {
+						each(usesShots, [&](Trainer::Step& s) { s.skills = Skills::Bit(i); });
+					}
+				}
+				ImGui::EndCombo();
+			}
+			tooltip("Only shots for this skill. Found by their tags, or else by the name of the shot pack or block.");
+		}
+		if (step->tries > 0) {
+			space();
+			bool more = true;
+			if (ImGui::Checkbox((std::to_string(step->tries) + " tries for each shot").c_str(), &more)) {
+				each(usesShots, [&](Trainer::Step& s) { s.tries = 0; });
+			}
+			tooltip("Without it, the usual number of tries.");
 		}
 		space();
 		label("Learned at", false);

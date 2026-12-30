@@ -78,7 +78,7 @@ struct List {
 
     // The easiest third, and of those some that belong together: next to each other in their
     // packs. Which ones depends on random, so it isn't the same warm-up every day.
-    void keepEasy(double random) {
+    void keepEasy(double random, std::size_t most = WarmUp) {
         std::vector<std::size_t> order(shots.size());
         std::vector<std::pair<int, double>> hard;
         for (std::size_t i = 0; i < shots.size(); ++i) {
@@ -88,22 +88,26 @@ struct List {
         std::stable_sort(order.begin(), order.end(), [&hard](std::size_t a, std::size_t b) { return hard[a] < hard[b]; });
         order.resize(std::min(order.size(), std::max<std::size_t>(5, order.size() / 3)));
         std::sort(order.begin(), order.end());
-        const std::size_t count = std::min(order.size(), WarmUp);
+        const std::size_t count = std::min(order.size(), most);
         const std::size_t first = static_cast<std::size_t>(random * static_cast<double>(order.size() - count + 1));
         List kept;
         for (std::size_t i = first; i < first + count; ++i) kept.add(shots[order[i]], info[order[i]]);
         *this = kept;
     }
-    // Adds a few that weren't played in a while, the longest ago first.
-    void addRested(const List& from, std::size_t most) {
-        std::vector<std::size_t> order;
-        for (std::size_t i = 0; i < from.shots.size(); ++i) {
-            const Shot& shot = from.shots[i];
-            if (Practice::Rested(from.info[i]) && std::none_of(shots.begin(), shots.end(), [&shot](const Shot& s) {
-                    return s.key == shot.key && s.preset == shot.preset; })) order.push_back(i);
+    // The medium ones, with a few hard ones in between.
+    void keepMedium(double random) {
+        std::vector<std::size_t> medium, hard;
+        for (std::size_t i = 0; i < shots.size(); ++i) {
+            const int level = Level(info[i].tags, shots[i].preset);
+            if (level > 0) (level == 1 ? medium : hard).push_back(i);
         }
-        std::stable_sort(order.begin(), order.end(), [&from](std::size_t a, std::size_t b) { return from.info[a].played < from.info[b].played; });
-        for (std::size_t i = 0; i < order.size() && i < most; ++i) add(from.shots[order[i]], from.info[order[i]]);
+        if (medium.size() + hard.size() < 3) return; // Too few, so everything stays.
+        const std::size_t extra = medium.size() < 3 ? hard.size() : std::min(hard.size(), (medium.size() + 2) / 4);
+        const std::size_t first = static_cast<std::size_t>(random * static_cast<double>(hard.size() - extra + 1));
+        medium.insert(medium.end(), hard.begin() + static_cast<std::ptrdiff_t>(first), hard.begin() + static_cast<std::ptrdiff_t>(first + extra));
+        List kept;
+        for (std::size_t i : medium) kept.add(shots[i], info[i]);
+        *this = kept;
     }
     // New shots come from easy to hard.
     void easyFirst() {
@@ -116,16 +120,17 @@ struct List {
     // Leaves only the shots a step is about. Without new shots, the ones trained least.
     // Without any of the others, every shot stays, so a step is never empty.
     // random is from 0 up to but not including 1.
-    void keep(Practice::Which which, double random) {
+    void keep(Practice::Which which, double random, std::size_t most = WarmUp) {
         if (which == Practice::EveryShot || shots.empty()) return;
-        if (which == Practice::EasyShots) { keepEasy(random); return; }
+        if (which == Practice::EasyShots) { keepEasy(random, most); return; }
+        if (which == Practice::MediumShots) { keepMedium(random); return; }
         std::vector<bool> on(shots.size());
         bool any = false;
         for (std::size_t i = 0; i < shots.size(); ++i) {
-            on[i] = which == Practice::RestedShots ? Practice::Rested(info[i]) : Practice::KindOf(info[i].tries, info[i].recentGoals()) == which;
+            on[i] = which == Practice::RestedShots ? Practice::Rested(info[i]) : which == Practice::JustTrained ? Practice::StartedToday(info[i]) : Practice::KindOf(info[i].tries, info[i].recentGoals()) == which;
             any = any || on[i];
         }
-        if (!any && which == Practice::NewShots) {
+        if (!any && (which == Practice::NewShots || which == Practice::JustTrained)) {
             std::vector<int> tries;
             for (const auto& i : info) tries.push_back(i.tries);
             std::sort(tries.begin(), tries.end());
