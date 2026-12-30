@@ -313,7 +313,7 @@ static bool containsText(const std::string& text, const std::string& search) {
 // The preset in use. Opens a list with search and favorites.
 void SettingsMenu::presetPicker(SettingsMenuHost& host) {
 	const float font = ImGui::GetFontSize();
-	ImGui::SetNextItemWidth(font * 24.0f);
+	ImGui::SetNextItemWidth(font * 21.0f);
 	if (ImGui::BeginCombo("##preset", presetLabel(state.currentPreset).c_str(), ImGuiComboFlags_HeightLargest)) {
 		if (ImGui::IsWindowAppearing()) {
 			presetSearch[0] = '\0';
@@ -323,6 +323,20 @@ void SettingsMenu::presetPicker(SettingsMenuHost& host) {
 		}
 		ImGui::EndCombo();
 	}
+	const size_t at = static_cast<size_t>(std::find(state.presets.begin(), state.presets.end(), state.currentPreset) - state.presets.begin());
+	const auto arrow = [&](const char* id, ImGuiDir direction, bool there, size_t to) {
+		ImGui::SameLine(0, font * 0.25f);
+		beginDisabled(!there);
+		if (ImGui::ArrowButton(id, direction) && there) {
+			host.menuPickPreset(state.presets[to]);
+		}
+		endDisabled();
+		if (there) {
+			tooltip(presetLabel(state.presets[to]).c_str());
+		}
+	};
+	arrow("##previous pack", ImGuiDir_Left, at > 0 && at < state.presets.size(), at - 1);
+	arrow("##next pack", ImGuiDir_Right, at + 1 < state.presets.size(), at + 1);
 	ImGui::SameLine();
 	int count = state.shotCount;
 	if (state.shots) {
@@ -362,12 +376,13 @@ void SettingsMenu::blockTitle(size_t preset) {
 }
 
 // Returns the window to open, or nothing.
-const char* SettingsMenu::blockOptions(SettingsMenuHost& host) {
+const char* SettingsMenu::blockOptions(SettingsMenuHost& host, const std::string& preset) {
 	const char* open = nullptr;
-	const std::string mine = blockOf(state.currentPreset);
+	const std::string mine = blockOf(preset);
 	const auto names = blockNames();
 	if (ImGui::MenuItem("New block...")) {
 		blockName[0] = '\0';
+		packTarget = preset;
 		open = "New block";
 	}
 	tooltip("Blocks keep shot packs that belong together in one place, like all your air dribbles.");
@@ -377,22 +392,22 @@ const char* SettingsMenu::blockOptions(SettingsMenuHost& host) {
 	for (const auto& name : names) {
 		const bool current = PresetBlocks::Same(name, mine);
 		if (ImGui::MenuItem(name.c_str(), nullptr, current) && !current) {
-			host.menuSetBlock(state.currentPreset, name);
+			host.menuSetBlock(preset, name);
 		}
 	}
 	if (mine.empty()) {
 		return open;
 	}
 	if (ImGui::MenuItem("No block")) {
-		host.menuSetBlock(state.currentPreset, "");
+		host.menuSetBlock(preset, "");
 	}
 	ImGui::Separator();
-	const size_t at = static_cast<size_t>(std::find(state.presets.begin(), state.presets.end(), state.currentPreset) - state.presets.begin());
+	const size_t at = static_cast<size_t>(std::find(state.presets.begin(), state.presets.end(), preset) - state.presets.begin());
 	if (ImGui::MenuItem("Move this shot pack up", nullptr, false, at > 0 && PresetBlocks::Same(state.presetBlocks[at - 1], mine))) {
-		host.menuMovePreset(state.currentPreset, true);
+		host.menuMovePreset(preset, true);
 	}
 	if (ImGui::MenuItem("Move this shot pack down", nullptr, false, at + 1 < state.presetBlocks.size() && PresetBlocks::Same(state.presetBlocks[at + 1], mine))) {
-		host.menuMovePreset(state.currentPreset, false);
+		host.menuMovePreset(preset, false);
 	}
 	if (ImGui::MenuItem("Rename this block...")) {
 		blockBefore = mine;
@@ -406,13 +421,99 @@ const char* SettingsMenu::blockOptions(SettingsMenuHost& host) {
 	return open;
 }
 
+// Right-click on a shot pack in the list.
+void SettingsMenu::packMenu(SettingsMenuHost& host, const std::string& preset) {
+	if (!ImGui::BeginPopupContextItem("pack menu")) {
+		return;
+	}
+	ImGui::TextColored(HEADING, "%s", presetLabel(preset).c_str());
+	if (ImGui::MenuItem("Rename...")) {
+		packTarget = preset;
+		std::snprintf(renameName, sizeof(renameName), "%s", presetLabel(preset).c_str());
+		packWindow = "Rename shot pack";
+	}
+	if (ImGui::MenuItem("Duplicate")) {
+		host.menuClonePreset(preset);
+	}
+	if (ImGui::BeginMenu("Block")) {
+		if (const char* window = blockOptions(host, preset)) {
+			packWindow = window;
+		}
+		ImGui::EndMenu();
+	}
+	if (ImGui::MenuItem("Share as a file")) {
+		host.menuExportPreset(preset);
+	}
+	ImGui::Separator();
+	if (ImGui::MenuItem("Delete...", nullptr, false, state.presets.size() > 1)) {
+		confirmTarget = preset;
+		packWindow = "Delete shot pack?";
+	}
+	ImGui::EndPopup();
+}
+
+// Shows where something that is dragged would go: above or below the last item.
+// Returns true when it is dropped.
+bool SettingsMenu::dropLine(const char* kind, bool& after) {
+	if (!ImGui::BeginDragDropTarget()) {
+		return false;
+	}
+	bool dropped = false;
+	const ImVec2 from = ImGui::GetItemRectMin(), to = ImGui::GetItemRectMax();
+	if (const ImGuiPayload* payload = ImGui::AcceptDragDropPayload(kind, ImGuiDragDropFlags_AcceptBeforeDelivery | ImGuiDragDropFlags_AcceptNoDrawDefaultRect)) {
+		after = ImGui::GetIO().MousePos.y > (from.y + to.y) * 0.5f;
+		const float y = after ? to.y : from.y;
+		ImGui::GetWindowDrawList()->AddLine(ImVec2(from.x, y), ImVec2(to.x, y), ImGui::GetColorU32(ImGuiCol_DragDropTarget), 2.0f);
+		dropped = payload->IsDelivery();
+	}
+	ImGui::EndDragDropTarget();
+	return dropped;
+}
+
+// The title of a block: drag it to move the block, or drop something on it. "" for the shot packs without one.
+void SettingsMenu::dropBlock(SettingsMenuHost& host, const std::string& name) {
+	if (!name.empty()) {
+		if (ImGui::BeginPopupContextItem("block menu")) {
+			ImGui::TextColored(HEADING, "%s", name.c_str());
+			if (ImGui::MenuItem("Rename this block...")) {
+				blockBefore = name;
+				std::snprintf(blockName, sizeof(blockName), "%s", name.c_str());
+				packWindow = "Rename block";
+			}
+			if (ImGui::MenuItem("Share this block as a file")) {
+				host.menuExportBlock(name);
+			}
+			ImGui::EndPopup();
+		}
+		if (ImGui::BeginDragDropSource()) {
+			dragged = name;
+			ImGui::SetDragDropPayload("FPC_BLOCK", "", 1);
+			ImGui::Text("Move block %s", name.c_str());
+			ImGui::EndDragDropSource();
+		}
+	}
+	bool after = false;
+	if (dropLine("FPC_BLOCK", after)) {
+		const auto names = blockNames();
+		const size_t at = PresetBlocks::Rank(names, name) + (after ? 1 : 0);
+		host.menuMoveBlock(dragged, at < names.size() ? names[at] : "");
+	}
+	if (ImGui::BeginDragDropTarget()) {
+		if (ImGui::AcceptDragDropPayload("FPC_PACK")) {
+			host.menuPlacePreset(dragged, name, "");
+		}
+		ImGui::EndDragDropTarget();
+	}
+}
+
 // Returns true when a preset was picked.
 bool SettingsMenu::presetList(SettingsMenuHost& host) {
 	const float font = ImGui::GetFontSize();
-	ImGui::SetNextItemWidth(font * 20.0f);
+	const bool sorted = !state.presetBlocks.empty();
+	ImGui::SetNextItemWidth(font * 18.0f);
 	ImGui::InputTextWithHint("##search", "Search your shot packs", presetSearch, sizeof(presetSearch));
 	ImGui::SameLine();
-	ImGui::TextDisabled("Click a * to keep it at the top.");
+	ImGui::TextDisabled(sorted ? "Drag to move, right-click for more" : "Right-click for more");
 	bool picked = false;
 
 	std::vector<std::string> favorites = splitFavorites(host.menuGet("cpt_favorites"));
@@ -421,7 +522,8 @@ bool SettingsMenu::presetList(SettingsMenuHost& host) {
 	};
 	const bool opened = ImGui::IsWindowAppearing();
 	ImGui::BeginChild("presets", ImVec2(font * 38.0f, font * (state.presetBlocks.empty() ? 17.0f : 24.0f)), true);
-	const auto show = [&](size_t i) {
+	const bool dragging = ImGui::GetDragDropPayload() != nullptr;
+	const auto show = [&](size_t i, bool inFavorites) {
 		const auto& preset = state.presets[i];
 		const bool favorite = isFavorite(preset);
 		ImGui::PushID(preset.c_str());
@@ -442,22 +544,46 @@ bool SettingsMenu::presetList(SettingsMenuHost& host) {
 		tooltip(favorite ? "Remove from favorites" : "Keep this shot pack at the top");
 		ImGui::SameLine(font * 2.0f);
 		const bool current = preset == state.currentPreset;
-		if (ImGui::Selectable(presetLabel(preset).c_str(), current, 0, ImVec2(font * 28.0f, 0))) {
+		if (ImGui::Selectable(presetLabel(preset).c_str(), current, 0, ImVec2(font * 28.0f, 0)) && !dragging) {
 			host.menuPickPreset(preset);
 			picked = true;
+		}
+		packMenu(host, preset);
+		if (sorted && !inFavorites) { // Favorites follow the order of the blocks.
+			if (ImGui::BeginDragDropSource()) {
+				dragged = preset;
+				ImGui::SetDragDropPayload("FPC_PACK", "", 1);
+				ImGui::TextUnformatted(presetLabel(preset).c_str());
+				ImGui::EndDragDropSource();
+			}
+			bool after = false;
+			if (dropLine("FPC_PACK", after)) {
+				const std::string block = blockOf(preset);
+				host.menuPlacePreset(dragged, block, !after ? preset :
+					i + 1 < state.presets.size() && PresetBlocks::Same(blockOf(state.presets[i + 1]), block) ? state.presets[i + 1] : "");
+			}
 		}
 		ImGui::SameLine(font * 31.0f);
 		const int shots = current ? state.shotCount : i < state.presetShots.size() ? state.presetShots[i] : 0;
 		ImGui::TextDisabled(shots == 1 ? "%d shot" : "%d shots", shots);
 		ImGui::PopID();
 	};
-	presetRows(host, opened, "", show);
+	if (dragging) { // Near the top or bottom, the list moves along.
+		const float mouse = ImGui::GetIO().MousePos.y - ImGui::GetWindowPos().y;
+		const float step = font * 25.0f * ImGui::GetIO().DeltaTime;
+		if (mouse < font * 1.5f) {
+			ImGui::SetScrollY(std::max(0.0f, ImGui::GetScrollY() - step));
+		} else if (mouse > ImGui::GetWindowHeight() - font * 1.5f) {
+			ImGui::SetScrollY(std::min(ImGui::GetScrollMaxY(), ImGui::GetScrollY() + step));
+		}
+	}
+	presetRows(host, opened, "", true, show);
 	ImGui::EndChild();
-	return picked;
+	return picked || packWindow != nullptr; // A window opens after the list closes.
 }
 
 // Every preset that matches the search, in its block. "without" is left out.
-void SettingsMenu::presetRows(SettingsMenuHost& host, bool opened, const std::string& without, const std::function<void(size_t)>& show) {
+void SettingsMenu::presetRows(SettingsMenuHost& host, bool opened, const std::string& without, bool organize, const std::function<void(size_t, bool)>& show) {
 	const auto favorites = splitFavorites(host.menuGet("cpt_favorites"));
 	auto isFavorite = [&favorites](const std::string& preset) {
 		return std::find(favorites.begin(), favorites.end(), preset) != favorites.end();
@@ -474,30 +600,54 @@ void SettingsMenu::presetRows(SettingsMenuHost& host, bool opened, const std::st
 	}
 	if (!blocks) {
 		for (size_t i : rows) {
-			show(i);
+			show(i, false);
 		}
 	} else {
 		const bool searching = !trimmed(presetSearch, " ").empty();
-		const auto section = [&](const std::string& title, const std::vector<size_t>& presets, bool open) {
+		const bool one = toInt(host.menuGet("cpt_one_block")) != 0;
+		const bool reset = opened || (wasSearching && !searching && one); // A search opens all of them.
+		wasSearching = searching;
+		if (opened) {
+			nextOnly.clear();
+		}
+		onlyOpen = nextOnly;
+		nextOnly.clear();
+		const std::string favoritesTitle = "Favorites";
+		// block is null for the favorites. Those are few, so they stay as they are.
+		const auto section = [&](const std::string& title, const std::string* block, const std::vector<size_t>& presets, bool open) {
 			if (presets.empty()) {
 				return;
 			}
 			if (searching) {
 				ImGui::SetNextItemOpen(true);
-			} else if (opened) {
+			} else if (reset) {
 				ImGui::SetNextItemOpen(open);
+			} else if (block && !onlyOpen.empty() && title != onlyOpen) {
+				ImGui::SetNextItemOpen(false);
 			}
 			ImGui::PushID(title.c_str());
-			if (ImGui::CollapsingHeader((title + " (" + std::to_string(presets.size()) + ")###block").c_str())) {
+			const bool above = block && title == onlyOpen && ImGui::GetCursorPosY() < ImGui::GetScrollY();
+			const bool shown = ImGui::CollapsingHeader((title + " (" + std::to_string(presets.size()) + ")###block").c_str());
+			if (above) { // The ones above it closed, so it moved out of view.
+				ImGui::SetScrollHereY(0.0f);
+			}
+			// Not while dragging: what you hold must stay in the list.
+			if (block && one && shown && !searching && ImGui::IsItemToggledOpen() && ImGui::GetDragDropPayload() == nullptr) {
+				nextOnly = title;
+			}
+			if (organize && block) {
+				dropBlock(host, *block);
+			}
+			if (shown) {
 				for (size_t i : presets) {
-					show(i);
+					show(i, block == nullptr);
 				}
 			}
 			ImGui::PopID();
 		};
 		std::vector<size_t> group;
 		std::copy_if(rows.begin(), rows.end(), std::back_inserter(group), [&](size_t i) { return isFavorite(state.presets[i]); });
-		section("Favorites", group, true);
+		section(favoritesTitle, nullptr, group, true);
 		const std::string mine = blockOf(state.currentPreset);
 		auto names = blockNames();
 		names.push_back("");
@@ -505,7 +655,7 @@ void SettingsMenu::presetRows(SettingsMenuHost& host, bool opened, const std::st
 			group.clear();
 			std::copy_if(rows.begin(), rows.end(), std::back_inserter(group), [&](size_t i) {
 				return PresetBlocks::Same(blockOf(state.presets[i]), name); });
-			section(name.empty() ? "Other shot packs" : name, group, PresetBlocks::Same(name, mine));
+			section(name.empty() ? "Other shot packs" : name, &name, group, PresetBlocks::Same(name, mine));
 		}
 	}
 	if (rows.empty()) {
@@ -537,7 +687,7 @@ void SettingsMenu::sendPopup(SettingsMenuHost& host, const ShotSelection& select
 		ImGui::InputTextWithHint("##search", "Search your shot packs", presetSearch, sizeof(presetSearch));
 		ImGui::BeginChild("presets", ImVec2(font * 32.0f, font * (state.presetBlocks.empty() ? 14.0f : 20.0f)), true);
 		bool sent = false;
-		presetRows(host, opened, state.currentPreset, [&](size_t i) {
+		presetRows(host, opened, state.currentPreset, false, [&](size_t i, bool) {
 			ImGui::PushID(static_cast<int>(i));
 			if (ImGui::Selectable(presetLabel(state.presets[i]).c_str()) && !sent && count > 0) {
 				sent = true;
@@ -558,7 +708,8 @@ void SettingsMenu::sendPopup(SettingsMenuHost& host, const ShotSelection& select
 
 void SettingsMenu::presetBar(SettingsMenuHost& host) {
 	presetPicker(host);
-	const char* open = nullptr; // Windows can't open from inside a menu.
+	const char* open = packWindow; // Windows can't open from inside a menu.
+	packWindow = nullptr;
 	ImGui::SameLine();
 	if (ImGui::Button("New shot pack")) {
 		newName[0] = '\0';
@@ -597,21 +748,22 @@ void SettingsMenu::presetBar(SettingsMenuHost& host) {
 	if (ImGui::BeginPopup("preset options")) {
 		const bool empty = state.shotCount == 0;
 		if (ImGui::MenuItem("Rename...")) {
+			packTarget = state.currentPreset;
 			std::snprintf(renameName, sizeof(renameName), "%s", presetLabel(state.currentPreset).c_str());
 			open = "Rename shot pack";
 		}
 		if (ImGui::MenuItem("Duplicate")) {
-			host.menuClonePreset();
+			host.menuClonePreset(state.currentPreset);
 		}
 		if (ImGui::BeginMenu("Block")) {
-			if (const char* window = blockOptions(host)) {
+			if (const char* window = blockOptions(host, state.currentPreset)) {
 				open = window;
 			}
 			ImGui::EndMenu();
 		}
 		ImGui::Separator();
 		if (ImGui::MenuItem("Share as a file")) {
-			host.menuExport(false);
+			host.menuExportPreset(state.currentPreset);
 		}
 		tooltip("Saves this shot pack as one file that you can send to a friend. They add it with Add shots.\nNames, notes and tags are included. Your scores are not.");
 		if (ImGui::MenuItem("Copy as text", nullptr, false, !empty)) {
@@ -651,10 +803,10 @@ void SettingsMenu::presetBar(SettingsMenuHost& host) {
 		host.menuCreatePreset(newName);
 	}
 	if (namePopup("Rename shot pack", "New name:", renameName, sizeof(renameName), "Save name")) {
-		host.menuRenamePreset(renameName);
+		host.menuRenamePreset(packTarget, renameName);
 	}
 	if (namePopup("New block", "Name of the block. This shot pack goes in it:", blockName, sizeof(blockName), "Create")) {
-		host.menuSetBlock(state.currentPreset, blockName);
+		host.menuSetBlock(packTarget, blockName);
 	}
 	if (namePopup("Rename block", "New name of the block:", blockName, sizeof(blockName), "Save name")) {
 		host.menuRenameBlock(blockBefore, blockName);
@@ -1604,7 +1756,7 @@ void SettingsMenu::shotsTab(SettingsMenuHost& host) {
 		tooltip(added ? "Deletes only the varied copies and keeps your exact shots.\nYou can bring them back with Undo delete." : "Turns the variation off for good. The shots stay.");
 	}
 	ImGui::BeginChild("shots", ImVec2(0, font * 22.0f), true);
-	const float widths[] = {font * 6.5f, font * 10.6f, font * 5.7f, font * 3.6f, font * 5.7f, font * 7.0f, font * 5.3f, font * 6.1f, font * 3.6f};
+	const float widths[] = {font * 6.5f, font * 9.6f, font * 5.7f, font * 3.6f, font * 5.7f, font * 7.0f, font * 5.3f, font * 6.1f, font * 3.6f};
 	const bool scores = toInt(host.menuGet("cpt_track_goals")) != 0 || toInt(host.menuGet("cpt_practice_mode")) == 3 || mastery > 0;
 	auto cell = [&widths](int column) {
 		float x = 0;
@@ -1738,6 +1890,22 @@ void SettingsMenu::shotsTab(SettingsMenuHost& host) {
 			cell(9);
 			if (row == state.shotOnScreen) {
 				ImGui::TextColored(GOOD, "On screen");
+				ImGui::SameLine(0, font * 0.4f);
+				beginDisabled(busy || shot.locked);
+				ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.45f, 0.14f, 0.13f, 1.0f));
+				ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.75f, 0.22f, 0.20f, 1.0f));
+				ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(0.85f, 0.25f, 0.22f, 1.0f));
+				ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(0, ImGui::GetStyle().FramePadding.y));
+				if (ImGui::Button("X##delete", ImVec2(font * 1.4f, 0)) && !busy && !shot.locked) {
+					auto after = selected; // The others stay selected.
+					after.erase(after.begin() + static_cast<std::ptrdiff_t>(i));
+					host.menuDeleteShots({state.shotsRevision, {i}});
+					expect(after);
+				}
+				ImGui::PopStyleVar();
+				ImGui::PopStyleColor(3);
+				endDisabled();
+				tooltip(shot.locked ? "This shot is locked. Unlock it first, with More..." : "Delete this shot. Undo delete brings it back.");
 			} else if (shot.skipped) {
 				ImGui::TextDisabled("Skipped");
 			} else if (shot.copy && !variedOn) {
@@ -2212,6 +2380,9 @@ void SettingsMenu::shotPicker(SettingsMenuHost& host, std::vector<std::string>& 
 			if (open) {
 				openBlocks.erase(block);
 			} else {
+				if (toInt(host.menuGet("cpt_one_block")) != 0) {
+					openBlocks.clear();
+				}
 				openBlocks.insert(block);
 			}
 		}
@@ -4156,6 +4327,8 @@ void SettingsMenu::settingsTab(SettingsMenuHost& host) {
 		"Shows your boost flame at the moments you were boosting.");
 	checkbox(host, "Refill boost pads when loading a shot", "cpt_respawn_boost_on_checkpoint",
 		"Brings back every boost pad on the field each time you load a shot. Freeplay only.");
+	checkbox(host, "Keep only one block of shot packs open", "cpt_one_block",
+		"Opening a block closes the one that was open, so the list stays short. Your favorites stay open.");
 	slider(host, "How far back you can rewind", "cpt_history_length", 10, 120, "%d seconds", "Longer uses more memory.");
 
 	ImGui::Dummy(ImVec2(0, ImGui::GetFontSize() * 0.4f));

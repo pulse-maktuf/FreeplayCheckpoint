@@ -104,6 +104,8 @@ Point at the `(?)` next to a setting to see what it does.
     and new shot packs that go with videos of Maktuf and other creators. It looks for those online when you open it, never while you play.
   - **Shot pack options**: rename, duplicate, copy, reset or delete the shot pack. With **Block** you can sort shot packs into
     blocks, change their order and share a whole block as one file. Without blocks the list is a plain one.
+    In the list you can also drag shot packs and whole blocks, and right-click them for the same options. The order of the
+    blocks is in `blocks.txt`. Opening a block closes the others (`cpt_one_block`, on the Settings tab).
     - **Share as a file** saves it with its names, notes and tags as one `.fpc` file, without your scores.
       **Copy as text** does the same for pasting in a chat.
     - **Backups** are made before a shot pack changes for the first time in a session, and before deleting

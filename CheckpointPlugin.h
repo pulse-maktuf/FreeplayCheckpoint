@@ -218,6 +218,14 @@ private:
 	std::map<std::string, std::pair<std::filesystem::file_time_type, PresetBlocks::Block>> presetBlocks; // By preset, as of getPresetFiles().
 	std::string presetBlock(const std::string& preset);
 	std::vector<PresetBlocks::Entry> blockEntries();
+	PresetBlocks::Names blockOrder; // The player's own, from blocks.txt.
+	bool blockOrderRead = false;
+	bool oneBlockOpen = true; // Only for the menu.
+	std::filesystem::path blockOrderPath();
+	bool canChangeOther(const std::string& preset);
+	bool renamePresetFile(const std::filesystem::path& oldPath, const std::string& newFilename);
+	void duplicatePreset(const std::filesystem::path& sourcePath, bool select);
+	void deleteOtherPreset(const std::string& filename);
 	void exportPresets(const std::vector<std::string>& presets, const std::string& name, bool scores);
 	bool createEmptyPresetFile(const std::filesystem::path& path);
 	std::string sanitizePresetName(const std::string& rawName);
@@ -644,8 +652,8 @@ private:
 	std::string menuGet(const std::string& cvar) override;
 	void menuSet(const std::string& cvar, const std::string& value) override;
 	void menuCreatePreset(const std::string& name) override;
-	void menuRenamePreset(const std::string& name) override;
-	void menuClonePreset() override;
+	void menuRenamePreset(const std::string& preset, const std::string& name) override;
+	void menuClonePreset(const std::string& preset) override;
 	void menuDeletePreset(const std::string& filename) override;
 	void menuPickPreset(const std::string& preset) override;
 	void menuGoToShot(const ShotSelection& selection) override;
@@ -660,10 +668,13 @@ private:
 	void menuImportPath(const std::string& path) override;
 	void menuListFolder(const std::string& place) override;
 	void menuExport(bool all) override;
+	void menuExportPreset(const std::string& preset) override;
 	void menuExportBlock(const std::string& block) override;
 	void menuSetBlock(const std::string& preset, const std::string& block) override;
 	void menuRenameBlock(const std::string& from, const std::string& to) override;
 	void menuMovePreset(const std::string& preset, bool up) override;
+	void menuPlacePreset(const std::string& preset, const std::string& block, const std::string& before) override;
+	void menuMoveBlock(const std::string& block, const std::string& before) override;
 	void menuListBackups() override;
 	void menuRestoreBackup(const std::string& file) override;
 	void menuResetShots(const ShotSelection& selection) override;

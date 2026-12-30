@@ -154,6 +154,12 @@ void CheckpointPlugin::menuExport(bool all) {
 	});
 }
 
+void CheckpointPlugin::menuExportPreset(const std::string& preset) {
+	runMenuAction([this, preset] {
+		exportPresets({preset}, std::filesystem::path(preset).stem().string(), false);
+	});
+}
+
 void CheckpointPlugin::menuExportBlock(const std::string& block) {
 	runMenuAction([this, block] {
 		std::vector<std::string> presets;

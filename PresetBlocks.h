@@ -52,10 +52,19 @@ inline int Compare(const std::string& a, const std::string& b) {
 
 inline bool Same(const std::string& a, const std::string& b) { return Compare(a, b) == 0; }
 
+using Names = std::vector<std::string>;
+
+inline std::size_t Rank(const Names& order, const std::string& block) {
+    return static_cast<std::size_t>(std::find_if(order.begin(), order.end(), [&](const std::string& n) { return Same(n, block); }) - order.begin());
+}
+
 // Presets come sorted by name. Those in a block go first, and the rest keeps its order.
-inline void Sort(std::vector<Entry>& entries) {
-    std::stable_sort(entries.begin(), entries.end(), [](const Entry& a, const Entry& b) {
+// Blocks go in the player's own order, and those that aren't in it come after them by name.
+inline void Sort(std::vector<Entry>& entries, const Names& order = {}) {
+    std::stable_sort(entries.begin(), entries.end(), [&](const Entry& a, const Entry& b) {
         if (a.block.name.empty() || b.block.name.empty()) return !a.block.name.empty() && b.block.name.empty();
+        const std::size_t rankA = Rank(order, a.block.name), rankB = Rank(order, b.block.name);
+        if (rankA != rankB) return rankA < rankB;
         const int order = Compare(a.block.name, b.block.name);
         if (order != 0) return order < 0;
         return a.block.place < b.block.place;
@@ -116,5 +125,83 @@ inline std::vector<Entry> Move(const std::vector<Entry>& sorted, const std::stri
     std::swap(block[row], block[up ? row - 1 : row + 1]);
     for (std::size_t i = 0; i < block.size(); ++i) block[i].block.place = static_cast<int>(i) + 1;
     return block;
+}
+
+// Puts a preset in a block, right before another one, or at the end if that one isn't there.
+// Without a block it leaves its own. Returns the presets that changed.
+inline std::vector<Entry> Place(const std::vector<Entry>& sorted, const std::string& preset, const std::string& block, std::string before) {
+    const auto at = std::find_if(sorted.begin(), sorted.end(), [&](const Entry& e) { return e.preset == preset; });
+    if (at == sorted.end()) return {};
+    if (block.empty()) return at->block.name.empty() ? std::vector<Entry>{} : std::vector<Entry>{{preset, {}}};
+    std::vector<Entry> inside;
+    std::string name = block;
+    bool found = false;
+    for (const auto& entry : sorted) {
+        if (entry.block.name.empty() || !Same(entry.block.name, block)) continue;
+        name = entry.block.name; // Written the same way everywhere.
+        if (entry.preset == preset) { // Dropped on itself: before the one that follows.
+            if (before == preset) before.clear(), found = true;
+            continue;
+        }
+        if (found && before.empty()) before = entry.preset;
+        inside.push_back(entry);
+    }
+    const auto spot = std::find_if(inside.begin(), inside.end(), [&](const Entry& e) { return e.preset == before; });
+    inside.insert(spot, Entry{preset, at->block});
+    std::vector<Entry> changed;
+    for (std::size_t i = 0; i < inside.size(); ++i) {
+        Entry next{inside[i].preset, {name, static_cast<int>(i) + 1}};
+        if (next.block.name != inside[i].block.name || next.block.place != inside[i].block.place) changed.push_back(next);
+    }
+    return changed;
+}
+
+// The blocks in the order they are shown.
+inline Names Blocks(const std::vector<Entry>& sorted) {
+    Names names;
+    for (const auto& entry : sorted)
+        if (!entry.block.name.empty() && (names.empty() || !Same(names.back(), entry.block.name))) names.push_back(entry.block.name);
+    return names;
+}
+
+// Puts a block right before another one, or at the end if that one isn't there.
+inline Names MoveBlock(Names names, const std::string& block, const std::string& before) {
+    const std::size_t from = Rank(names, block);
+    if (from >= names.size() || Same(block, before)) return names;
+    const std::string name = names[from];
+    names.erase(names.begin() + static_cast<std::ptrdiff_t>(from));
+    names.insert(names.begin() + static_cast<std::ptrdiff_t>(before.empty() ? names.size() : Rank(names, before)), name);
+    return names;
+}
+
+inline constexpr char OrderHeader[] = "FPCORDER1";
+
+inline Names ReadOrder(const std::filesystem::path& path) {
+    Names names;
+    std::ifstream in(path, std::ios::binary);
+    std::string line;
+    if (!in || !std::getline(in, line) || line != OrderHeader) return names;
+    while (names.size() < 1000 && std::getline(in, line)) {
+        if (!line.empty() && line.size() <= MaxName * 2) names.push_back(line);
+    }
+    return names;
+}
+
+inline bool WriteOrder(const std::filesystem::path& path, const Names& names) {
+    std::error_code ec;
+    auto temp = path;
+    temp += ".tmp";
+    {
+        std::ofstream out(temp, std::ios::binary | std::ios::trunc);
+        out << OrderHeader << '\n';
+        for (const auto& name : names) out << name << '\n';
+        out.close();
+        if (!out) {
+            std::filesystem::remove(temp, ec);
+            return false;
+        }
+    }
+    std::filesystem::rename(temp, path, ec);
+    return !ec;
 }
 } // namespace PresetBlocks

@@ -5,7 +5,7 @@
 
 using namespace PresetBlocks;
 
-static std::string Names(const std::vector<Entry>& entries) {
+static std::string Text(const std::vector<Entry>& entries) {
     std::string text;
     for (const auto& e : entries) text += e.preset + " ";
     return text;
@@ -17,13 +17,40 @@ int main() {
     // Without blocks the order stays the same.
     std::vector<Entry> plain{{"a", {}}, {"b", {}}, {"c", {}}};
     Sort(plain);
-    assert(Names(plain) == "a b c ");
+    assert(Text(plain) == "a b c ");
     std::vector<Entry> list{{"a", {}}, {"b", {"10. X", 1}}, {"c", {"2. Y", 2}}, {"d", {"2. y", 1}}, {"e", {"2. Y", 2}}, {"f", {}}};
     Sort(list);
-    assert(Names(list) == "d c e b a f ");
+    assert(Text(list) == "d c e b a f ");
     auto moved = Move(list, "e", true);
-    assert(Names(moved) == "d e c " && moved[1].block.place == 2 && moved[2].block.place == 3);
+    assert(Text(moved) == "d e c " && moved[1].block.place == 2 && moved[2].block.place == 3);
     assert(Move(list, "d", true).empty() && Move(list, "e", false).empty() && Move(list, "a", true).empty() && Move(list, "z", true).empty());
+
+    // Dragging.
+    std::vector<Entry> drag{{"p", {"R", 1}}, {"q", {"R", 2}}, {"r", {"R", 3}}, {"s", {"S", 1}}, {"t", {}}};
+    const auto after = [&](const std::string& preset, const std::string& block, const std::string& before) {
+        auto all = drag;
+        for (const auto& c : Place(drag, preset, block, before)) for (auto& e : all) if (e.preset == c.preset) e = c;
+        Sort(all);
+        return Text(all);
+    };
+    assert(after("r", "R", "q") == "p r q s t " && after("p", "R", "r") == "q p r s t " && after("p", "R", "") == "q r p s t ");
+    assert(after("r", "r", "p") == "r p q s t " && after("q", "S", "s") == "p r q s t " && after("t", "S", "") == "p q r s t ");
+    assert(after("q", "", "") == "p r s q t " && after("t", "New", "") == "t p q r s ");
+    assert(Place(drag, "q", "R", "q").empty() && Place(drag, "q", "R", "r").empty() && Place(drag, "r", "R", "").empty() && Place(drag, "r", "R", "r").empty());
+    assert(Place(drag, "t", "", "").empty() && Place(drag, "none", "R", "").empty());
+    assert(Place(drag, "t", "r", "p")[0].block.name == "R");
+    // The order of the blocks.
+    using List = PresetBlocks::Names;
+    const List abc{"A", "B", "C"};
+    assert(Blocks(drag) == (List{"R", "S"}));
+    assert(MoveBlock(abc, "c", "A") == (List{"C", "A", "B"}) && MoveBlock(abc, "A", "C") == (List{"B", "A", "C"}) && MoveBlock(abc, "A", "") == (List{"B", "C", "A"}));
+    assert(MoveBlock(abc, "A", "a") == abc && MoveBlock(abc, "X", "A") == abc && MoveBlock(abc, "C", "") == abc);
+    Sort(drag, {"s", "R"});
+    assert(Text(drag) == "s p q r t ");
+    Sort(drag, {"S"}); // R isn't in it.
+    assert(Text(drag) == "s p q r t ");
+    Sort(drag);
+    assert(Text(drag) == "p q r s t ");
 
     const auto folder = std::filesystem::temp_directory_path() / "preset_blocks_test";
     std::filesystem::remove_all(folder);
@@ -38,6 +65,9 @@ int main() {
     }
     std::ofstream(SidecarPath(preset), std::ios::binary) << "FPCBLOCK1\n1 " << std::string(500, 'x') << "\n";
     assert(Read(preset).name.empty());
+    assert(ReadOrder(folder / "blocks.txt").empty() && WriteOrder(folder / "blocks.txt", abc) && ReadOrder(folder / "blocks.txt") == abc);
+    std::ofstream(folder / "blocks.txt", std::ios::binary) << "OTHER\nA\n";
+    assert(ReadOrder(folder / "blocks.txt").empty());
     std::filesystem::remove_all(folder);
     std::cout << "preset blocks ok\n";
 }

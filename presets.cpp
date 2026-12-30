@@ -378,7 +378,11 @@ std::vector<std::string> CheckpointPlugin::getPresetFiles() {
 			const auto block = presetBlocks.find(preset);
 			entries.push_back({preset, block == presetBlocks.end() ? PresetBlocks::Block{} : block->second.second});
 		}
-		PresetBlocks::Sort(entries);
+		if (!blockOrderRead) {
+			blockOrderRead = true;
+			blockOrder = PresetBlocks::ReadOrder(blockOrderPath());
+		}
+		PresetBlocks::Sort(entries, blockOrder);
 		for (size_t i = 0; i < presets.size(); i++) {
 			presets[i] = entries[i].preset;
 		}
@@ -442,6 +446,15 @@ void CheckpointPlugin::menuRenameBlock(const std::string& from, const std::strin
 		if (!ok) {
 			report("could not change every shot pack of the block");
 		}
+		const size_t at = PresetBlocks::Rank(blockOrder, from);
+		if (at < blockOrder.size() && !name.empty() && !PresetBlocks::Same(from, name)) { // It keeps its place.
+			if (PresetBlocks::Rank(blockOrder, name) < blockOrder.size()) {
+				blockOrder.erase(blockOrder.begin() + at);
+			} else {
+				blockOrder[at] = name;
+			}
+			PresetBlocks::WriteOrder(blockOrderPath(), blockOrder);
+		}
 	});
 }
 
@@ -451,6 +464,72 @@ void CheckpointPlugin::menuMovePreset(const std::string& preset, bool up) {
 			PresetBlocks::Write(getPresetPath(entry.preset), entry.block);
 		}
 	});
+}
+
+std::filesystem::path CheckpointPlugin::blockOrderPath() {
+	return getPresetDirectory().parent_path() / "blocks.txt";
+}
+
+// Drops a shot pack in a block, right before another one. An empty "before" is the end.
+void CheckpointPlugin::menuPlacePreset(const std::string& preset, const std::string& block, const std::string& before) {
+	runMenuAction([this, preset, block, before] {
+		bool ok = true;
+		for (const auto& entry : PresetBlocks::Place(blockEntries(), preset, block, before)) {
+			ok = PresetBlocks::Write(getPresetPath(entry.preset), entry.block) && ok;
+		}
+		if (!ok) {
+			report("could not move the shot pack");
+		}
+	});
+}
+
+void CheckpointPlugin::menuMoveBlock(const std::string& block, const std::string& before) {
+	runMenuAction([this, block, before] {
+		const auto names = PresetBlocks::Blocks(blockEntries());
+		auto moved = PresetBlocks::MoveBlock(names, block, before);
+		if (moved == names) {
+			return;
+		}
+		if (!PresetBlocks::WriteOrder(blockOrderPath(), moved)) {
+			report("could not move the block");
+			return;
+		}
+		blockOrder = std::move(moved);
+	});
+}
+
+// A training has shots of other shot packs in memory, and would write their scores back.
+bool CheckpointPlugin::canChangeOther(const std::string& preset) {
+	if (planRun.running() || preparing) {
+		report("stop the training first");
+		return false;
+	}
+	const auto presets = getPresetFiles();
+	if (std::find(presets.begin(), presets.end(), preset) == presets.end()) {
+		report("that shot pack is not there anymore");
+		return false;
+	}
+	return true;
+}
+
+// One that isn't selected. The menu has asked for confirmation.
+void CheckpointPlugin::deleteOtherPreset(const std::string& filename) {
+	if (!canChangeOther(filename)) {
+		return;
+	}
+	const auto path = getPresetPath(filename);
+	backupPreset(path, true);
+	std::error_code ec;
+	if (!std::filesystem::remove(path, ec) || ec) {
+		report("could not delete shot pack: " + ec.message());
+		return;
+	}
+	for (const auto& sidecar : presetSidecars(path)) {
+		std::error_code sidecarEc;
+		std::filesystem::remove(sidecar, sidecarEc);
+	}
+	renameFavorite(filename, "");
+	report("deleted " + path.stem().string() + ". You can bring it back on the Shots tab, with Shot pack options > Backups");
 }
 
 std::string CheckpointPlugin::sanitizePresetName(
@@ -590,43 +669,29 @@ void CheckpointPlugin::createPreset(
 	report("created shot pack " + filename);
 }
 
-void CheckpointPlugin::renamePreset(
-	std::vector<std::string> command
-) {
-	auto renameCvar = cvarManager->getCvar("cpt_rename_preset_name");
-	if (renameCvar.IsNull()) {
-		return;
-	}
-	const std::string newFilename = sanitizePresetName(renameCvar.getStringValue());
-	if (newFilename.empty()) {
-		report("new shot pack name cannot be empty");
-		return;
-	}
-
+bool CheckpointPlugin::renamePresetFile(const std::filesystem::path& oldPath, const std::string& newFilename) {
 	flushShotInfo();
-	const auto oldPath = getCurrentPresetPath();
 	const auto newPath = getPresetPath(newFilename);
 
 	if (oldPath.filename() == newPath.filename()) {
-		renameCvar.setValue("");
-		return;
+		return true;
 	}
 
 	std::error_code ec;
 	if (!std::filesystem::exists(oldPath, ec) || ec) {
 		report("current shot pack file does not exist");
-		return;
+		return false;
 	}
 
 	ec.clear();
 	if (std::filesystem::exists(newPath, ec)) {
 		report("a shot pack with that name already exists");
-		return;
+		return false;
 	}
 
 	if (ec) {
 		report("could not check rename destination");
-		return;
+		return false;
 	}
 
 	ec.clear();
@@ -634,7 +699,7 @@ void CheckpointPlugin::renamePreset(
 
 	if (ec) {
 		report("could not rename shot pack: " + ec.message());
-		return;
+		return false;
 	}
 
 	// Move everything that belongs to the preset along with it.
@@ -648,11 +713,28 @@ void CheckpointPlugin::renamePreset(
 		}
 	}
 	renameFavorite(oldPath.filename().string(), newFilename);
-	// Updating cpt_filename reloads the same preset under its new name.
-	cvarManager->getCvar("cpt_filename").setValue(newFilename);
-	renameCvar.setValue("");
-
 	report("renamed shot pack to " + newFilename);
+	return true;
+}
+
+void CheckpointPlugin::renamePreset(
+	std::vector<std::string> command
+) {
+	auto renameCvar = cvarManager->getCvar("cpt_rename_preset_name");
+	if (renameCvar.IsNull()) {
+		return;
+	}
+	const std::string newFilename = sanitizePresetName(renameCvar.getStringValue());
+	if (newFilename.empty()) {
+		report("new shot pack name cannot be empty");
+		return;
+	}
+
+	if (renamePresetFile(getCurrentPresetPath(), newFilename)) {
+		// Updating cpt_filename reloads the same preset under its new name.
+		cvarManager->getCvar("cpt_filename").setValue(newFilename);
+		renameCvar.setValue("");
+	}
 }
 
 void CheckpointPlugin::deletePreset(
@@ -889,11 +971,8 @@ void CheckpointPlugin::ensureDefaultPreset() {
 	newInstall = true;
 }
 
-void CheckpointPlugin::clonePreset(
-	std::vector<std::string> command
-) {
+void CheckpointPlugin::duplicatePreset(const std::filesystem::path& sourcePath, bool select) {
 	flushShotInfo();
-	const auto sourcePath = getCurrentPresetPath();
 	if (!isValidPresetFile(sourcePath)) {
 		report("current shot pack cannot be duplicated because its file is invalid");
 		return;
@@ -930,6 +1009,14 @@ void CheckpointPlugin::clonePreset(
 	}
 	copySidecars(sourcePath, destinationPath);
 	// The clone now exists, so it is safe for the filename callback to load it.
-	cvarManager->getCvar("cpt_filename").setValue(filename);
+	if (select) {
+		cvarManager->getCvar("cpt_filename").setValue(filename);
+	}
 	report("duplicated the shot pack as " + filename);
+}
+
+void CheckpointPlugin::clonePreset(
+	std::vector<std::string> command
+) {
+	duplicatePreset(getCurrentPresetPath(), true);
 }

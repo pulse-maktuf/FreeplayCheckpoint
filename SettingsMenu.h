@@ -200,8 +200,8 @@ public:
 	virtual void menuSet(const std::string& cvar, const std::string& value) = 0;
 
 	virtual void menuCreatePreset(const std::string& name) = 0;
-	virtual void menuRenamePreset(const std::string& name) = 0;
-	virtual void menuClonePreset() = 0;
+	virtual void menuRenamePreset(const std::string& preset, const std::string& name) = 0;
+	virtual void menuClonePreset(const std::string& preset) = 0;
 	virtual void menuDeletePreset(const std::string& filename) = 0;
 	virtual void menuPickPreset(const std::string& preset) = 0;
 	virtual void menuGoToShot(const ShotSelection& selection) = 0;
@@ -216,10 +216,13 @@ public:
 	virtual void menuImportPath(const std::string& path) = 0;
 	virtual void menuListFolder(const std::string& place) = 0;
 	virtual void menuExport(bool all) = 0;
+	virtual void menuExportPreset(const std::string& preset) = 0;
 	virtual void menuExportBlock(const std::string& block) = 0;
 	virtual void menuSetBlock(const std::string& preset, const std::string& block) = 0;
 	virtual void menuRenameBlock(const std::string& from, const std::string& to) = 0;
 	virtual void menuMovePreset(const std::string& preset, bool up) = 0;
+	virtual void menuPlacePreset(const std::string& preset, const std::string& block, const std::string& before) = 0; // Before "" is the end.
+	virtual void menuMoveBlock(const std::string& block, const std::string& before) = 0;
 	virtual void menuListBackups() = 0;
 	virtual void menuRestoreBackup(const std::string& file) = 0;
 	virtual void menuResetShots(const ShotSelection& selection) = 0;
@@ -308,12 +311,15 @@ private:
 
 	void presetPicker(SettingsMenuHost& host);
 	bool presetList(SettingsMenuHost& host);
-	void presetRows(SettingsMenuHost& host, bool opened, const std::string& without, const std::function<void(size_t)>& show);
+	void presetRows(SettingsMenuHost& host, bool opened, const std::string& without, bool organize, const std::function<void(size_t, bool)>& show);
 	void sendPopup(SettingsMenuHost& host, const ShotSelection& selection, bool keep);
 	std::string blockOf(const std::string& preset);
 	std::vector<std::string> blockNames();
 	void blockTitle(size_t preset);
-	const char* blockOptions(SettingsMenuHost& host);
+	const char* blockOptions(SettingsMenuHost& host, const std::string& preset);
+	void packMenu(SettingsMenuHost& host, const std::string& preset);
+	bool dropLine(const char* kind, bool& after);
+	void dropBlock(SettingsMenuHost& host, const std::string& name);
 	void presetBar(SettingsMenuHost& host);
 	void backupsPopup(SettingsMenuHost& host);
 	void variationSection(SettingsMenuHost& host);
@@ -336,6 +342,11 @@ private:
 	double captureStarted = 0;
 	std::string activeSlider; // Slider being dragged; applied on release.
 	float sliderValue[2] = {0, 0};
+	std::string packTarget; // The shot pack that the open window is about.
+	const char* packWindow = nullptr; // To open once the list has closed.
+	std::string dragged; // The shot pack or block that is being dragged.
+	std::string onlyOpen, nextOnly; // The block that was just opened: the others close.
+	bool wasSearching = false;
 	std::string confirmTarget; // Preset named in the open confirmation.
 	std::vector<bool> selected; // In the list of shots.
 	int selectedRevision = -1;

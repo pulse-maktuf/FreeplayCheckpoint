@@ -222,22 +222,32 @@ void CheckpointPlugin::menuCreatePreset(const std::string& name) {
 	});
 }
 
-void CheckpointPlugin::menuRenamePreset(const std::string& name) {
-	runMenuAction([this, name] {
+void CheckpointPlugin::menuRenamePreset(const std::string& preset, const std::string& name) {
+	runMenuAction([this, preset, name] {
+		if (cvarManager->getCvar("cpt_filename").getStringValue() != preset) {
+			const std::string filename = sanitizePresetName(name);
+			if (filename.empty()) {
+				report("new shot pack name cannot be empty");
+			} else if (canChangeOther(preset)) {
+				renamePresetFile(getPresetPath(preset), filename);
+			}
+			return;
+		}
 		cvarManager->getCvar("cpt_rename_preset_name").setValue(name);
 		renamePreset({});
 	});
 }
 
-void CheckpointPlugin::menuClonePreset() {
-	runMenuAction([this] { clonePreset({}); });
+void CheckpointPlugin::menuClonePreset(const std::string& preset) {
+	runMenuAction([this, preset] {
+		duplicatePreset(getPresetPath(preset), cvarManager->getCvar("cpt_filename").getStringValue() == preset);
+	});
 }
 
 void CheckpointPlugin::menuDeletePreset(const std::string& filename) {
 	runMenuAction([this, filename] {
-		// Only delete the preset that the user confirmed.
 		if (cvarManager->getCvar("cpt_filename").getStringValue() != filename) {
-			report("the shot pack changed, so nothing was deleted");
+			deleteOtherPreset(filename);
 			return;
 		}
 		cvarManager->getCvar("cpt_allow_delete_preset").setValue("1");
