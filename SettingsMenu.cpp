@@ -454,20 +454,44 @@ void SettingsMenu::packMenu(SettingsMenuHost& host, const std::string& preset) {
 
 // Shows where something that is dragged would go: above or below the last item.
 // Returns true when it is dropped.
-bool SettingsMenu::dropLine(const char* kind, bool& after) {
-	if (!ImGui::BeginDragDropTarget()) {
+// side: -1 only above, 1 only below. top and bottom: a whole row instead of the last item.
+bool SettingsMenu::dropLine(const char* kind, bool& after, int side, float top, float bottom) {
+	ImVec2 from = ImGui::GetItemRectMin(), to = ImGui::GetItemRectMax();
+	if (bottom > top) {
+		const float left = ImGui::GetWindowPos().x;
+		from = ImVec2(left + ImGui::GetWindowContentRegionMin().x, top);
+		to = ImVec2(left + ImGui::GetWindowContentRegionMax().x, bottom);
+		if (!ImGui::BeginDragDropTargetCustom(ImRect(from, to), ImGui::GetID("##drop"))) {
+			return false;
+		}
+	} else if (!ImGui::BeginDragDropTarget()) {
 		return false;
 	}
 	bool dropped = false;
-	const ImVec2 from = ImGui::GetItemRectMin(), to = ImGui::GetItemRectMax();
 	if (const ImGuiPayload* payload = ImGui::AcceptDragDropPayload(kind, ImGuiDragDropFlags_AcceptBeforeDelivery | ImGuiDragDropFlags_AcceptNoDrawDefaultRect)) {
-		after = ImGui::GetIO().MousePos.y > (from.y + to.y) * 0.5f;
+		after = side > 0 || (side == 0 && ImGui::GetIO().MousePos.y > (from.y + to.y) * 0.5f);
 		const float y = after ? to.y : from.y;
 		ImGui::GetWindowDrawList()->AddLine(ImVec2(from.x, y), ImVec2(to.x, y), ImGui::GetColorU32(ImGuiCol_DragDropTarget), 2.0f);
 		dropped = payload->IsDelivery();
 	}
 	ImGui::EndDragDropTarget();
 	return dropped;
+}
+
+// Near the top or bottom of a list, it moves along.
+void SettingsMenu::scrollWhileDragging() {
+	if (ImGui::GetDragDropPayload() == nullptr) {
+		return;
+	}
+	const float font = ImGui::GetFontSize();
+	const float mouse = ImGui::GetIO().MousePos.y - ImGui::GetWindowPos().y;
+	const float step = font * 25.0f * ImGui::GetIO().DeltaTime;
+	if (mouse < font * 1.5f) {
+		ImGui::SetScrollY(std::max(0.0f, ImGui::GetScrollY() - step));
+	} else if (mouse > ImGui::GetWindowHeight() - font * 1.5f) {
+		// ImGui jumps back to the top when it is closer than the padding.
+		ImGui::SetScrollY(std::min(ImGui::GetScrollMaxY(), std::max(ImGui::GetScrollY() + step, ImGui::GetStyle().WindowPadding.y + 1.0f)));
+	}
 }
 
 // The title of a block: drag it to move the block, or drop something on it. "" for the shot packs without one.
@@ -496,10 +520,12 @@ void SettingsMenu::dropBlock(SettingsMenuHost& host, const std::string& name) {
 	if (dropLine("FPC_BLOCK", after)) {
 		const auto names = blockNames();
 		const size_t at = PresetBlocks::Rank(names, name) + (after ? 1 : 0);
+		tourPack = true;
 		host.menuMoveBlock(dragged, at < names.size() ? names[at] : "");
 	}
 	if (ImGui::BeginDragDropTarget()) {
 		if (ImGui::AcceptDragDropPayload("FPC_PACK")) {
+			tourPack = true;
 			host.menuPlacePreset(dragged, name, "");
 		}
 		ImGui::EndDragDropTarget();
@@ -559,6 +585,7 @@ bool SettingsMenu::presetList(SettingsMenuHost& host) {
 			bool after = false;
 			if (dropLine("FPC_PACK", after)) {
 				const std::string block = blockOf(preset);
+				tourPack = true;
 				host.menuPlacePreset(dragged, block, !after ? preset :
 					i + 1 < state.presets.size() && PresetBlocks::Same(blockOf(state.presets[i + 1]), block) ? state.presets[i + 1] : "");
 			}
@@ -568,15 +595,7 @@ bool SettingsMenu::presetList(SettingsMenuHost& host) {
 		ImGui::TextDisabled(shots == 1 ? "%d shot" : "%d shots", shots);
 		ImGui::PopID();
 	};
-	if (dragging) { // Near the top or bottom, the list moves along.
-		const float mouse = ImGui::GetIO().MousePos.y - ImGui::GetWindowPos().y;
-		const float step = font * 25.0f * ImGui::GetIO().DeltaTime;
-		if (mouse < font * 1.5f) {
-			ImGui::SetScrollY(std::max(0.0f, ImGui::GetScrollY() - step));
-		} else if (mouse > ImGui::GetWindowHeight() - font * 1.5f) {
-			ImGui::SetScrollY(std::min(ImGui::GetScrollMaxY(), ImGui::GetScrollY() + step));
-		}
-	}
+	scrollWhileDragging();
 	presetRows(host, opened, "", true, show);
 	ImGui::EndChild();
 	return picked || packWindow != nullptr; // A window opens after the list closes.
@@ -1059,9 +1078,55 @@ void SettingsMenu::setupControlsButton(SettingsMenuHost& host) {
 }
 
 // Four short steps in place of the Start here tab. Only drawn while the player has it open.
+constexpr int TOUR_STEPS = 5;
+
+// The second step of the tour is on the Shots tab itself, so you try it with your own shots.
+void SettingsMenu::tourShots(SettingsMenuHost& host) {
+	const float font = ImGui::GetFontSize();
+	ImGui::Spacing();
+	ImGui::TextDisabled("Quick tour, step 2 of %d", TOUR_STEPS);
+	heading("Put them in your order");
+	const auto task = [](const char* text, bool done) {
+		ImGui::Bullet();
+		ImGui::TextUnformatted(text);
+		if (done) {
+			ImGui::SameLine();
+			ImGui::TextColored(GOOD, "Done!");
+		}
+	};
+	if (!state.presetBlocks.empty()) {
+		task("Open the list of shot packs below, and drag one to another place.", tourPack);
+	}
+	if (state.shotCount > 1) {
+		task("Drag a shot by its name to another place. Select a few first to move them together.", tourShot);
+	} else {
+		task("Pick a shot pack with shots in the list below. Then you can drag its shots too.", false);
+	}
+	ImGui::TextDisabled("Just to try it. You can always drag them back, or go on without it.");
+	ImGui::Spacing();
+	const ImVec2 size(font * 7.0f, 0);
+	int next = 1;
+	if (ImGui::Button("Back##tour", size)) {
+		next = 0;
+	}
+	ImGui::SameLine();
+	if (ImGui::Button("Next##tour", size)) {
+		next = 2;
+	}
+	ImGui::SameLine();
+	if (ImGui::Button("Close tour", size)) {
+		next = -1;
+	}
+	if (next != 1) {
+		tourStep = next;
+		goToStart = next >= 0;
+	}
+	ImGui::Spacing();
+}
+
 void SettingsMenu::tour(SettingsMenuHost& host) {
-	const char* titles[] = {"Get shots to practice", "Play them", "Use the quick menu", "Make them yours"};
-	constexpr int STEPS = 4;
+	const char* titles[] = {"Get shots to practice", "Put them in your order", "Play them", "Use the quick menu", "Make them yours"};
+	constexpr int STEPS = TOUR_STEPS;
 	const float font = ImGui::GetFontSize();
 	const ImVec2 big(font * 24.0f, font * 2.4f);
 	auto point = [](const std::string& text) {
@@ -1085,6 +1150,12 @@ void SettingsMenu::tour(SettingsMenuHost& host) {
 		ImGui::Spacing();
 		ImGui::TextDisabled("You find them again under Shots > Add shots > Ready-made shot packs.");
 	} else if (tourStep == 1) {
+		point("On the Shots tab you drag shot packs and shots to where you want them.");
+		ImGui::Spacing();
+		if (ImGui::Button("SHOW ME", big)) {
+			goToShots = true;
+		}
+	} else if (tourStep == 2) {
 		ImGui::TextUnformatted("Pick a shot pack:");
 		presetPicker(host);
 		ImGui::Spacing();
@@ -1095,7 +1166,7 @@ void SettingsMenu::tour(SettingsMenuHost& host) {
 			ImGui::Spacing();
 			setupControlsButton(host);
 		}
-	} else if (tourStep == 2) {
+	} else if (tourStep == 3) {
 		point("To freeze the game, " + press("cpt_freeze") + ". Do it once more for the quick menu.");
 		point("There you change the shot pack and which shot comes next, without opening this window.");
 		point("\"Edit this shot\" moves the ball or changes its speed and your boost.");
@@ -1135,8 +1206,10 @@ void SettingsMenu::tour(SettingsMenuHost& host) {
 		tourStep = -1;
 	} else if (next) {
 		tourStep++;
+		goToShots = tourStep == 1;
 	} else if (back && tourStep > 0) {
 		tourStep--;
+		goToShots = tourStep == 1;
 	}
 }
 
@@ -1148,10 +1221,11 @@ void SettingsMenu::startTab(SettingsMenuHost& host) {
 	ImGui::Spacing();
 	if (ImGui::Button("QUICK TOUR", ImVec2(ImGui::GetFontSize() * 24.0f, ImGui::GetFontSize() * 2.0f))) {
 		tourStep = 0;
+		tourPack = tourShot = false;
 	}
 	ImGui::SameLine();
 	ImGui::AlignTextToFramePadding();
-	ImGui::TextDisabled("New here? 4 short steps.");
+	ImGui::TextDisabled("New here? 5 short steps.");
 	heading("How it works");
 	const std::string freeze = press("cpt_freeze");
 	const std::string save = press("cpt_do_checkpoint");
@@ -1392,6 +1466,9 @@ void SettingsMenu::tagButtons() {
 
 void SettingsMenu::shotsTab(SettingsMenuHost& host) {
 	updateSelection();
+	if (tourStep == 1) {
+		tourShots(host);
+	}
 	heading("Shot pack");
 	presetBar(host);
 
@@ -1498,7 +1575,7 @@ void SettingsMenu::shotsTab(SettingsMenuHost& host) {
 		ImGui::TextDisabled("You are practicing %d of %d shots.", practiced, inPack);
 	} else if (none) {
 		ImGui::AlignTextToFramePadding();
-		ImGui::TextDisabled("Select shots to change, move or delete them. Point at a shot's name to see it.");
+		ImGui::TextDisabled("Select shots to change or delete them. Drag shots to move them, or point at a name to see it.");
 	} else {
 		beginDisabled(busy);
 		if (ImGui::Button("Edit...")) {
@@ -1787,6 +1864,24 @@ void SettingsMenu::shotsTab(SettingsMenuHost& host) {
 	}
 	ImGui::Separator();
 	bool boostRowVisible = false;
+	const bool canDrag = ownOrder && !busy && view.size() > 1;
+	bool sourceVisible = false;
+	size_t dropAt = view.size() + 1; // None.
+	const auto dragShots = [&](size_t i) {
+		if (!canDrag || !ImGui::BeginDragDropSource()) {
+			return;
+		}
+		sourceVisible = true;
+		draggedShots = selected[i] ? selection : ShotSelection{state.shotsRevision, {i}};
+		ImGui::SetDragDropPayload("FPC_SHOT", "", 1);
+		if (draggedShots.shots.size() == 1) {
+			ImGui::Text("Move shot %s", (*state.shots)[draggedShots.shots.front()].number.c_str());
+		} else {
+			ImGui::Text("Move %d shots", static_cast<int>(draggedShots.shots.size()));
+		}
+		ImGui::EndDragDropSource();
+	};
+	scrollWhileDragging();
 	ImGuiListClipper clipper(static_cast<int>(view.size())); // Only visible rows cost anything.
 	while (clipper.Step()) {
 		for (int position = clipper.DisplayStart; position < clipper.DisplayEnd; position++) {
@@ -1795,6 +1890,7 @@ void SettingsMenu::shotsTab(SettingsMenuHost& host) {
 			const auto& shot = (*state.shots)[i];
 			ImGui::PushID(row);
 			bool ticked = selected[i];
+			const float top = ImGui::GetCursorScreenPos().y;
 			if (ImGui::Checkbox(("Shot " + shot.number).c_str(), &ticked)) {
 				const size_t at = static_cast<size_t>(position); // Ranges follow the list as shown.
 				const size_t other = ImGui::GetIO().KeyShift ? std::min(lastClicked, view.size() - 1) : at;
@@ -1803,15 +1899,19 @@ void SettingsMenu::shotsTab(SettingsMenuHost& host) {
 				}
 				lastClicked = at;
 			}
+			dragShots(i);
 			cell(1);
 			const int difficulty = shot.tags.empty() ? -1 : ShotTags::DifficultyOf(ShotTags::Split(shot.tags));
-			if (shot.name.empty()) {
-				ImGui::TextDisabled("%s", shot.ball.c_str());
-			} else {
-				const ImVec2 at = ImGui::GetCursorScreenPos(); // Long names must not run into the next column.
-				ImGui::PushClipRect(at, ImVec2(at.x + widths[1] - font * 0.5f, at.y + ImGui::GetFrameHeight()), true);
-				ImGui::TextUnformatted(shot.name.c_str());
-				ImGui::PopClipRect();
+			{ // The whole name can be dragged. Long ones must not run into the next column.
+				const ImVec2 at = ImGui::GetCursorScreenPos();
+				const ImVec2 room(widths[1] - font * 0.5f, ImGui::GetFrameHeight());
+				ImGui::InvisibleButton("##drag shot", room);
+				auto* draw = ImGui::GetWindowDrawList();
+				draw->PushClipRect(at, ImVec2(at.x + room.x, at.y + room.y), true);
+				draw->AddText(ImVec2(at.x, at.y + ImGui::GetStyle().FramePadding.y), ImGui::GetColorU32(shot.name.empty() ? ImGuiCol_TextDisabled : ImGuiCol_Text),
+					(shot.name.empty() ? shot.ball : shot.name).c_str());
+				draw->PopClipRect();
+				dragShots(i);
 			}
 			shotPicture(shot, row, mastery);
 			cell(2);
@@ -1915,7 +2015,33 @@ void SettingsMenu::shotsTab(SettingsMenuHost& host) {
 			} else {
 				ImGui::TextDisabled(shot.locked ? "Locked" : shot.vary > 0 && variedOn ? "Varied" : "");
 			}
+			const float half = ImGui::GetStyle().ItemSpacing.y * 0.5f;
+			bool after = false;
+			if (canDrag && dropLine("FPC_SHOT", after, 0, top - half, top + ImGui::GetFrameHeight() + half)) {
+				dropAt = i + (after ? 1 : 0);
+			}
 			ImGui::PopID();
+		}
+	}
+	const ImGuiPayload* held = ImGui::GetDragDropPayload();
+	if (held != nullptr && held->IsDataType("FPC_SHOT") && !sourceVisible && ImGui::IsMouseDown(0)) {
+		// It scrolled out of view, and only visible rows are drawn. Keep holding it.
+		if (ImGui::BeginDragDropSource(ImGuiDragDropFlags_SourceExtern)) {
+			ImGui::SetDragDropPayload("FPC_SHOT", "", 1);
+			ImGui::Text(draggedShots.shots.size() == 1 ? "Move %d shot" : "Move %d shots", static_cast<int>(draggedShots.shots.size()));
+			ImGui::EndDragDropSource();
+		}
+	}
+	if (dropAt <= view.size() && draggedShots.revision == state.shotsRevision) {
+		std::vector<bool> moving(selected.size(), false);
+		for (size_t i : draggedShots.shots) {
+			moving[i] = true;
+		}
+		const auto order = ShotOrder::Dropped(moving, dropAt);
+		tourShot = true;
+		if (!ShotOrder::Unchanged(order)) {
+			host.menuDropShots(draggedShots, dropAt);
+			expect(ShotOrder::Pick(selected, order));
 		}
 	}
 	if (!boostRowVisible || (boostSent && !busy && ImGui::GetTime() - changeSent >= 1.0)) {
@@ -3219,7 +3345,36 @@ void SettingsMenu::planPicker(SettingsMenuHost& host) {
 	const std::string shown = drafting && onDraft ? "New plan, not saved yet" : onPlan ? state.plans[state.plan].name : "No plans yet";
 	const float width = std::min(font * 24.0f, ImGui::GetContentRegionAvail().x - font * 28.5f);
 	ImGui::SetNextItemWidth(width);
+	ShotOrder::Order planOrder;
 	if (ImGui::BeginCombo("##plan", shown.c_str(), ImGuiComboFlags_HeightLarge)) {
+		const bool canDrag = state.plans.size() > 1 && !state.planRunning; // Changing plans stops a training.
+		const bool dragging = ImGui::GetDragDropPayload() != nullptr;
+		std::vector<std::string> groups;
+		for (const auto& plan : state.plans) {
+			groups.push_back(plan.program);
+		}
+		scrollWhileDragging();
+		if (canDrag) {
+			ImGui::TextDisabled("Drag to change the order");
+		}
+		// A plan of a program moves inside it. The others, and whole programs, move among each other.
+		const auto drag = [&](size_t i, const char* kind, const std::string& name) {
+			if (canDrag && ImGui::BeginDragDropSource()) {
+				draggedPlan = i;
+				ImGui::SetDragDropPayload(kind, "", 1);
+				ImGui::Text("Move %s", name.c_str());
+				ImGui::EndDragDropSource();
+			}
+		};
+		const auto drop = [&](size_t i, bool inside, int side) {
+			bool after = false;
+			if (inside && (draggedPlan >= groups.size() || groups[draggedPlan] != groups[i])) {
+				return;
+			}
+			if (canDrag && dropLine(inside ? "FPC_INSIDE" : "FPC_PLAN", after, side)) {
+				planOrder = ShotOrder::DroppedInGroups(groups, draggedPlan, i, after, !inside);
+			}
+		};
 		const auto line = [&](size_t i, float indent) {
 			const auto& plan = state.plans[i];
 			const bool selected = i == state.plan && !(drafting && onDraft);
@@ -3230,7 +3385,14 @@ void SettingsMenu::planPicker(SettingsMenuHost& host) {
 			const float wide = ImGui::CalcTextSize(info.c_str()).x;
 			const float right = ImGui::GetWindowContentRegionMax().x;
 			const std::string name = fitText(plan.name, right - ImGui::GetCursorPosX() - wide - font);
-			if (ImGui::Selectable((name + "##planrow").c_str(), selected) && !selected) {
+			const bool clicked = ImGui::Selectable((name + "##planrow").c_str(), selected);
+			const bool inside = !plan.program.empty();
+			drag(i, inside ? "FPC_INSIDE" : "FPC_PLAN", plan.name);
+			drop(i, inside, 0);
+			if (inside && std::find(groups.begin() + static_cast<std::ptrdiff_t>(i) + 1, groups.end(), plan.program) == groups.end()) {
+				drop(i, false, 1); // Below the last plan is below the program.
+			}
+			if (clicked && !selected && !dragging) {
 				onDraft = false;
 				if (i != state.plan) {
 					pickedPlan = static_cast<int>(i);
@@ -3255,7 +3417,13 @@ void SettingsMenu::planPicker(SettingsMenuHost& host) {
 				continue;
 			}
 			programs.push_back(program);
-			ImGui::TextColored(HEADING, "%s", program.c_str());
+			ImGui::PushID(static_cast<int>(i));
+			const ImVec2 at = ImGui::GetCursorScreenPos();
+			ImGui::InvisibleButton("##program", ImVec2(std::max(font, ImGui::GetContentRegionAvail().x), ImGui::GetTextLineHeight()));
+			ImGui::GetWindowDrawList()->AddText(at, ImGui::GetColorU32(HEADING), program.c_str());
+			drag(i, "FPC_PLAN", program);
+			drop(i, false, -1);
+			ImGui::PopID();
 			for (size_t j = i; j < state.plans.size(); j++) {
 				if (state.plans[j].program == program) {
 					line(j, font);
@@ -3265,6 +3433,12 @@ void SettingsMenu::planPicker(SettingsMenuHost& host) {
 		ImGui::EndCombo();
 	}
 	tooltip("Your saved plans. Pick one to train with it or change it.");
+	if (!planOrder.empty() && !ShotOrder::Unchanged(planOrder)) {
+		rememberPlans();
+		const auto plans = ShotOrder::Pick(state.plans, planOrder);
+		sendPlans(host, plans, ShotOrder::Find(planOrder, state.plan) == ShotOrder::NOT_FOUND ? 0 : ShotOrder::Find(planOrder, state.plan));
+		pickedPlan = -1;
+	}
 	if (pickedPlan >= 0) { // Not while the list is being drawn.
 		const auto plans = state.plans;
 		sendPlans(host, plans, static_cast<size_t>(pickedPlan));
@@ -3358,15 +3532,33 @@ bool SettingsMenu::stepList(SettingsMenuHost& host, std::vector<Trainer::Step>& 
 	const bool usualMirror = host.menuGet("cpt_mirror_loads") == "1";
 	bool changed = false;
 	stepsOn.resize(steps.size(), false);
+	const bool dragging = ImGui::GetDragDropPayload() != nullptr;
+	size_t dropAt = steps.size() + 1; // None.
+	scrollWhileDragging();
 	for (size_t i = 0; i < steps.size(); i++) {
 		const auto& step = steps[i];
 		ImGui::PushID(static_cast<int>(i));
 		const ImVec2 at = ImGui::GetCursorScreenPos();
 		const float wide = ImGui::GetContentRegionAvail().x;
-		if (ImGui::Selectable("##step", stepsOn[i], 0, ImVec2(0, font * 2.5f))) {
+		if (ImGui::Selectable("##step", stepsOn[i], 0, ImVec2(0, font * 2.5f)) && !dragging) {
 			clickStep(i);
 		}
 		const bool pointed = ImGui::IsItemHovered();
+		if (steps.size() > 1 && ImGui::BeginDragDropSource()) {
+			draggedSteps.assign(steps.size(), false);
+			draggedSteps[i] = true;
+			if (stepsOn[i]) {
+				draggedSteps = stepsOn;
+			}
+			const int count = static_cast<int>(std::count(draggedSteps.begin(), draggedSteps.end(), true));
+			ImGui::SetDragDropPayload("FPC_STEP", "", 1);
+			ImGui::Text(count == 1 ? "Move step %d" : "Move %d steps", count == 1 ? static_cast<int>(i) + 1 : count);
+			ImGui::EndDragDropSource();
+		}
+		bool after = false;
+		if (dropLine("FPC_STEP", after)) {
+			dropAt = i + (after ? 1 : 0);
+		}
 		const std::string number = std::to_string(i + 1), minutes = std::to_string(step.minutes) + " min";
 		const std::string name = step.finisher() ? FINISHER : QuickTraining::Source(step);
 		const bool gone = packGone(step);
@@ -3384,6 +3576,15 @@ bool SettingsMenu::stepList(SettingsMenuHost& host, std::vector<Trainer::Step>& 
 		draw->AddText(ImVec2(at.x + left, at.y + font * 1.25f), gone && !pointed ? ImGui::GetColorU32(WARN) : quiet, shownDetails.c_str());
 		ImGui::PopID();
 	}
+	if (dropAt <= steps.size() && draggedSteps.size() == steps.size()) {
+		const auto order = ShotOrder::Dropped(draggedSteps, dropAt);
+		if (!ShotOrder::Unchanged(order)) {
+			steps = ShotOrder::Pick(steps, order);
+			stepsOn = ShotOrder::Pick(stepsOn, order);
+			stepAt = std::min(ShotOrder::Find(order, stepAt), steps.size() - 1);
+			changed = true;
+		}
+	}
 	if (steps.empty()) {
 		ImGui::TextWrapped("A plan is a list of steps. Add the first one.");
 	}
@@ -3396,7 +3597,7 @@ bool SettingsMenu::stepList(SettingsMenuHost& host, std::vector<Trainer::Step>& 
 	tooltip(full ? "This plan is full." : nullptr);
 	if (steps.size() > 1) {
 		ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
-		ImGui::TextWrapped("Shift or Ctrl + click selects several");
+		ImGui::TextWrapped("Drag to move. Shift or Ctrl + click selects several");
 		ImGui::PopStyleColor();
 	}
 	bool pickPack = false;
@@ -4412,7 +4613,9 @@ void SettingsMenu::Render(SettingsMenuHost& host) {
 	}
 	if (ImGui::BeginTabBar("FreeplayCheckpointTabs")) {
 		bool controlsOpen = false;
-		if (ImGui::BeginTabItem("Start here")) {
+		const auto startFlags = goToStart ? ImGuiTabItemFlags_SetSelected : ImGuiTabItemFlags_None;
+		goToStart = false;
+		if (ImGui::BeginTabItem("Start here", nullptr, startFlags)) {
 			startTab(host);
 			ImGui::EndTabItem();
 		}

@@ -377,6 +377,15 @@ void CheckpointPlugin::menuUndoDeleteShots() {
 	});
 }
 
+void CheckpointPlugin::menuDropShots(const ShotSelection& selection, size_t before) {
+	runMenuAction([this, selection, before] {
+		std::vector<bool> selected;
+		if (selectShots(selection, selected)) {
+			applyShotOrder(ShotOrder::Dropped(selected, before));
+		}
+	});
+}
+
 void CheckpointPlugin::menuMoveShots(const ShotSelection& selection, bool up) {
 	runMenuAction([this, selection, up] {
 		std::vector<bool> selected;

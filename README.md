@@ -95,7 +95,8 @@ and **Save as new shot** adds one new shot and leaves the original alone, for ma
 Point at the `(?)` next to a setting to see what it does.
 
 - **Start here**: how it works, your controls and the shot pack to practice.
-  - **Quick tour**: four short steps to get shot packs, play them, use the quick menu and change shots.
+  - **Quick tour**: five short steps to get shot packs, drag them into your order, play them, use the quick menu and
+    change shots.
   - **Use recommended controls**: sets and turns on the default bindings listed above.
 - **Shots**: your shot packs and the shots in them.
   - Open the shot pack list to pick, search, or click a `*` to keep a shot pack at the top.
@@ -104,7 +105,8 @@ Point at the `(?)` next to a setting to see what it does.
     and new shot packs that go with videos of Maktuf and other creators. It looks for those online when you open it, never while you play.
   - **Shot pack options**: rename, duplicate, copy, reset or delete the shot pack. With **Block** you can sort shot packs into
     blocks, change their order and share a whole block as one file. Without blocks the list is a plain one.
-    In the list you can also drag shot packs and whole blocks, and right-click them for the same options. The order of the
+    In the list you can also drag shot packs and whole blocks, and right-click them for the same options. Shots, the
+    steps of a plan and your saved plans can be dragged too, also several selected shots or steps together. The order of the
     blocks is in `blocks.txt`. Opening a block closes the others (`cpt_one_block`, on the Settings tab).
     - **Share as a file** saves it with its names, notes and tags as one `.fpc` file, without your scores.
       **Copy as text** does the same for pasting in a chat.

@@ -17,6 +17,17 @@ int main() {
     assert((Moved({false, true, true}, false) == Order{0, 1, 2}));
     assert((Moved({true, false, true}, true) == Order{0, 2, 1}));
     assert(Moved({}, true).empty() && Moved({}, false).empty());
+    // Dragging.
+    assert((Dropped({false, false, false, true}, 1) == Order{0, 3, 1, 2}));
+    assert((Dropped({true, false, false, false}, 4) == Order{1, 2, 3, 0}) && (Dropped({true, false, false, false}, 9) == Order{1, 2, 3, 0}));
+    assert((Dropped({true, false, true, false, true}, 3) == Order{1, 0, 2, 4, 3}));
+    assert(Unchanged(Dropped({false, true, false}, 1)) && Unchanged(Dropped({false, true, false}, 2)) && Unchanged(Dropped({false, false}, 1)) && Unchanged({}));
+    const std::vector<std::string> plans{"", "P", "", "P", "Q"}; // Shown as 0, 1 3, 2, 4.
+    assert((DroppedInGroups(plans, 3, 1, false, false) == Order{0, 3, 1, 2, 4}) && (DroppedInGroups(plans, 1, 3, true, false) == Order{0, 3, 1, 2, 4}));
+    assert((DroppedInGroups(plans, 0, 2, true, false) == Order{1, 3, 2, 0, 4}) && (DroppedInGroups(plans, 2, 1, false, false) == Order{0, 2, 1, 3, 4}));
+    assert((DroppedInGroups(plans, 1, 0, false, true) == Order{1, 3, 0, 2, 4}) && (DroppedInGroups(plans, 1, 4, true, true) == Order{0, 2, 4, 1, 3}));
+    assert((DroppedInGroups(plans, 1, 4, true, false) == Order{0, 1, 3, 2, 4})); // Not into another program.
+    assert((DroppedInGroups(plans, 1, 3, true, true) == Order{0, 1, 3, 2, 4}) && (DroppedInGroups(plans, 2, 2, true, false) == Order{0, 1, 3, 2, 4}));
     assert(Find({2, 0, 1}, 0) == 1 && Find({2, 0}, 1) == NOT_FOUND);
     assert((Pick(std::vector<char>{'a', 'b', 'c'}, {2, 0}) == std::vector<char>{'c', 'a'}));
 
@@ -47,6 +58,22 @@ int main() {
             const Position after = AfterUndo(kept, before, now);
             assert(after.gap == NOT_FOUND && after.current == kept[now.current]);
         }
+    }
+
+    std::mt19937 dragging(5);
+    for (int run = 0; run < 20000; ++run) { // Nothing gets lost, and both groups keep their order.
+        Flags selected(dragging() % 12);
+        for (std::size_t i = 0; i < selected.size(); ++i) selected[i] = dragging() % 2;
+        const Order order = Dropped(selected, dragging() % 13);
+        assert(order.size() == selected.size());
+        Order on, off;
+        for (std::size_t i : order) (selected[i] ? on : off).push_back(i);
+        assert(std::is_sorted(on.begin(), on.end()) && std::is_sorted(off.begin(), off.end()));
+        std::vector<std::string> groups(dragging() % 9);
+        for (auto& g : groups) g = std::vector<std::string>{"", "P", "Q"}[dragging() % 3];
+        Order all = DroppedInGroups(groups, dragging() % 9, dragging() % 9, dragging() % 2, dragging() % 2);
+        std::sort(all.begin(), all.end());
+        assert(all.size() == groups.size() && Unchanged(all));
     }
 
     // Moving never loses, repeats or reorders shots within either group.

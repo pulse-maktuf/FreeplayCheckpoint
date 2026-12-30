@@ -672,6 +672,7 @@ private:
 	void menuDeleteShots(const ShotSelection& selection) override;
 	void menuUndoDeleteShots() override;
 	void menuMoveShots(const ShotSelection& selection, bool up) override;
+	void menuDropShots(const ShotSelection& selection, size_t before) override;
 	void menuLockShots(const ShotSelection& selection, bool locked) override;
 	void menuSetShotBoost(const ShotSelection& selection, int percent) override;
 	void menuEditShots(const ShotSelection& selection, const ShotEdit& edit) override;

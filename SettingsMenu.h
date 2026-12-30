@@ -208,6 +208,7 @@ public:
 	virtual void menuDeleteShots(const ShotSelection& selection) = 0;
 	virtual void menuUndoDeleteShots() = 0;
 	virtual void menuMoveShots(const ShotSelection& selection, bool up) = 0;
+	virtual void menuDropShots(const ShotSelection& selection, size_t before) = 0; // Before the shot at that place now.
 	virtual void menuLockShots(const ShotSelection& selection, bool locked) = 0;
 	virtual void menuSetShotBoost(const ShotSelection& selection, int percent) = 0;
 	virtual void menuEditShots(const ShotSelection& selection, const ShotEdit& edit) = 0;
@@ -318,7 +319,9 @@ private:
 	void blockTitle(size_t preset);
 	const char* blockOptions(SettingsMenuHost& host, const std::string& preset);
 	void packMenu(SettingsMenuHost& host, const std::string& preset);
-	bool dropLine(const char* kind, bool& after);
+	bool dropLine(const char* kind, bool& after, int side = 0, float top = 0, float bottom = 0);
+	void scrollWhileDragging();
+	void tourShots(SettingsMenuHost& host);
 	void dropBlock(SettingsMenuHost& host, const std::string& name);
 	void presetBar(SettingsMenuHost& host);
 	void backupsPopup(SettingsMenuHost& host);
@@ -338,6 +341,11 @@ private:
 	SettingsMenuState state;
 	int tourStep = -1; // Of the quick tour, -1 while it is closed.
 	bool goToShots = false; // Switch to the Shots tab.
+	bool goToStart = false;
+	bool tourPack = false, tourShot = false; // Dragged one during the tour.
+	ShotSelection draggedShots;
+	std::vector<bool> draggedSteps;
+	size_t draggedPlan = 0;
 	std::string capturing; // Command waiting for a new key, "" for none.
 	double captureStarted = 0;
 	std::string activeSlider; // Slider being dragged; applied on release.
