@@ -1,4 +1,22 @@
 #pragma once
+// The moment between a goal and the next try. Only the last call counts.
+class NextTryTimer {
+public:
+    void wait(double now, double seconds) { at_ = now + seconds; waiting_ = true; }
+    bool waiting() const { return waiting_; }
+    void cancel() { waiting_ = false; }
+    void paused(double seconds) { at_ += seconds; }
+    bool due(double now) { // True once.
+        if (!waiting_ || now < at_) return false;
+        waiting_ = false;
+        return true;
+    }
+
+private:
+    bool waiting_ = false;
+    double at_ = 0;
+};
+
 // Follows the rounds of the game, so a goal explosion or another training shot
 // can't leave the plugin holding on to a round that no longer exists.
 // Nothing in here runs per physics tick, except reading over().

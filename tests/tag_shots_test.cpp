@@ -20,8 +20,6 @@ int main() {
     assert(list.at == 0);
     list.fresh = false;
     for (std::size_t want : {1, 2, 3, 0}) { list.next(Practice::InOrder, 0, 0); assert(list.at == want); }
-    list.step(-1); assert(list.at == 3);
-    list.step(1); assert(list.at == 0);
     for (double r = 0; r < 1; r += 0.01) { const auto was = list.at; list.next(Practice::Random, r, 0); assert(list.at != was && list.at < 4); }
     list.fresh = true;
     list.next(Practice::Random, 0.999, 0); assert(list.at == 3);

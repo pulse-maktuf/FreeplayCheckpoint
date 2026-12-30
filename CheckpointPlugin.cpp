@@ -249,8 +249,12 @@ void CheckpointPlugin::onLoad()
 			"Function GameEvent_TrainingEditor_TA.Countdown.BeginState",
 			"Function TAGame.GameEvent_TrainingEditor_TA.StartNewRound" }) {
 		gameWrapper->HookEvent(event, [this](std::string eventName) {
+			const bool waiting = nextTry.waiting() && round.over();
 			if ((gameWrapper->IsInFreeplay() || gameWrapper->IsInCustomTraining()) && round.started(steadySeconds())) {
 				letGo();
+				if (waiting) { // The game doesn't wait any longer after a goal, so neither do we.
+					nextTry.wait(steadySeconds(), 0.05);
+				}
 			}
 			if (gameWrapper->IsInCustomTraining()) {
 				packRound();
@@ -596,9 +600,8 @@ void CheckpointPlugin::prevCheckpoint(std::vector<std::string> command) {
 	if (ignorePrev && !rewindMode) {
 		return;
 	}
-	if (!stepTagShot(-1)) {
-		stepShot(false);
-	}
+	stepShot(false); // Always the one next to it, whatever picks the shots after a try.
+	followStep();
 	loadCurCheckpoint();
 }
 
@@ -613,9 +616,8 @@ void CheckpointPlugin::nextCheckpoint(std::vector<std::string> command) {
 	if (ignoreNext && !rewindMode) {
 		return;
 	}
-	if (!stepTagShot(1)) {
-		stepShot(true);
-	}
+	stepShot(true);
+	followStep();
 	loadCurCheckpoint();
 }
 
@@ -1049,6 +1051,7 @@ void CheckpointPlugin::loadCheckpointState(const GameState& state, const DodgeHi
 void CheckpointPlugin::loadGameState(const GameState& state, const DodgeHistoryState* dodge) {
 	finishAttempt();
 	saveTimer.clear();
+	nextTry.cancel();
 	countdownEnd = 0;
 	triesAtShot = 0;
 	shotLoaded = false;
@@ -1092,6 +1095,7 @@ void CheckpointPlugin::resetRound() {
 void CheckpointPlugin::letGo() {
 	finishAttempt();
 	saveTimer.clear();
+	nextTry.cancel();
 	countdownEnd = 0;
 	quickMenu.open = false;
 	quickMenu.away = false;
@@ -1111,6 +1115,10 @@ void CheckpointPlugin::roundEnded(bool loadNext) {
 	}
 	const auto action = round.ended(rewindMode, rewindMode && sw.IsInGoal(latest.ball.location), loadNext);
 	if (action == RoundTracker::Action::None) {
+		return;
+	}
+	if (action == RoundTracker::Action::LoadNext && goalWait > 0 && gameWrapper->IsInFreeplay()) {
+		nextTry.wait(steadySeconds(), goalWait); // See Render().
 		return;
 	}
 	// Not from inside the goal itself: let the game finish that first.
@@ -1165,6 +1173,7 @@ void CheckpointPlugin::OnPreAsync(std::string funcName)
     if (trackedServerAddress != sw.memory_address || trackedCustomTraining != customTraining) {
         attempt.cancel();
         saveTimer.clear();
+        nextTry.cancel();
         flushShotInfo();
         countdownEnd = 0;
         shotLoaded = false;
@@ -1531,7 +1540,7 @@ void CheckpointPlugin::record(ServerWrapper sw, const ControllerInput& appliedIn
     if (elapsed <= 0.0f || (snapshotInterval > 0.0f && elapsed < snapshotInterval))
         return;
 	// This cannot be event-based since goals may be disabled.
-	if (playingFromCheckpoint && !round.over() && (resetOnGoal || resetOnBallGround)) {
+	if (playingFromCheckpoint && !round.over() && !nextTry.waiting() && (resetOnGoal || resetOnBallGround)) {
 		auto ball = sw.GetBall();
 		if (ball.IsNull()) {
 			return;
@@ -1544,8 +1553,11 @@ void CheckpointPlugin::record(ServerWrapper sw, const ControllerInput& appliedIn
 			if (inGoal) {
 				scoreAttempt(ActorState(ball));
 			}
-			loadNextTry();
-			return;
+			if (!inGoal || goalWait == 0 || trackedCustomTraining) {
+				loadNextTry();
+				return;
+			}
+			nextTry.wait(steadySeconds(), goalWait); // Starts again if the ball explodes.
 		}
 	}
 
@@ -1706,6 +1718,9 @@ void CheckpointPlugin::Render(CanvasWrapper canvas) {
 	if (!enabled()) {
 		return;
 	}
+	if (nextTry.waiting() && !gamePaused && nextTry.due(steadySeconds()) && !rewindMode && gameWrapper->IsInFreeplay()) {
+		loadNextTry();
+	}
 	if (debug) {
 		canvas.SetColor('\xff', '\xff', '\xff', '\xdc');
 		auto screenSize = canvas.GetSize();
@@ -1777,6 +1792,12 @@ void CheckpointPlugin::renderCorner(CanvasWrapper canvas) {
 		loc.Y = below < screen.Y / 2 ? below : std::max(0, panel.y - static_cast<int>(95 * size + 100 * smallText));
 	}
 	const int line = static_cast<int>(20 * smallText);
+	const bool packName = cornerShow == 0 && rewindState.atCheckpoint && (cornerPack == 1 || (cornerPack == 0 && planRun.running()));
+	const int nameLine = static_cast<int>(25 * smallText);
+	const int nameY = std::max(0, loc.Y - nameLine);
+	if (packName) {
+		loc.Y = nameY + nameLine; // Only moves down if there is no room above it.
+	}
 	int y = loc.Y + static_cast<int>(95 * size);
 	// Long text starts further left, so it stays on the screen.
 	const auto text = [&](const std::string& s, float scale) {
@@ -1786,6 +1807,13 @@ void CheckpointPlugin::renderCorner(CanvasWrapper canvas) {
 		canvas.DrawString(s, scale, scale);
 		y += static_cast<int>(20 * scale);
 	};
+	if (packName) {
+		const int below = y;
+		y = nameY;
+		canvas.SetColor('\x73', '\xbe', '\xff', '\xdc');
+		text(loadedPreset.stem().string(), smallText * 1.25f);
+		y = below;
+	}
 	if (cornerShow == 0) {
 		renderFlipStatus(canvas, Vector2{ loc.X, y }, smallText);
 		y += line;

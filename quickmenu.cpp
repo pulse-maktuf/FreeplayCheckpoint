@@ -147,7 +147,6 @@ std::vector<CheckpointPlugin::QuickMenuRow> CheckpointPlugin::quickMenuRows() {
 	const bool training = gameWrapper->IsInCustomTraining();
 	const auto addPlan = [&] {
 		if (planRun.running() && planRun.step() < planSteps().size()) {
-			rows.push_back({QuickMenuItem::TimeLeft, "This step", planTimeLeft()});
 			rows.push_back({QuickMenuItem::SkipStep, "Skip this step", "Step " + std::to_string(planRun.step() + 1) + " of " +
 				std::to_string(planSteps().size())});
 			rows.push_back({QuickMenuItem::Plan, playQuick ? "Training" : "Practice plan", quickMenu.sure ? "Press again to stop" : "Stop"});
@@ -184,6 +183,7 @@ std::vector<CheckpointPlugin::QuickMenuRow> CheckpointPlugin::quickMenuRows() {
 	static const char* amounts[] = {"Off", "Small", "Medium", "Large", "Custom"};
 	rows.push_back({QuickMenuItem::Mirror, "Random mirroring", mirrorsLoads() ? "On" : "Off"});
 	rows.push_back({QuickMenuItem::Variation, "Training variance", amounts[stepVary() >= 0 ? stepVary() : quickMenu.variation]});
+	rows.push_back({QuickMenuItem::AfterGoal, "After a goal or save", resetOnGoal ? "Load next try" : "Keep playing"});
 	rows.push_back({QuickMenuItem::BallLands, "When ball lands", resetOnBallGround ? "Load next try" : "Keep playing"});
 	if (rewindState.atCheckpoint && curCheckpoint < shotInfo.size() && currentPracticeMode() != Practice::SameShot) { // Otherwise nothing gets picked.
 		rows.push_back({QuickMenuItem::Skip, "Skip this shot", shotInfo[curCheckpoint].skip ? "Yes" : "No"});
@@ -410,6 +410,8 @@ void CheckpointPlugin::quickMenuChange(int by) {
 		} else {
 			set("cpt_mirror_loads", !mirrorLoads);
 		}
+	} else if (item == QuickMenuItem::AfterGoal) {
+		set("cpt_reset_on_goal", !resetOnGoal);
 	} else if (item == QuickMenuItem::BallLands) {
 		set("cpt_reset_on_ball_ground", !resetOnBallGround);
 	} else if (item == QuickMenuItem::Variation && stepVary() >= 0) {
@@ -430,8 +432,6 @@ void CheckpointPlugin::quickMenuChange(int by) {
 	} else if (item == QuickMenuItem::SkipStep) {
 		quickMenu.open = false;
 		skipStep();
-	} else if (item == QuickMenuItem::TimeLeft) {
-		return; // Only tells.
 	} else if (item == QuickMenuItem::ToFreeplay) {
 		quickMenu.open = false;
 		openFreeplay(); // A plan that is on gets paused.
@@ -453,7 +453,10 @@ void CheckpointPlugin::renderQuickMenu(CanvasWrapper canvas) {
 	const int line = static_cast<int>(19 * scale);
 	const int pad = static_cast<int>(8 * scale);
 	Vector2 corner = { static_cast<int>(screen.X * 0.04f), static_cast<int>(screen.Y * 0.28f) };
-	const int column = static_cast<int>(130 * scale);
+	int column = static_cast<int>(130 * scale);
+	for (const auto& row : rows) { // So a long name never runs into its value.
+		column = std::max(column, static_cast<int>(canvas.GetStringSize(row.label, scale, scale).X + 10 * scale));
+	}
 	const auto& hints = quickMenu.hints; // The edit page works the same way.
 	std::string title = quickMenu.editing ? "Edit this shot" : quickMenu.training ? "Training" : "Quick menu";
 	const auto& car = latest.car.actorState;

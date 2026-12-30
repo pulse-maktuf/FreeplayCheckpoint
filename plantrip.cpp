@@ -176,9 +176,15 @@ void CheckpointPlugin::pausePlan(const std::string& why) {
 	showPlanNotice(why + ". Continue it on the Training tab or in the quick menu", 10.0);
 }
 
-// Called every frame. Time in the pause menu of the game doesn't count.
+// Called every frame. Time in the pause menu of the game doesn't count, and for the clock of
+// a plan, neither does time in the quick menu.
 void CheckpointPlugin::followPause() {
 	const bool paused = gameWrapper->IsPaused();
+	if (planClockStopped != (paused || quickMenu.open)) {
+		planClockStopped = !planClockStopped;
+		planClockStopped ? planRun.freeze(steadySeconds()) : planRun.thaw(steadySeconds());
+		panel.next = 0;
+	}
 	if (paused == gamePaused) {
 		return;
 	}
@@ -187,14 +193,12 @@ void CheckpointPlugin::followPause() {
 	if (paused) {
 		pausedSince = now;
 		saveReadyShots(); // Nobody is driving now.
-		planRun.freeze(now);
 	} else {
-		planRun.thaw(now);
 		attempt.paused(now - pausedSince);
 		attemptStarted += now - pausedSince;
 		planNoticeUntil += now - pausedSince; // Messages aren't shown while paused.
 		noticeUntil += now - pausedSince;
-		panel.next = 0;
+		nextTry.paused(now - pausedSince);
 	}
 }
 

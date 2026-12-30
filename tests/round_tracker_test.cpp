@@ -36,5 +36,14 @@ int main() {
       assert(r.waitForStart(false, 2) && r.waitForStart(false, 2.1) && !r.waitForStart(true, 2.12) && r.takeWaited() && !r.takeWaited());
       assert(r.waitForStart(false, 2.2) && r.waitForStart(false, 2.4) && !r.waitForStart(false, 2.5)); // Never stuck.
       r.takeWaited(); assert(r.waitForStart(false, 90)); }
+    // The wait after a goal.
+    { NextTryTimer t; assert(!t.waiting() && !t.due(100));
+      t.wait(10, 2); assert(t.waiting() && !t.due(11.9) && t.due(12) && !t.waiting() && !t.due(13)); // Loads once.
+      t.wait(10, 2); t.wait(10.2, 2); assert(!t.due(12.1) && t.due(12.3)); // Counts from the explosion.
+      t.wait(10, 2); t.paused(60); assert(!t.due(71) && t.due(72)); // The pause menu doesn't use it up.
+      t.wait(10, 4); t.cancel(); assert(!t.waiting() && !t.due(20)); // The player loaded something first.
+      RoundTracker r; r.ended(false, true, true); t.wait(10, 4);
+      const bool waiting = t.waiting() && r.over(); // The game starts over before the 4 seconds are up.
+      assert(waiting && r.started(13)); t.wait(13, 0.05); assert(t.due(13.1)); }
     std::cout << "PASS: rounds, goal resets and training shots\n";
 }

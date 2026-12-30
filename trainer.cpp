@@ -461,6 +461,7 @@ void CheckpointPlugin::dropReadyShots() {
 
 // Selects the current shot of the list, also in another preset. False if there are none left.
 bool CheckpointPlugin::goToTagShot() {
+	besideList = false;
 	while (!tagShots.empty()) {
 		const auto shot = tagShots.shots[tagShots.at];
 		if (loadedPreset.filename().string() != shot.preset && hasShots(shot.preset)) {
@@ -494,6 +495,8 @@ bool CheckpointPlugin::pickTagShot() {
 		const auto mode = step.mode == Practice::SameShot ? Practice::InOrder : static_cast<Practice::Mode>(step.mode);
 		tagShots.next(mode, rand() / (RAND_MAX + 1.0), planMastery());
 		triesAtShot = 0;
+	} else if (besideList && curCheckpoint < checkpoints.size()) {
+		return true;
 	}
 	const int tries = triesAtShot;
 	const bool found = goToTagShot();
@@ -501,13 +504,20 @@ bool CheckpointPlugin::pickTagShot() {
 	return found;
 }
 
-// Next and previous stay inside the shots of the step.
-bool CheckpointPlugin::stepTagShot(int by) {
-	if (!playingList() || tagShots.empty()) {
-		return false;
+// After going one shot left or right in the shot pack. That can also be to a shot this step
+// isn't about: it stays for the tries it gets, and then the step picks from its own again.
+void CheckpointPlugin::followStep() {
+	if (!playingList() || curCheckpoint >= checkpoints.size()) {
+		return;
 	}
-	tagShots.step(by);
-	return goToTagShot();
+	const auto key = ShotInfoStore::Fingerprint(checkpoints[curCheckpoint]);
+	const std::string preset = loadedPreset.filename().string();
+	const auto same = std::find_if(tagShots.shots.begin(), tagShots.shots.end(),
+		[&](const TagShots::Shot& shot) { return shot.key == key && shot.preset == preset; });
+	besideList = same == tagShots.shots.end();
+	if (!besideList) {
+		tagShots.at = static_cast<size_t>(same - tagShots.shots.begin());
+	}
 }
 
 bool CheckpointPlugin::startPlan() {

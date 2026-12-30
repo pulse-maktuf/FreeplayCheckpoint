@@ -146,9 +146,6 @@ struct List {
         else at = Practice::Pick(mode, fresh ? shots.size() : at, info, random, mastery);
         if (at >= shots.size()) at = 0;
     }
-    void step(int by) {
-        if (!shots.empty()) at = (at + shots.size() + static_cast<std::size_t>(by < 0 ? shots.size() - 1 : 1)) % shots.size();
-    }
     void played(const std::string& preset, std::uint64_t key, bool success) {
         for (std::size_t i = 0; i < shots.size(); ++i)
             if (shots[i].key == key && shots[i].preset == preset) { info[i].add(success); return; }

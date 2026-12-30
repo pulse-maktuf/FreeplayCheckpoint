@@ -51,7 +51,7 @@ While frozen, a small mark in the corner shows whether you have a flip from that
 it means the flip runs out, and no time means nothing limits it, like after a flip reset.
 
 **Quick menu:** press the freeze button again while frozen to change the shot pack, which shot comes
-next, random mirroring, training variance, and whether a landing ball loads the next try, or to start a quick training or one of your plans (**Training**) without opening the plugin menu. Up/down picks a line, left/right changes it.
+next, random mirroring, training variance, whether a goal, a save or a landing ball loads the next try, or to start a quick training or one of your plans (**Training**) without opening the plugin menu. Up/down picks a line, left/right changes it.
 While you go through your shot packs, you see the first shot of each one. Drive to play it. If you froze a moment of your own,
 **Your frozen moment** takes you back to it, for example to save it in that shot pack.
 Drive to close the menu and play. Nothing is saved or deleted while it is open.
@@ -72,7 +72,8 @@ and **Save as new shot** adds one new shot and leaves the original alone, for ma
   - In a replay, saves the currently selected car & ball as a checkpoint
   - If **Only delete shots from this menu** is checked, this command never deletes checkpoints
   - After a goal, even during the explosion: resets the round like the reset button of the game, and puts you back on your shot
-- `cpt_prev_checkpoint` / `cpt_next_checkpoint`: loads the previous/next saved checkpoint
+- `cpt_prev_checkpoint` / `cpt_next_checkpoint`: loads the shot before or after this one in the shot pack, one at a time.
+  Also during a training and with **Next shot** on random: that only decides what you get after a try
 - `cpt_rand_checkpoint`: loads a random saved checkpoint
 - `cpt_lock_checkpoint`: locks/unlocks the current checkpoint to prevent/allow its deletion.
 - `cpt_mirror_state`: when frozen, mirrors car and ball to the opposite side of the field. A saved shot stays the same
@@ -176,6 +177,8 @@ Point at the `(?)` next to a setting to see what it does.
     the ones you miss more often. **Tries per shot** sets how often you play a shot before it changes.
   - **Every try**: load the next try after a goal or a save, or when the ball lands, with an optional
     **countdown**. A save ends 2 seconds after your first touch, or right away if the ball goes in.
+    **Wait after a goal** (`cpt_goal_wait`, 0 to 4 seconds) leaves time to see the goal explosion. The game starts over
+    by itself about 3 seconds after an explosion, so the next try loads then at the latest.
   - To vary only some shots, select them on the **Shots** tab and use **Edit... > Variation**. The car is then turned
     on every try, and stands a bit to the side and back. The ball stays the same. You can change the
     shots themselves, or keep them and add a second one after each that changes. This is saved in the shot pack and goes along when you share it.
@@ -199,6 +202,7 @@ Point at the `(?)` next to a setting to see what it does.
   - **Refill boost pads when loading a shot**: respawns field boost pads in Freeplay.
     The car's recorded boost amount is still restored (`cpt_respawn_boost_on_checkpoint`).
   - **Text on screen**: what the corner text, the messages and the plan panel show, their size and their place.
+    During a training, the corner text also has the name of the shot pack that the shot is from (`cpt_corner_pack`).
   - **Messages on screen** (`cpt_message_x`, `cpt_message_y`): moves the messages, for example when a controller overlay is in the way.
   - Rewind length.
   - **Advanced**: recording detail, active-dodge restore and debugging tools.

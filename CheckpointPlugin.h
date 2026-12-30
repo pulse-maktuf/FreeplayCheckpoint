@@ -288,6 +288,7 @@ private:
 	void renderFlipStatus(CanvasWrapper canvas, Vector2 at, float scale);
 	void renderCorner(CanvasWrapper canvas);
 	int cornerShow = 0;
+	int cornerPack = 0; // Name of the shot pack: 0 = during a training, 1 = always, 2 = never.
 	int cornerSize = 100;
 	int cornerX = 80;
 	int cornerY = 1;
@@ -335,7 +336,8 @@ private:
 	TagShots::List findShots(const Trainer::Step& step);
 	bool goToTagShot();
 	bool pickTagShot();
-	bool stepTagShot(int by);
+	void followStep();
+	bool besideList = false; // The player went to a shot that this step isn't about.
 	int planTries = 0;
 	int planGoals = 0;
 	int stepTries = 0; // In the current step.
@@ -409,6 +411,9 @@ private:
 	void planLeft();
 	void followPause();
 	bool gamePaused = false;
+	bool planClockStopped = false; // Also while the quick menu is open.
+	NextTryTimer nextTry;
+	int goalWait = 0; // Seconds.
 	double pausedSince = 0;
 	bool resumePlan();
 	void packRound();
@@ -464,7 +469,7 @@ private:
 	bool packMenuUsed = false; // In this training pack.
 	enum class QuickMenuItem { Block, Preset, Moment, NextShot, Varied, Tries, Skip, Type, SkipStep, Mirror, Variation, BallLands, Plan,
 		Training, TrainWhat, TrainShots, TrainLevel, TrainMinutes, TrainStart,
-		TimeLeft, ToFreeplay,
+		AfterGoal, ToFreeplay,
 		Edit, BallRight, BallAway, BallUp, BallSpeed, Boost, Flip, SwapSides, SaveEdit, SaveNew, UndoEdit, Back };
 	struct QuickMenuRow {
 		QuickMenuItem item;

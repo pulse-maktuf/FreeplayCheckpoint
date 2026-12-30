@@ -4096,9 +4096,15 @@ void SettingsMenu::trainingTab(SettingsMenuHost& host) {
 
 		heading("Every try");
 		ImGui::TextDisabled("To end a try, %s. Or let these do it for you:", load.c_str());
-		checkbox(host, "After a goal or a save", "cpt_reset_on_goal",
+		checkbox(host, "After a goal or a save, load next try automatically", "cpt_reset_on_goal",
 			"Loads the next try when you score. For shots marked as Save, 2 seconds after your first touch,\nor right away if the ball goes in. Without a touch it doesn't count. Freeplay only.");
-		checkbox(host, "When the ball touches the ground", "cpt_reset_on_ball_ground",
+		if (toInt(host.menuGet("cpt_reset_on_goal")) != 0) {
+			ImGui::Indent();
+			slider(host, "Wait after a goal", "cpt_goal_wait", 0, 4, "%d seconds",
+				"0 loads the next try right away, before the goal explosion.\nWith more, you see the explosion first. The game itself starts over about 3 seconds after\nan explosion, so then your next try loads at that moment at the latest.");
+			ImGui::Unindent();
+		}
+		checkbox(host, "When the ball touches the ground, load next try automatically", "cpt_reset_on_ball_ground",
 			"Loads the next try when the ball lands. Good for air dribbles. Freeplay only.");
 		slider(host, "Countdown", "cpt_countdown", 0, 5, "%d seconds",
 			("Counts down before each try and then starts it by itself.\nTo stop it and stay on the shot, " + load + ".").c_str(), true);
@@ -4123,6 +4129,13 @@ void SettingsMenu::settingsTab(SettingsMenuHost& host) {
 			"Everything is the shot number, your goals, whether you have a flip, and your note.");
 		if (picked >= 0) {
 			host.menuSet("cpt_corner", std::to_string(picked));
+		}
+		if (show == 0) {
+			const int pack = combo("Name of the shot pack", {"Only during a training", "Always", "Never"},
+				std::min(std::max(toInt(host.menuGet("cpt_corner_pack")), 0), 2), "Above the shot number, so you know which shot pack this shot is from.");
+			if (pack >= 0) {
+				host.menuSet("cpt_corner_pack", std::to_string(pack));
+			}
 		}
 		if (show != 2) {
 			slider(host, "Size", "cpt_corner_size", 50, 150, "%d%%", "Freeze in Freeplay to see it change.");
