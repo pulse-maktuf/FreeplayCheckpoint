@@ -116,6 +116,7 @@ void CheckpointPlugin::onLoad()
 	boolvar("cpt_next_instead_of_reset", "If set, load next checkpoint instead of resetting", &nextInsteadOfReset);
 
 	boolvar("cpt_one_block", "If set, opening a block of shot packs in the menu closes the others", &oneBlockOpen, true);
+	boolvar("cpt_menu_ends", "If set, lists in the quick menu stop at their first and last choice instead of going around", &menuEnds, true);
 	boolvar("cpt_debug", "If set, render debugging info", &debug);
 
 	boolvar("cpt_next_prev_when_frozen", "LEGACY; DO NOT USE", &ignorePNNotFrozen);

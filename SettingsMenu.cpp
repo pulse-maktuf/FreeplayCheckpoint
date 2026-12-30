@@ -4544,6 +4544,8 @@ void SettingsMenu::settingsTab(SettingsMenuHost& host) {
 		"Shows your boost flame at the moments you were boosting.");
 	checkbox(host, "Refill boost pads when loading a shot", "cpt_respawn_boost_on_checkpoint",
 		"Brings back every boost pad on the field each time you load a shot. Freeplay only.");
+	checkbox(host, "Quick menu: stop at the first and last choice", "cpt_menu_ends",
+		"The arrows show which way you can go. For example, shot packs go from the first to the last one of their block.\nWhen it's off, they go around: after the last one comes the first.");
 	checkbox(host, "Keep only one block of shot packs open", "cpt_one_block",
 		"Opening a block closes the one that was open, so the list stays short. Your favorites stay open.");
 	slider(host, "How far back you can rewind", "cpt_history_length", 10, 120, "%d seconds", "Longer uses more memory.");

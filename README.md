@@ -52,6 +52,7 @@ it means the flip runs out, and no time means nothing limits it, like after a fl
 
 **Quick menu:** press the freeze button again while frozen to change the shot pack, which shot comes
 next, random mirroring, training variance, whether a goal, a save or a landing ball loads the next try, or to start a quick training or one of your plans (**Training**) without opening the plugin menu. Up/down picks a line, left/right changes it.
+The arrows show which way a list goes on. Shot packs go from the first to the last one of their block (`cpt_menu_ends`, on the Settings tab, to go around instead).
 While you go through your shot packs, you see the first shot of each one. Drive to play it. If you froze a moment of your own,
 **Your frozen moment** takes you back to it, for example to save it in that shot pack.
 Drive to close the menu and play. Nothing is saved or deleted while it is open.

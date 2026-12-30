@@ -222,6 +222,7 @@ private:
 	PresetBlocks::Names blockOrder; // The player's own, from blocks.txt.
 	bool blockOrderRead = false;
 	bool oneBlockOpen = true; // Only for the menu.
+	bool menuEnds = true; // Lists in the quick menu stop at their ends.
 	std::filesystem::path blockOrderPath();
 	bool canChangeOther(const std::string& preset);
 	bool renamePresetFile(const std::filesystem::path& oldPath, const std::string& newFilename);
@@ -289,9 +290,9 @@ private:
 	};
 	enum PathStyle { Glow, Trail, Dots };
 	int pathStyle = Glow;
-	int pathWidth = 3;
-	int pathOpacity = 80;
-	int pathHidden = 25;
+	int pathWidth = 5;
+	int pathOpacity = 100;
+	int pathHidden = 50;
 	void drawFuture(CanvasWrapper& canvas, const FuturePath::Path& path, float inside, const FuturePath::Solid& solid, const FutureLook& look);
 	std::uint64_t ghostKey = 0; // Content of the loaded checkpoint.
 	std::unordered_map<std::uint64_t, Ghost> ghosts; // Until the game closes.
@@ -506,6 +507,7 @@ private:
 		QuickMenuItem item;
 		std::string label;
 		std::string value;
+		bool less = true, more = true; // Whether left and right do something: a list stops at its ends.
 	};
 	struct {
 		bool open = false;
@@ -523,6 +525,8 @@ private:
 		GameState moment;
 		DodgeHistoryState momentDodge;
 		std::vector<std::string> presets;
+		std::vector<std::string> inBlock; // Those in the block of "inBlockOf", in their own order.
+		std::string inBlockOf;
 		std::vector<std::string> blocks; // In order, "" for presets without one. Empty if none are used.
 		std::vector<std::string> hints; // Which buttons to use.
 		::Variation::Amount variation = ::Variation::Off;
@@ -532,6 +536,10 @@ private:
 	void keepMoment();
 	void backToMoment();
 	std::vector<std::string> quickMenuHints();
+	size_t placeInBlock();
+	std::vector<int> trainingKinds();
+	int nextSource(int by);
+	int nextMinutes(int by);
 	void quickMenuEdit(QuickMenuItem item, int by);
 	void openTrainingPage();
 	void quickMenuTrain(QuickMenuItem item, int by);
