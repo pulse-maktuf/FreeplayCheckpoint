@@ -134,6 +134,7 @@ std::vector<CheckpointPlugin::QuickMenuRow> CheckpointPlugin::quickMenuRows() {
 		rows.push_back({QuickMenuItem::MoveRight, "Left / right", BallNudge::Offset(static_cast<float>(moved.right), "left", "right")});
 		rows.push_back({QuickMenuItem::MoveAway, "Back / forward", BallNudge::Offset(static_cast<float>(moved.away), "back", "forward")});
 		rows.push_back({QuickMenuItem::MoveUp, "Down / up", BallNudge::Offset(moved.up, "down", "up")});
+		rows.push_back({QuickMenuItem::Turn, "Turn left / right", BallNudge::Angle(changed ? shotChange.turned.of[quickMenu.move] : 0)});
 		const int speed = BallNudge::Speed(latest.ball.velocity), boost = static_cast<int>(std::lround(latest.car.boostAmount * 100));
 		rows.push_back({QuickMenuItem::BallSpeed, "Ball speed", std::to_string(speed) + " km/h", speed > 0, speed < BallNudge::MaxSpeed});
 		rows.push_back({QuickMenuItem::Boost, "Boost", std::to_string(boost), boost > 0, boost < 100});
@@ -248,6 +249,7 @@ void CheckpointPlugin::quickMenuEdit(QuickMenuItem item, int by) {
 	case QuickMenuItem::MoveRight: moveShot(by, 0, 0); break;
 	case QuickMenuItem::MoveAway: moveShot(0, by, 0); break;
 	case QuickMenuItem::MoveUp: moveShot(0, 0, by); break;
+	case QuickMenuItem::Turn: turnShot(by); break;
 	case QuickMenuItem::BallSpeed: changeBallSpeed(by); break;
 	case QuickMenuItem::Boost: changeShotCar(by * 10, false); break;
 	case QuickMenuItem::Flip: changeShotCar(0, true); break;

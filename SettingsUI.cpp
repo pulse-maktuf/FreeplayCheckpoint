@@ -83,10 +83,16 @@ static SettingsMenuShot describeShot(const GameState& state, bool locked, const 
 void CheckpointPlugin::refreshMenuState() {
 	SettingsMenuState next;
 	next.presets = getPresetFiles();
-	if (!presetBlocks.empty()) {
+	readBlockOrder();
+	if (!presetBlocks.empty() || !keptBlocks.empty()) {
 		for (const auto& preset : next.presets) {
 			next.presetBlocks.push_back(presetBlock(preset));
+			const auto& block = next.presetBlocks.back();
+			if (!block.empty() && (next.blocks.empty() || !PresetBlocks::Same(next.blocks.back(), block))) {
+				next.blocks.push_back(block); // They come sorted.
+			}
 		}
+		next.blocks = PresetBlocks::All(next.blocks, keptBlocks, blockOrder);
 	}
 	next.currentPreset = cvarManager->getCvar("cpt_filename").getStringValue();
 	next.shotCount = static_cast<int>(checkpoints.size());
@@ -158,6 +164,8 @@ void CheckpointPlugin::refreshMenuState() {
 	next.training = sharedMenuState.training;
 	next.folder = sharedMenuState.folder;
 	next.listed = sharedMenuState.listed;
+	next.packShots = sharedMenuState.packShots;
+	next.packShotsOf = sharedMenuState.packShotsOf;
 	next.packStatus = sharedMenuState.packStatus;
 	next.newPackPresets = sharedMenuState.newPackPresets;
 	next.heldButton = sharedMenuState.heldButton;
@@ -575,6 +583,56 @@ void CheckpointPlugin::menuLockShots(const ShotSelection& selection, bool locked
 
 // Copies shots to the end of another preset, then removes them here unless
 // they should be kept.
+// Adds a shot that was copied as text to the shot pack that is open.
+void CheckpointPlugin::menuPasteShot() {
+	runMenuAction([this] {
+		std::string text, bytes;
+		readClipboard(text);
+		if (ShotPacks::FromText(text, bytes)) {
+			installPack(bytes); // A whole shot pack. It says what was added.
+			return;
+		}
+		const auto start = text.find("cpv1"), end = text.find('.', start); // There may be more in the message.
+		if (start == std::string::npos || end == std::string::npos) {
+			report("no copied shot found. Copy the whole text of a shot first");
+			return;
+		}
+		const std::string input = text.substr(start + 4, end - start - 4);
+		const GameState shot(input);
+		const Vector& ball = shot.ball.location;
+		const Vector& car = shot.car.actorState.location;
+		const auto inside = [](float v) { return std::isfinite(v) && std::abs(v) < 20000.0f; };
+		if (input.find('-') < GameState{}.toString().size() || input.size() < GameState{}.toString().size() ||
+			!inside(ball.X) || !inside(ball.Y) || !inside(ball.Z) || !inside(car.X) || !inside(car.Y) || !inside(car.Z)) {
+			report("that copied shot isn't complete. Copy the whole text and try again");
+			return;
+		}
+		ShotCollection one;
+		one.shots.push_back(shot);
+		one.dodge.push_back(DodgeCheckpointStore::FromText(input));
+		if (appendShots(one)) {
+			report("added the copied shot as the last one of this shot pack");
+		}
+	});
+}
+
+void CheckpointPlugin::menuListPackShots(const std::string& preset) {
+	runMenuAction([this, preset] {
+		auto list = std::make_shared<std::vector<SettingsMenuShot>>();
+		ShotCollection pack;
+		const auto path = getPresetPath(preset);
+		if (isValidPresetFile(path) && readPresetFile(path, pack)) {
+			for (size_t i = 0; i < pack.shots.size(); i++) {
+				list->push_back(describeShot(pack.shots[i], i < pack.locks.size() && pack.locks[i], i < pack.info.size() ? pack.info[i] : ShotInfo{}));
+				list->back().number = std::to_string(i + 1);
+			}
+		}
+		std::lock_guard<std::mutex> lock(menuMutex);
+		sharedMenuState.packShots = list;
+		sharedMenuState.packShotsOf = preset;
+	});
+}
+
 void CheckpointPlugin::menuSendShots(const ShotSelection& selection, const std::string& preset, bool keep) {
 	runMenuAction([this, selection, preset, keep] {
 		std::vector<bool> selected;

@@ -471,24 +471,13 @@ void CheckpointPlugin::pasteShot(std::vector<std::string> command) {
 	if (!enabledLoads()) {
 		return;
 	}
-	OpenClipboard(nullptr);
-	HANDLE hData = GetClipboardData(CF_TEXT);
-	if (hData == nullptr) {
-		CloseClipboard();
+	std::string input;
+	if (!readClipboard(input)) {
 		cvarManager->log("Error reading clipboard!");
 		return;
 	}
-	char* pszText = static_cast<char*>(GlobalLock(hData));
-	if (pszText == nullptr) {
-		CloseClipboard();
-		cvarManager->log("Error reading clipboard!");
-		return;
-	}
-	std::string input(pszText);
-	GlobalUnlock(hData);
-	CloseClipboard();
 	log("Read from clipboard: " + input);
-	if (input.substr(0, 4) != "cpv1" || input[input.size() - 1] != '.') {
+	if (input.size() < 5 || input.substr(0, 4) != "cpv1" || input.back() != '.') {
 		cvarManager->log("Malformed checkpoint in clipboard: " + input);
 		return;
 	}

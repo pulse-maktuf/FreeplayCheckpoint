@@ -79,6 +79,54 @@ bool Move(const V& startBall, const V& startCar, float carGround, V& ball, V& ca
     return true;
 }
 
+constexpr int TurnStep = 10;        // Degrees.
+constexpr int FullTurn = 360 / TurnStep;
+
+// Seen from above, more is to the right. Nothing goes up or down.
+template<class V>
+V Turned(V v, int steps) {
+    if (steps % FullTurn == 0) return v; // Exactly as it was.
+    const double angle = steps * TurnStep * 3.14159265358979 / 180, c = std::cos(angle), s = std::sin(angle);
+    const double x = v.X * c - v.Y * s, y = v.X * s + v.Y * c;
+    v.X = static_cast<float>(x);
+    v.Y = static_cast<float>(y);
+    return v;
+}
+
+template<class V>
+V TurnedAround(V v, const V& middle, int steps) {
+    if (steps % FullTurn == 0) return v;
+    v.X -= middle.X;
+    v.Y -= middle.Y;
+    v = Turned(v, steps);
+    v.X += middle.X;
+    v.Y += middle.Y;
+    return v;
+}
+
+// Points it another way, with its speed and spin. It stays in its place.
+template<class A>
+void TurnInPlace(A& to, const A& start, int steps) {
+    to.velocity = Turned(start.velocity, steps);
+    to.angVelocity = Turned(start.angVelocity, steps);
+    to.rotation = start.rotation;
+    if (steps % FullTurn != 0) {
+        const int yaw = static_cast<int>(start.rotation.Yaw) + static_cast<int>(std::lround((steps % FullTurn) * TurnStep * 65536.0 / 360));
+        to.rotation.Yaw = ((yaw + 32768) & 65535) - 32768;
+    }
+}
+
+struct Turns { int of[3]; }; // For each "What", in steps.
+
+inline int Wrapped(int steps) { // The short way around.
+    steps %= FullTurn;
+    return steps > FullTurn / 2 ? steps - FullTurn : steps <= -FullTurn / 2 ? steps + FullTurn : steps;
+}
+
+inline std::string Angle(int steps) {
+    return steps == 0 ? "Not turned" : std::to_string(std::abs(steps) * TurnStep) + (steps < 0 ? " degrees left" : " degrees right");
+}
+
 // Whether the ball is inside the car, so they would push each other away. Uses the size of an Octane.
 template<class V>
 bool InsideCar(const V& ball, const V& car, float pitch, float yaw, float roll) {

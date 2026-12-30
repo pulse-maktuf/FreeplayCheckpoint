@@ -109,24 +109,6 @@ inline bool Write(const std::filesystem::path& preset, const Block& block) {
     return !ec;
 }
 
-// Puts a preset one place earlier or later in its block. Returns the whole
-// block with its new places, or nothing if it can't move.
-inline std::vector<Entry> Move(const std::vector<Entry>& sorted, const std::string& preset, bool up) {
-    const auto at = std::find_if(sorted.begin(), sorted.end(), [&](const Entry& e) { return e.preset == preset; });
-    if (at == sorted.end() || at->block.name.empty()) return {};
-    std::vector<Entry> block;
-    std::size_t row = 0;
-    for (const auto& entry : sorted) {
-        if (!Same(entry.block.name, at->block.name) || entry.block.name.empty()) continue;
-        if (entry.preset == preset) row = block.size();
-        block.push_back(entry);
-    }
-    if (up ? row == 0 : row + 1 >= block.size()) return {};
-    std::swap(block[row], block[up ? row - 1 : row + 1]);
-    for (std::size_t i = 0; i < block.size(); ++i) block[i].block.place = static_cast<int>(i) + 1;
-    return block;
-}
-
 // Puts a preset in a block, right before another one, or at the end if that one isn't there.
 // Without a block it leaves its own. Returns the presets that changed.
 inline std::vector<Entry> Place(const std::vector<Entry>& sorted, const std::string& preset, const std::string& block, std::string before) {
@@ -156,12 +138,51 @@ inline std::vector<Entry> Place(const std::vector<Entry>& sorted, const std::str
     return changed;
 }
 
+// The same for several presets, which end up next to each other in the order given.
+inline std::vector<Entry> PlaceAll(const std::vector<Entry>& sorted, const std::vector<std::string>& presets, const std::string& block, std::string before) {
+    const auto moving = [&](const std::string& p) { return std::find(presets.begin(), presets.end(), p) != presets.end(); };
+    if (moving(before)) { // Dropped on one of them: before the first one after it that stays.
+        auto at = std::find_if(sorted.begin(), sorted.end(), [&](const Entry& e) { return e.preset == before; });
+        before.clear();
+        for (; at != sorted.end() && Same(at->block.name, block); ++at) {
+            if (!moving(at->preset)) {
+                before = at->preset;
+                break;
+            }
+        }
+    }
+    auto all = sorted;
+    for (const auto& preset : presets) {
+        for (const auto& change : Place(all, preset, block, before)) {
+            std::find_if(all.begin(), all.end(), [&](const Entry& e) { return e.preset == change.preset; })->block = change.block;
+        }
+        Sort(all);
+    }
+    std::vector<Entry> changed;
+    for (const auto& entry : all) {
+        const auto was = std::find_if(sorted.begin(), sorted.end(), [&](const Entry& e) { return e.preset == entry.preset; });
+        if (was->block.name != entry.block.name || was->block.place != entry.block.place) changed.push_back(entry);
+    }
+    return changed;
+}
+
 // The blocks in the order they are shown.
 inline Names Blocks(const std::vector<Entry>& sorted) {
     Names names;
     for (const auto& entry : sorted)
         if (!entry.block.name.empty() && (names.empty() || !Same(names.back(), entry.block.name))) names.push_back(entry.block.name);
     return names;
+}
+
+// With the empty ones, which only the player's own list knows about.
+inline Names All(Names used, const Names& kept, const Names& order) {
+    for (const auto& name : kept)
+        if (Rank(used, name) == used.size()) used.push_back(name);
+    std::stable_sort(used.begin(), used.end(), [&](const std::string& a, const std::string& b) {
+        const std::size_t rankA = Rank(order, a), rankB = Rank(order, b);
+        return rankA != rankB ? rankA < rankB : Compare(a, b) < 0;
+    });
+    return used;
 }
 
 // Puts a block right before another one, or at the end if that one isn't there.

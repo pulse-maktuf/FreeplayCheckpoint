@@ -157,6 +157,7 @@ struct SettingsMenuState {
 	std::vector<std::string> presets; // File names, including ".data".
 	std::vector<int> presetShots; // Number of shots, in the same order.
 	std::vector<std::string> presetBlocks; // The block of each, "" for none. Empty if there are no blocks.
+	std::vector<std::string> blocks; // Every block in order, also the empty ones.
 	std::string currentPreset;
 	int shotCount = 0;
 	std::shared_ptr<const std::vector<SettingsMenuShot>> shots; // Replaced, never changed.
@@ -173,6 +174,8 @@ struct SettingsMenuState {
 	std::shared_ptr<const std::vector<SettingsMenuTraining>> training; // After menuListTraining().
 	std::shared_ptr<const SettingsMenuFolder> folder; // After menuListFolder().
 	std::shared_ptr<const std::vector<SettingsMenuListed>> listed; // After menuListShots().
+	std::shared_ptr<const std::vector<SettingsMenuShot>> packShots; // Of packShotsOf, after menuListPackShots().
+	std::string packShotsOf;
 	Trainer::Quick quick; // The last choices.
 	Trainer::Plan playing; // The training that is on, which may not be a saved one.
 	bool planRunning = false; // Also while paused.
@@ -227,8 +230,15 @@ public:
 	virtual void menuExportBlock(const std::string& block) = 0;
 	virtual void menuSetBlock(const std::string& preset, const std::string& block) = 0;
 	virtual void menuRenameBlock(const std::string& from, const std::string& to) = 0;
-	virtual void menuMovePreset(const std::string& preset, bool up) = 0;
-	virtual void menuPlacePreset(const std::string& preset, const std::string& block, const std::string& before) = 0; // Before "" is the end.
+	virtual void menuPlacePresets(const std::vector<std::string>& presets, const std::string& block, const std::string& before) = 0; // Before "" is the end.
+	virtual void menuAddBlock(const std::string& block) = 0; // An empty one.
+	virtual void menuDuplicatePresets(const std::vector<std::string>& presets) = 0;
+	virtual void menuDeletePresets(const std::vector<std::string>& presets) = 0;
+	virtual void menuExportPresets(const std::vector<std::string>& presets) = 0; // In one file.
+	virtual void menuCombinePresets(const std::vector<std::string>& presets, const std::string& name) = 0; // Into a new one.
+	virtual void menuPasteShot() = 0;
+	virtual void menuListPackShots(const std::string& preset) = 0;
+	virtual void menuTakeShots(const std::string& preset, const std::vector<size_t>& shots, size_t count) = 0; // Copies them from another shot pack, which has "count".
 	virtual void menuMoveBlock(const std::string& block, const std::string& before) = 0;
 	virtual void menuListBackups() = 0;
 	virtual void menuRestoreBackup(const std::string& file) = 0;
@@ -322,8 +332,10 @@ private:
 	void sendPopup(SettingsMenuHost& host, const ShotSelection& selection, bool keep);
 	std::string blockOf(const std::string& preset);
 	std::vector<std::string> blockNames();
-	void blockTitle(size_t preset);
-	const char* blockOptions(SettingsMenuHost& host, const std::string& preset);
+	std::vector<std::string> packsSelected();
+	void packButtons(SettingsMenuHost& host);
+	void addShotButton(SettingsMenuHost& host);
+	void takeShotsPopup(SettingsMenuHost& host);
 	void packMenu(SettingsMenuHost& host, const std::string& preset);
 	bool dropLine(const char* kind, bool& after, int side = 0, float top = 0, float bottom = 0);
 	void scrollWhileDragging();
@@ -362,7 +374,16 @@ private:
 	float sliderValue[2] = {0, 0};
 	std::string packTarget; // The shot pack that the open window is about.
 	const char* packWindow = nullptr; // To open once the list has closed.
-	std::string dragged; // The shot pack or block that is being dragged.
+	std::string dragged; // The block that is being dragged.
+	std::vector<std::string> draggedPacks;
+	std::set<std::string> packsOn; // Selected in the list of shot packs.
+	std::string lastPack; // For selecting a range with Shift.
+	std::vector<std::string> packRows, nextPackRows; // The ones on screen, in order.
+	std::vector<std::string> combinePacks, deletePacks; // In the open window.
+	std::string showBlock; // Opens as soon as it is there.
+	std::string takeFrom; // The shot pack to copy shots from,
+	std::vector<bool> takeOn; // and which ones.
+	size_t lastTaken = 0;
 	std::string onlyOpen, nextOnly; // The block that was just opened: the others close.
 	bool wasSearching = false;
 	std::string confirmTarget; // Preset named in the open confirmation.

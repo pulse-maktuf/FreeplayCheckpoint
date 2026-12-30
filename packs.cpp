@@ -29,24 +29,23 @@ namespace {
 	constexpr size_t MAX_LIST_BYTES = 200 * 1024;
 	constexpr size_t MAX_PACK_BYTES = 20 * 1024 * 1024;
 #endif
-
-	bool readClipboard(std::string& text) {
-		if (!OpenClipboard(nullptr)) {
-			return false;
-		}
-		bool ok = false;
-		if (HANDLE data = GetClipboardData(CF_TEXT)) {
-			if (const char* start = static_cast<const char*>(GlobalLock(data))) {
-				text.assign(start, strnlen(start, GlobalSize(data)));
-				GlobalUnlock(data);
-				ok = true;
-			}
-		}
-		CloseClipboard();
-		return ok;
-	}
 }
 
+bool readClipboard(std::string& text) {
+	if (!OpenClipboard(nullptr)) {
+		return false;
+	}
+	bool ok = false;
+	if (HANDLE data = GetClipboardData(CF_TEXT)) {
+		if (const char* start = static_cast<const char*>(GlobalLock(data))) {
+			text.assign(start, strnlen(start, GlobalSize(data)));
+			GlobalUnlock(data);
+			ok = true;
+		}
+	}
+	CloseClipboard();
+	return ok;
+}
 bool writeClipboard(const std::string& text) {
 	if (!OpenClipboard(nullptr)) {
 		return false;

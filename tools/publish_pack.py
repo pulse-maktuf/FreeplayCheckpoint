@@ -6,7 +6,7 @@ python publish_pack.py FOLDER --remove my-pack.fpc
 
 FOLDER is a copy of the pulse-maktuf/shot-packs repository. This only changes that
 folder: nothing is online until it is pushed. The .fpc file comes from the plugin
-(Shot pack options > Share as a file). Publishing the same title again updates the
+(Share > Share as a file). Publishing the same title again updates the
 pack: players who have it see "Update". Without a creator it is Maktuf's.
 """
 import datetime

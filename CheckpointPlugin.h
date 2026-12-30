@@ -221,7 +221,11 @@ private:
 	std::string presetBlock(const std::string& preset);
 	std::vector<PresetBlocks::Entry> blockEntries();
 	PresetBlocks::Names blockOrder; // The player's own, from blocks.txt.
+	PresetBlocks::Names keptBlocks; // Stay when they are empty, from emptyblocks.txt.
 	bool blockOrderRead = false;
+	void readBlockOrder();
+	void keepEmptyBlocks(const PresetBlocks::Names& before);
+	bool appendShots(const ShotCollection& more);
 	bool oneBlockOpen = true; // Only for the menu.
 	bool holdStill = true; // Frozen shots are held without their speed, so they don't shake.
 	bool heldStill = false; // The game has the shot without its speed right now.
@@ -505,7 +509,7 @@ private:
 	enum class QuickMenuItem { Block, Preset, Moment, NextShot, Varied, Tries, Skip, Move, SkipStep, Mirror, Variation, BallLands, Plan,
 		Training, TrainKind, TrainWhat, TrainShots, TrainLevel, TrainMinutes, TrainStart,
 		AfterGoal, ToFreeplay,
-		Edit, Difficulty, MoveRight, MoveAway, MoveUp, BallSpeed, Boost, Flip, SwapSides, SaveEdit, SaveNew, UndoEdit, Back };
+		Edit, Difficulty, MoveRight, MoveAway, MoveUp, Turn, BallSpeed, Boost, Flip, SwapSides, SaveEdit, SaveNew, UndoEdit, Back };
 	struct QuickMenuRow {
 		QuickMenuItem item;
 		std::string label;
@@ -563,7 +567,17 @@ private:
 		std::uint64_t shown = 0;
 		float forwardX = 0, forwardY = 1;
 		Vector direction{ 0, 1, 0 };
-		BallNudge::Moves moved; // From where they were.
+		BallNudge::Moves moved; // From where they were:
+		Vector ballBase, carBase;
+		BallNudge::Turns turned{};
+		Vector startDirection{ 0, 1, 0 }; // Of the ball, before turning.
+		bool speedChanged = false;
+		bool carTurned = false; // The camera may look another way now.
+		struct {
+			bool on = false; // Turning both, several times after each other.
+			int steps = 0;
+			Vector ball, car, middle, forward;
+		} around;
 	} shotChange;
 	bool editingShot();
 	size_t editedShot();
@@ -572,6 +586,7 @@ private:
 	void beginShotEdit();
 	void showShotEdit();
 	void moveShot(int right, int away, int up);
+	void turnShot(int by);
 	void changeBallSpeed(int by);
 	void changeShotCar(int boost, bool flip);
 	void mirrorShotEdit();
@@ -708,8 +723,15 @@ private:
 	void menuExportBlock(const std::string& block) override;
 	void menuSetBlock(const std::string& preset, const std::string& block) override;
 	void menuRenameBlock(const std::string& from, const std::string& to) override;
-	void menuMovePreset(const std::string& preset, bool up) override;
-	void menuPlacePreset(const std::string& preset, const std::string& block, const std::string& before) override;
+	void menuPlacePresets(const std::vector<std::string>& presets, const std::string& block, const std::string& before) override;
+	void menuAddBlock(const std::string& block) override;
+	void menuDuplicatePresets(const std::vector<std::string>& presets) override;
+	void menuDeletePresets(const std::vector<std::string>& presets) override;
+	void menuExportPresets(const std::vector<std::string>& presets) override;
+	void menuCombinePresets(const std::vector<std::string>& presets, const std::string& name) override;
+	void menuPasteShot() override;
+	void menuListPackShots(const std::string& preset) override;
+	void menuTakeShots(const std::string& preset, const std::vector<size_t>& shots, size_t count) override;
 	void menuMoveBlock(const std::string& block, const std::string& before) override;
 	void menuListBackups() override;
 	void menuRestoreBackup(const std::string& file) override;
@@ -761,4 +783,5 @@ int shotsInBytes(const std::string& preset);
 int countShotsInFile(const std::filesystem::path& preset);
 double steadySeconds();
 bool writeClipboard(const std::string& text);
+bool readClipboard(std::string& text);
 bool isValidPresetFile(const std::filesystem::path& path);

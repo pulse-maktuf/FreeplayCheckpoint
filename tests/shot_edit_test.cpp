@@ -56,6 +56,23 @@ int main() {
     assert(Speed(V{0, 6000, 0}) == MaxSpeed && Speed(V{0, 0, 0}) == 0);
     assert(Offset(0, "left", "right") == "Not moved" && Offset(-3, "left", "right") == "1.5 m left" && Offset(2, "left", "right") == "1.0 m right" && Offset(-0.54f, "down", "up") == "0.3 m down");
 
+    // Turning. Seen from above with X ahead, Y is to the right.
+    struct Rot { int Pitch, Yaw, Roll; };
+    struct Actor { V velocity, angVelocity; Rot rotation; };
+    const Actor start{ V{1000, 0, 300}, V{0, 2, 1}, Rot{5000, 32000, -700} };
+    Actor a = start;
+    TurnInPlace(a, start, 9);
+    assert(std::fabs(a.velocity.X) < 0.01f && std::fabs(a.velocity.Y - 1000) < 0.01f && a.velocity.Z == 300 && std::fabs(a.angVelocity.X + 2) < 0.001f && a.angVelocity.Z == 1);
+    assert(a.rotation.Yaw == 32000 + 16384 - 65536 && a.rotation.Pitch == 5000 && a.rotation.Roll == -700);
+    for (int steps : { 0, FullTurn, -FullTurn }) {
+        TurnInPlace(a, start, steps);
+        assert(a.velocity.X == 1000 && a.velocity.Y == 0 && a.rotation.Yaw == 32000);
+    }
+    const V around = TurnedAround(V{100, 0, 50}, V{0, 0, 0}, 9), same = TurnedAround(V{123.4f, 5, 6}, V{7, 8, 0}, 0);
+    assert(std::fabs(around.X) < 0.01f && std::fabs(around.Y - 100) < 0.01f && around.Z == 50 && same.X == 123.4f && same.Y == 5);
+    assert(Wrapped(18) == 18 && Wrapped(19) == -17 && Wrapped(-18) == 18 && Wrapped(36) == 0 && Wrapped(-5) == -5);
+    assert(Angle(0) == "Not turned" && Angle(-2) == "20 degrees left" && Angle(18) == "180 degrees right");
+
     using namespace ShotTags;
     assert(Join(Split(" flick ,, Easy,FLICK ")) == "flick, Easy");
     List tags = Split("flick, easy");

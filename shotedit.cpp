@@ -65,6 +65,9 @@ void CheckpointPlugin::beginShotEdit() {
 	} else { // A ball that lies still starts to roll away from you.
 		shotChange.direction = Vector{ shotChange.forwardX, shotChange.forwardY, 0.0f };
 	}
+	shotChange.startDirection = shotChange.direction;
+	shotChange.ballBase = latest.ball.location;
+	shotChange.carBase = latest.car.actorState.location;
 	quickCheckpointDodge = dodge;
 	rewindState.atCheckpoint = false;
 	rewindState.justDeletedCheckpoint = false;
@@ -82,23 +85,85 @@ void CheckpointPlugin::showShotEdit() {
 
 void CheckpointPlugin::moveShot(int right, int away, int up) {
 	beginShotEdit();
-	Vector ball = shotChange.original.ball.location, car = shotChange.original.car.actorState.location;
-	if (shotChange.mirrored) {
-		ball.X *= -1;
-		car.X *= -1;
+	if (shotChange.carTurned) {
+		shotChange.carTurned = false;
+		CameraWrapper camera = gameWrapper->GetCamera();
+		const float yaw = camera ? camera.GetRotation().Yaw * CONST_UnrRotToRad : 0.0f;
+		if (camera && std::cos(yaw) * shotChange.forwardX + std::sin(yaw) * shotChange.forwardY < 0.87f) {
+			// It turned along with the car. Left and right are as you see them, so count from here.
+			shotChange.forwardX = std::cos(yaw);
+			shotChange.forwardY = std::sin(yaw);
+			shotChange.ballBase = latest.ball.location;
+			shotChange.carBase = latest.car.actorState.location;
+			shotChange.moved = {};
+		}
 	}
 	const Rotator& turned = latest.car.actorState.rotation;
 	const float ground = BallNudge::CarGround(turned.Pitch * CONST_UnrRotToRad, turned.Roll * CONST_UnrRotToRad);
-	if (BallNudge::Move(ball, car, ground, latest.ball.location, latest.car.actorState.location, shotChange.moved, shotChange.forwardX,
+	if (BallNudge::Move(shotChange.ballBase, shotChange.carBase, ground, latest.ball.location, latest.car.actorState.location, shotChange.moved, shotChange.forwardX,
 			shotChange.forwardY, static_cast<BallNudge::What>(quickMenu.move), { right, away, static_cast<float>(up) })) {
+		shotChange.around.on = false;
 		showShotEdit();
 	}
+}
+
+// Turns the ball, the car or both to the left or right. The way they move and spin turns along.
+// Both turn around the middle between them, so the shot itself stays the same.
+void CheckpointPlugin::turnShot(int by) {
+	beginShotEdit();
+	const auto what = static_cast<BallNudge::What>(quickMenu.move);
+	if (what == BallNudge::Both) {
+		auto& around = shotChange.around;
+		const Vector ball = latest.ball.location, car = latest.car.actorState.location;
+		if (!around.on) {
+			around = { true, 0, shotChange.ballBase, shotChange.carBase, Vector{ (ball.X + car.X) / 2, (ball.Y + car.Y) / 2, 0 },
+				Vector{ shotChange.forwardX, shotChange.forwardY, 0 } };
+		}
+		const int steps = around.steps + by; // From where it began, so going back ends in the same place.
+		const Vector ballBase = BallNudge::TurnedAround(around.ball, around.middle, steps);
+		const Vector carBase = BallNudge::TurnedAround(around.car, around.middle, steps);
+		const Vector forward = BallNudge::Turned(around.forward, steps);
+		const Vector toBall = BallNudge::Place(ballBase, shotChange.moved, BallNudge::Ball, forward.X, forward.Y);
+		const Vector toCar = BallNudge::Place(carBase, shotChange.moved, BallNudge::Car, forward.X, forward.Y);
+		if ((BallNudge::Inside(ball, BallNudge::Radius) && !BallNudge::Inside(toBall, BallNudge::Radius)) ||
+			(BallNudge::Inside(car, BallNudge::CarRadius) && !BallNudge::Inside(toCar, BallNudge::CarRadius))) {
+			showNotice("There is a wall in the way");
+			return;
+		}
+		around.steps = steps;
+		shotChange.ballBase = ballBase;
+		shotChange.carBase = carBase;
+		shotChange.forwardX = forward.X; // The camera turns along.
+		shotChange.forwardY = forward.Y;
+		latest.ball.location = toBall;
+		latest.car.actorState.location = toCar;
+	}
+	auto& turned = shotChange.turned;
+	turned.of[what] = BallNudge::Wrapped(turned.of[what] + by);
+	const GameState start = shotChange.mirrored ? shotChange.original.mirror() : shotChange.original;
+	if (what != BallNudge::Car) {
+		const int steps = turned.of[BallNudge::Ball] + turned.of[BallNudge::Both];
+		const Vector velocity = latest.ball.velocity;
+		BallNudge::TurnInPlace(latest.ball, start.ball, steps);
+		shotChange.direction = BallNudge::Turned(shotChange.startDirection, steps);
+		if (shotChange.speedChanged) {
+			const float speed = std::sqrt(velocity.X * velocity.X + velocity.Y * velocity.Y + velocity.Z * velocity.Z);
+			const Vector& d = shotChange.direction;
+			latest.ball.velocity = Vector{ d.X * speed, d.Y * speed, d.Z * speed };
+		}
+	}
+	if (what != BallNudge::Ball) {
+		BallNudge::TurnInPlace(latest.car.actorState, start.car.actorState, turned.of[BallNudge::Car] + turned.of[BallNudge::Both]);
+		shotChange.carTurned = shotChange.carTurned || what == BallNudge::Car;
+	}
+	showShotEdit();
 }
 
 void CheckpointPlugin::changeBallSpeed(int by) {
 	beginShotEdit();
 	const int speed = std::min(std::max(BallNudge::Speed(latest.ball.velocity) + by * BallNudge::SpeedStep, 0), BallNudge::MaxSpeed);
 	const float units = speed * BallNudge::KmhToUnits;
+	shotChange.speedChanged = true;
 	const Vector& d = shotChange.direction;
 	latest.ball.velocity = Vector{ d.X * units, d.Y * units, d.Z * units };
 	showShotEdit();
@@ -127,6 +192,13 @@ void CheckpointPlugin::mirrorShotEdit() {
 	for (auto& steps : shotChange.moved.of) {
 		steps.right *= -1;
 	}
+	for (int& steps : shotChange.turned.of) {
+		steps *= -1;
+	}
+	shotChange.startDirection.X *= -1;
+	shotChange.ballBase.X *= -1;
+	shotChange.carBase.X *= -1;
+	shotChange.around.on = false;
 	showShotEdit();
 }
 

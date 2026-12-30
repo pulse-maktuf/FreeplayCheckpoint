@@ -160,6 +160,13 @@ void CheckpointPlugin::menuExportPreset(const std::string& preset) {
 	});
 }
 
+void CheckpointPlugin::menuExportPresets(const std::vector<std::string>& presets) {
+	runMenuAction([this, presets] {
+		exportPresets(presets, presets.size() == 1 ? std::filesystem::path(presets.front()).stem().string() :
+			std::to_string(presets.size()) + " shot packs " + timestamp(), false);
+	});
+}
+
 void CheckpointPlugin::menuExportBlock(const std::string& block) {
 	runMenuAction([this, block] {
 		std::vector<std::string> presets;
