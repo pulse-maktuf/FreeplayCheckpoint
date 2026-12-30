@@ -51,7 +51,7 @@ While frozen, a small mark in the corner shows whether you have a flip from that
 it means the flip runs out, and no time means nothing limits it, like after a flip reset.
 
 **Quick menu:** press the freeze button again while frozen to change the shot pack, which shot comes
-next, random mirroring, training variance, and whether a landing ball loads the next try, or to start your practice plan (press twice) without opening the plugin menu. Up/down picks a line, left/right changes it.
+next, random mirroring, training variance, and whether a landing ball loads the next try, or to start a quick training or one of your plans (**Training**) without opening the plugin menu. Up/down picks a line, left/right changes it.
 While you go through your shot packs, you see the first shot of each one. Drive to play it. If you froze a moment of your own,
 **Your frozen moment** takes you back to it, for example to save it in that shot pack.
 Drive to close the menu and play. Nothing is saved or deleted while it is open.
@@ -128,8 +128,15 @@ Point at the `(?)` next to a setting to see what it does.
   - **Flip** sets whether you start with a flip, like after a flip reset.
   - **Go to** loads a shot, so you can check which one it is.
 - **Training**:
-  - **Practice plan**: plays shot packs one after another, each for the minutes you pick. Only time spent
-    practicing counts, so the plan waits while the game is paused. Pick a ready-made plan or build your own, and keep up to 20.
+  - **Quick training**: pick what to train (new shots, inconsistent shots, a mix or a full session), one or more shot
+    packs, your favorites or tags, and the minutes. Nothing is saved as a plan. A shot is new until you try it, and
+    inconsistent while you make less than 60% of its last 10 tries. **Full session** starts with the easiest shots without
+    variation and ends with random shots, more variation and mirroring. **Customize** turns it into your own plan.
+  - **Custom training**: your own plans. A plan plays shot packs one after another, each for the minutes you pick. Only time spent
+    practicing counts, so the plan waits while the game is paused. Keep up to 20. New plans are
+    only saved with **Save**.
+  - A step can use several shot packs, and only the easiest, new, inconsistent or known shots.
+  - **Training variance**: the usual setting, or its own amount for that step.
   - **Random mirroring**: turn it on to randomly mirror the shots of that step only.
   - **Finisher**: a step that brings back the shots you missed since you opened the game, from every shot pack
     you played, until you make each one twice in a row.
@@ -140,7 +147,7 @@ Point at the `(?)` next to a setting to see what it does.
   - **Program**: several plans to do in order. When a plan was done as often as asked, the next one is picked.
   - **Plan options**: a name, a message for whoever does the plan, and how often to do it.
   - **Plan options** > **Share** saves plans as one `.fpc` file (or as text) with every shot they need, without your scores.
-    Others add it with **Add plan** > **Import plan**. Sending it again updates it: no copies, and progress stays.
+    Others add it with **Custom training** > **Import plan**. Sending it again updates it: no copies, and progress stays.
   - **Learn your shots** (`cpt_mastery`, 6 by default): a shot is learned after this many goals or saves in
     the last 10 tries. During a plan you then move on, and learned shots stop coming up until the rest are
     learned too. While this is on, scores show your last 10 tries. Messages about learned shots and new
