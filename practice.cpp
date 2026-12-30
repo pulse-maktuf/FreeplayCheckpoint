@@ -13,7 +13,7 @@
 #include <cmath>
 
 // Practice modes, countdown, scores and ghost. Everything here does
-// nothing while it is off. Only counting goals is on by default.
+// nothing while it is off. Counting goals and the paths of a frozen shot are on by default.
 
 namespace {
 	constexpr int GHOST_INTERVAL = 8;       // Physics ticks between points: 15 per second.
@@ -51,15 +51,15 @@ void CheckpointPlugin::registerPracticeCVars() {
 	}
 	intvar("cpt_countdown", "Seconds to count down before a shot starts, 0 = off", &countdownSeconds, 0, 0, 5);
 	boolvar("cpt_track_goals", "Count tries and goals for each saved checkpoint in Freeplay", &trackGoals, true);
-	boolvar("cpt_path_nose", "Show where the nose of the car turns to from the frozen shot", &showNosePath);
-	boolvar("cpt_path_ball", "Show where the ball goes from the frozen shot", &showBallPath);
-	boolvar("cpt_path_car", "Show where the car goes from the frozen shot", &showCarPath);
+	boolvar("cpt_path_nose", "Show where the nose of the car turns to from the frozen shot", &showNosePath, true);
+	boolvar("cpt_path_ball", "Show where the ball goes from the frozen shot", &showBallPath, true);
+	boolvar("cpt_path_car", "Show where the car goes from the frozen shot", &showCarPath, true);
 	intvar("cpt_path_width", "How thick the paths of the frozen shot are", &pathWidth, 5, 2, 12);
 	intvar("cpt_path_style", "Look of the paths of the frozen shot: 0 = glow, 1 = light trail, 2 = dots", &pathStyle, 0, 0, 2);
 	intvar("cpt_path_opacity", "How visible the paths of the frozen shot are, in percent", &pathOpacity, 100, 10, 100);
 	intvar("cpt_path_hidden", "How visible the paths of the frozen shot are behind the car and the ball, in percent", &pathHidden, 50, 0, 100);
 	boolvar("cpt_show_ghost", "Show the path of your fastest goal for each checkpoint", &showGhost);
-	intvar("cpt_mastery", "Goals in the last 10 tries to count a checkpoint as learned, 0 = off", &masteryGoals, 6, 0, 10);
+	intvar("cpt_mastery", "Goals in the last 10 tries to count a checkpoint as learned, 0 = off", &masteryGoals, 7, 0, 10);
 	{
 		auto cv = cvarManager->registerCvar("cpt_more_time_key", moreKeySetting,
 			"Button to hold for 5 more minutes on the last try of a step: camera = the one that switches your camera, off = none, or the name of a button", true);
