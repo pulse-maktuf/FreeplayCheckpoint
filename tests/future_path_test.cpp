@@ -47,24 +47,25 @@ int main() {
     assert(Hides(solid, low, {300, 0, 105}) && Hides(solid, low, {0, 0, 105}) && !Hides(solid, low, {-60, 0, 105}));
     assert(!Hides(solid, low, {300, 200, 105}) && !Hides(solid, {-300, 0, 180}, {300, 0, 180}));
     assert(Hides(solid, {-300, 0, 130}, {300, 0, 130}) && !Hides(solid, {-300, 34, 130}, {300, 34, 130})); // Cabin, and beside it.
-    // A wall between 100 and 200 cuts the line right there.
+    // Something between 100 and 200 hides the line right there, and nothing can be drawn from 250 on.
     Path straight;
     for (int i = 0; i <= 30; ++i) straight.push_back({i * 10.0f - 4, 0, 0});
-    auto line = Visible(straight, 0, {1, 0, 0}, [](const Point& q) { return q.x > 100 && q.x < 200; });
-    int cuts = 0, dots = 0;
+    const auto look = [](const Point& q) { return q.x > 250 ? Sight::None : q.x > 100 && q.x < 200 ? Sight::Behind : Sight::Clear; };
+    auto line = Visible(straight, 0, {1, 0, 0}, look);
+    float clear = 0, behind = 0;
+    int dots = 0;
     for (int i = 0; i < line.count; ++i) {
         const auto& q = line.points[i];
-        assert(q.at.x < 100.01f || q.at.x > 199.99f);
-        assert(Near(q.done, (q.at.x + 3) / 300, 0.001f));
-        if (!q.joined) { ++cuts; assert(i == 0 || (Near(q.at.x, 200, 0.4f) && Near(line.points[i - 1].at.x, 100, 0.4f))); }
+        assert(q.joined == (i > 0) && q.at.x <= 250 && Near(q.done, (q.at.x + 3) / 300, 0.001f));
+        if (i > 0) (q.behind ? behind : clear) += q.at.x - line.points[i - 1].at.x;
         dots += q.dot;
     }
-    assert(cuts == 2 && line.whole && dots == 6);
-    assert(Visible(straight, 0, {}, [](const Point&) { return true; }).count == 0 && Visible(straight, 30, {}, [](const Point&) { return false; }).count == 0);
-    line = Visible(straight, 5, {}, [](const Point& q) { return q.x > 200; });
-    assert(!line.whole && line.points[0].done == 0 && !line.points[0].joined);
+    assert(Near(behind, 100, 0.5f) && Near(clear, 153, 0.5f) && !line.whole && dots == 8);
+    line = Visible(straight, 0, {}, [](const Point& q) { return q.x < 100 ? Sight::None : Sight::Clear; }); // Starts behind the camera.
+    assert(line.whole && !line.points[0].joined && Near(line.points[0].at.x, 100, 0.4f) && line.points[1].joined);
+    assert(Visible(straight, 0, {}, [](const Point&) { return Sight::None; }).count == 0 && Visible(straight, 30, {}, look).count == 0);
     for (int k = 0; k < 3000; ++k) // Never more points than there is room for.
-        assert(Visible(straight, k % 20, {}, [k](const Point& q) { return static_cast<int>(q.x * 0.1f + k) * 7919 % 3 == 0; }).count < 96);
+        assert(Visible(straight, k % 20, {}, [k](const Point& q) { return static_cast<Sight>(static_cast<unsigned>(static_cast<int>(q.x * 0.1f + k) * 7919) % 3); }).count < 96);
 
     const auto start = std::chrono::steady_clock::now();
     float sum = 0;

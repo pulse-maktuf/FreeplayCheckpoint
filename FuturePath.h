@@ -89,7 +89,7 @@ inline Path Nose(Point spin, Point forward, Point up, float ahead, float above, 
 }
 
 // The game's picture is finished when a plugin draws on it, so the parts of a line that are
-// behind the ball or the car are left out here.
+// behind the ball or the car are found here, to draw them fainter.
 struct Box {
     Point center, half; // From the middle of the car: forward, side and up.
 };
@@ -126,51 +126,52 @@ inline bool Hides(const Solid& solid, const Point& eye, const Point& at) {
     return false;
 }
 
-// A point of the line that is drawn. "joined" to the one before it, unless something is in between.
+enum class Sight { Clear, Behind, None }; // None can't be drawn at all, like what is behind the camera.
+// A point of the line. "joined": there is a piece from the one before it, which is behind something or not.
 struct Seen {
     Point at;
     float done = 0; // 0 at the start of the path, 1 at the end.
-    bool joined = false, dot = false;
+    bool joined = false, behind = false, dot = false;
+    bool dash = false; // Every other piece, for the part that is behind something.
 };
 struct Line {
     std::array<Seen, 96> points;
     int count = 0;
-    bool whole = false; // The end can be seen, so it gets its arrowhead.
+    bool whole = false; // It can be drawn to the end, so it gets its arrowhead.
 };
-// Starts at "first" and cuts the line exactly where something hides it.
-template<class Hidden>
-Line Visible(const Path& path, std::size_t first, const Point& shift, const Hidden& hidden) {
+// Starts at "first" and has a point exactly where the line goes behind something.
+template<class Look>
+Line Visible(const Path& path, std::size_t first, const Point& shift, const Look& look) {
     Line line;
-    const auto add = [&](const Point& p, float done, bool joined, bool dot) {
-        if (line.count < static_cast<int>(line.points.size())) line.points[line.count++] = {p, done, joined, dot};
+    const auto add = [&](const Seen& seen) {
+        if (line.count < static_cast<int>(line.points.size())) line.points[line.count++] = seen;
     };
     if (path.size() < first + 2) return line;
     const float all = static_cast<float>(path.size() - 1 - first);
     Point before;
-    bool shown = false;
+    Sight was = Sight::None;
     for (std::size_t i = first; i < path.size(); ++i) {
         const Point p{path[i].x + shift.x, path[i].y + shift.y, path[i].z + shift.z};
-        const bool show = !hidden(p);
+        const Sight now = look(p);
         const float done = (i - first) / all;
-        bool joined = shown;
-        if (i > first && show != shown) {
-            float a = 0, b = 1; // Shown at a and hidden at b, or the other way around.
+        const bool dash = i % 2 == 0;
+        if (i > first && now != was) {
+            float a = 0, b = 1;
             const auto between = [&](float t) {
                 return Point{before.x + (p.x - before.x) * t, before.y + (p.y - before.y) * t, before.z + (p.z - before.z) * t};
             };
             for (int step = 0; step < 6; ++step) {
                 const float middle = (a + b) * 0.5f;
-                (hidden(between(middle)) != shown ? a : b) = middle;
+                (look(between(middle)) == was ? a : b) = middle;
             }
-            const float t = shown ? a : b;
-            add(between(t), done - (1 - t) / all, shown, false);
-            joined = true;
+            const float t = was == Sight::None ? b : a;
+            add({between(t), done - (1 - t) / all, was != Sight::None, was == Sight::Behind, false, dash});
         }
-        if (show) add(p, done, joined, i > first && i % DotEvery == 0 && i + 1 < path.size());
-        shown = show;
+        if (now != Sight::None) add({p, done, i > first, now == Sight::Behind, i > first && i % DotEvery == 0 && i + 1 < path.size(), dash});
+        was = now;
         before = p;
     }
-    line.whole = shown;
+    line.whole = was != Sight::None;
     return line;
 }
 } // namespace FuturePath

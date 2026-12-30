@@ -289,8 +289,9 @@ private:
 	};
 	enum PathStyle { Glow, Trail, Dots };
 	int pathStyle = Glow;
-	int pathWidth = 5;
+	int pathWidth = 3;
 	int pathOpacity = 80;
+	int pathHidden = 25;
 	void drawFuture(CanvasWrapper& canvas, const FuturePath::Path& path, float inside, const FuturePath::Solid& solid, const FutureLook& look);
 	std::uint64_t ghostKey = 0; // Content of the loaded checkpoint.
 	std::unordered_map<std::uint64_t, Ghost> ghosts; // Until the game closes.

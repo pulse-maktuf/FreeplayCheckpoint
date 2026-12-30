@@ -4534,6 +4534,7 @@ void SettingsMenu::trainingTab(SettingsMenuHost& host) {
 		}
 		slider(host, "Thickness##paths", "cpt_path_width", 2, 12, "%d", "For all three paths. A line gets thicker towards you and thinner away from you.");
 		slider(host, "Opacity##paths", "cpt_path_opacity", 10, 100, "%d%%", "Lower blends in more with the game.");
+		slider(host, "Opacity behind car and ball", "cpt_path_hidden", 0, 100, "%d%%", "The parts of a path that are behind your car or the ball are dashed. Off hides them.", true);
 	}
 }
 

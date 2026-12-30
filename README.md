@@ -181,7 +181,7 @@ Point at the `(?)` next to a setting to see what it does.
     the ones you miss more often. **Tries per shot** sets how often you play a shot before it changes.
   - **Paths while frozen on a shot** (`cpt_path_nose`, `cpt_path_ball`, `cpt_path_car`, all off by default) show where the nose
     turns to and where the ball and the car go when you resume, with gravity but without inputs or touches.
-    They pass behind the car and the ball. `cpt_path_style` is their look (0 = glow, 1 = light trail, 2 = dots),
+    Behind the car and the ball they are dashed and fainter (`cpt_path_hidden`, 0 to 100). `cpt_path_style` is their look (0 = glow, 1 = light trail, 2 = dots),
     `cpt_path_width` (2 to 12) their thickness and `cpt_path_opacity` (10 to 100) how visible they are.
   - **Every try**: load the next try after a goal or a save, or when the ball lands (both off by default), with an optional
     **countdown**. A save ends 2 seconds after your first touch, or right away if the ball goes in.
