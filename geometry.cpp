@@ -15,18 +15,25 @@ Vector randVec();
 Vector avgVec(Vector a, Vector b, float amt);
 
 GameState CheckpointPlugin::applyVariance(GameState& s) {
-	int maxVar = cvarManager->getCvar("cpt_variance_tot").getIntValue();
+	const int amount = stepVary(); // A step of a training can have its own.
+	if (amount == Variation::Off) {
+		return s;
+	}
+	const auto fixed = amount > 0 ? Variation::Of(static_cast<Variation::Amount>(amount)) : Variation::Settings{};
+	const auto most = [&](size_t i) { // In the order of Variation::NAMES.
+		return amount > 0 ? std::strtof(fixed[i].c_str(), nullptr) : cvarManager->getCvar(Variation::NAMES[i]).getFloatValue();
+	};
+	const int maxVar = static_cast<int>(most(6));
 	if (maxVar == 0) {
 		return s;
 	}
-	float carDir = random(.0f, cvarManager->getCvar("cpt_variance_car_dir").getFloatValue());
-	float carSpd = cvarManager->getCvar("cpt_variance_car_spd").getFloatValue();
-	carSpd = random(-carSpd, carSpd);
-	float carRot = cvarManager->getCvar("cpt_variance_car_rot").getFloatValue();
-	float ballDir = random(.0f, cvarManager->getCvar("cpt_variance_ball_dir").getFloatValue());
-	float ballSpd = cvarManager->getCvar("cpt_variance_ball_spd").getFloatValue();
-	ballSpd = random(-ballSpd, ballSpd);
-	float ballRot = cvarManager->getCvar("cpt_variance_ball_rot").getFloatValue();
+	const float carDir0 = most(2), carSpd0 = most(3), ballDir0 = most(0), ballSpd0 = most(1);
+	float carDir = random(.0f, carDir0);
+	float carSpd = random(-carSpd0, carSpd0);
+	float carRot = most(5);
+	float ballDir = random(.0f, ballDir0);
+	float ballSpd = random(-ballSpd0, ballSpd0);
+	float ballRot = most(4);
 	float totVar = abs(carDir) + abs(carSpd) + abs(carRot) + abs(ballDir) + abs(ballSpd) + abs(ballRot);
 	if (totVar < 0.1) {
 		return s;

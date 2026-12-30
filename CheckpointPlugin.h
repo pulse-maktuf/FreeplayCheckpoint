@@ -22,6 +22,7 @@
 #include "ShotOrder.h"
 #include "Practice.h"
 #include "TagShots.h"
+#include "QuickTraining.h"
 #include "Variation.h"
 #include "BallNudge.h"
 #include "RoundTracker.h"
@@ -207,6 +208,7 @@ private:
     bool restoreDodgeHistory(CarWrapper car, const DodgeHistoryState& state);
 
 	// Presets
+	std::filesystem::path presetFolder;
 	std::filesystem::path getPresetDirectory();
 	std::filesystem::path getPresetPath(const std::string& filename);
 	std::filesystem::path getCurrentPresetPath();
@@ -299,8 +301,37 @@ private:
 	Trainer::Run planRun;
 	std::vector<Trainer::Missed> missed; // Since the game was opened.
 	TagShots::List tagShots; // For a step with tags. Gathered once, when the step starts.
-	bool playingTags() const;
-	TagShots::List findTagShots(const Trainer::Step& step);
+	Trainer::Plan quickPlan; // Being played without being saved, instead of one of the plans.
+	bool playQuick = false;
+	const Trainer::Plan* playedPlan() const;
+	Trainer::Step* playedStep();
+	int stepVary() const;
+	bool playsVaried() const;
+	// Shot packs of the training that is on, so changing between them never waits for the disk.
+	struct ReadyShots {
+		ShotCollection shots;
+		std::filesystem::file_time_type changed;
+		bool unsaved = false; // Has scores that aren't in the file yet.
+	};
+	std::map<std::string, ReadyShots> readyShots; // By file name.
+	bool preparing = false;
+	ReadyShots* readyPreset(const std::string& preset);
+	bool hasShots(const std::string& preset);
+	void prepareShots();
+	void readyStepShots();
+	void keepShotsReady();
+	void saveReadyShots();
+	void dropReadyShots();
+	std::vector<TagShots::List> stepShots; // For each step, gathered before the training starts.
+	struct ListedShots {
+		std::filesystem::file_time_type changed, scored;
+		std::vector<SettingsMenuListed> shots;
+	};
+	std::map<std::string, ListedShots> listedShots; // For the menu, by file name.
+	bool startQuick(const Trainer::Quick& quick, const Trainer::Plan& plan);
+	QuickTraining::Counts countQuick(const Trainer::Quick& quick);
+	bool playingList() const;
+	TagShots::List findShots(const Trainer::Step& step);
 	bool goToTagShot();
 	bool pickTagShot();
 	bool stepTagShot(int by);
@@ -413,7 +444,8 @@ private:
 	// Quick menu
 	bool quickMenuEnabled();
 	bool packMenuUsed = false; // In this training pack.
-	enum class QuickMenuItem { Block, Preset, Moment, NextShot, Varied, Tries, Skip, Type, PlanName, SkipStep, Mirror, Variation, BallLands, Plan,
+	enum class QuickMenuItem { Block, Preset, Moment, NextShot, Varied, Tries, Skip, Type, SkipStep, Mirror, Variation, BallLands, Plan,
+		Training, TrainWhat, TrainShots, TrainMinutes, TrainStart,
 		TimeLeft, ToFreeplay,
 		Edit, BallRight, BallAway, BallUp, BallSpeed, Boost, Flip, SwapSides, SaveEdit, SaveNew, UndoEdit, Back };
 	struct QuickMenuRow {
@@ -424,6 +456,11 @@ private:
 	struct {
 		bool open = false;
 		bool editing = false; // The page for changing the shot.
+		bool training = false; // The page for starting a training.
+		int what = 0; // QuickTraining::Type, and after those the plans.
+		int from = 0; // Where a quick training gets its shots. See quickTraining().
+		int minutes = 15;
+		QuickTraining::Counts counts; // Of those shots.
 		bool sure = false; // Pressed once on the practice plan.
 		int row = 0;
 		bool browse = false; // Whether a saved shot was on screen.
@@ -441,6 +478,10 @@ private:
 	void backToMoment();
 	std::vector<std::string> quickMenuHints();
 	void quickMenuEdit(QuickMenuItem item, int by);
+	void openTrainingPage();
+	void quickMenuTrain(QuickMenuItem item, int by);
+	std::vector<std::string> favoritePresets();
+	Trainer::Quick quickTraining();
 
 	// Changing the frozen shot
 	struct {
@@ -609,6 +650,7 @@ private:
 	void menuSkipStep() override;
 	void menuSharePlans(const std::vector<size_t>& plans, const std::string& program, bool text) override;
 	void menuStartPlan(bool start) override;
+	void menuStartQuick(const Trainer::Quick& quick, const Trainer::Plan& plan) override;
 	void menuCopyText() override;
 	void menuPasteText() override;
 	void menuOpenCoaching() override;
@@ -618,7 +660,7 @@ private:
 	void menuAddReadyPack(size_t index) override;
 	void menuResumePlan() override;
 	void menuListTraining() override;
-	void menuListTags() override;
+	void menuListShots() override;
 	void menuImportTraining(const std::string& code, const std::string& file) override;
 	void menuUseRecommendedControls() override;
 	void menuApplyControls() override;

@@ -156,7 +156,7 @@ void CheckpointPlugin::updateTrip() {
 		if (pack) {
 			packSaves = pack.GetType() == GOALIE;
 			const std::string name = ShotInfoStore::CleanName(pack.GetTM_Name().ToString(), Trainer::MaxTitle);
-			auto& known = trainer.plans[trainer.plan].steps[planRun.step()].title;
+			auto& known = (playQuick ? quickPlan : trainer.plans[trainer.plan]).steps[planRun.step()].title;
 			if (!name.empty() && known == step.code) { // Added by its code only.
 				known = name;
 				saveTrainer();
@@ -186,6 +186,7 @@ void CheckpointPlugin::followPause() {
 	const double now = steadySeconds();
 	if (paused) {
 		pausedSince = now;
+		saveReadyShots(); // Nobody is driving now.
 		planRun.freeze(now);
 	} else {
 		planRun.thaw(now);
@@ -223,6 +224,7 @@ bool CheckpointPlugin::resumePlan() {
 		cvarManager->getCvar("cpt_filename").setValue(step.preset);
 	}
 	planRun.resume(steadySeconds());
+	readyStepShots();
 	planNotice.clear();
 	hasQuickCheckpoint = false;
 	travelTo(step);

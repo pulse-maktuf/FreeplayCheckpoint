@@ -25,6 +25,7 @@ void CheckpointPlugin::openQuickMenu() {
 	quickMenu.open = true;
 	packMenuUsed = packMenuUsed || gameWrapper->IsInCustomTraining(); // Its buttons may also change the shot of the pack.
 	quickMenu.editing = false;
+	quickMenu.training = false;
 	quickMenu.sure = false;
 	quickMenu.row = 0;
 	quickMenu.hints = quickMenuHints();
@@ -123,20 +124,33 @@ std::vector<CheckpointPlugin::QuickMenuRow> CheckpointPlugin::quickMenuRows() {
 		}
 		return rows;
 	}
+	if (quickMenu.training) {
+		const bool plan = quickMenu.what >= QuickTraining::TYPES;
+		const auto& counts = quickMenu.counts;
+		const int shots = quickMenu.what == QuickTraining::New ? counts.fresh : quickMenu.what == QuickTraining::Inconsistent ? counts.inconsistent : counts.all();
+		rows.push_back({QuickMenuItem::Back, "Back", "Quick menu"});
+		rows.push_back({QuickMenuItem::TrainWhat, "Training", plan ? trainer.plans[quickMenu.what - QuickTraining::TYPES].name :
+			QuickTraining::Name(quickMenu.what) + std::string(" (") + std::to_string(shots) + ")"});
+		if (!plan) {
+			static const char* from[] = {"Your last choice", "This shot pack", "My favorites", "All shot packs"};
+			rows.push_back({QuickMenuItem::TrainShots, "Shots", from[quickMenu.from]});
+			rows.push_back({QuickMenuItem::TrainMinutes, "Minutes", std::to_string(quickMenu.minutes)});
+		}
+		rows.push_back({QuickMenuItem::TrainStart, "Start", plan || QuickTraining::CanStart(quickMenu.what, counts) ? "Go" :
+			counts.all() == 0 ? "No shots here" : "None yet, train new shots first"});
+		return rows;
+	}
 	const bool training = gameWrapper->IsInCustomTraining();
 	const auto addPlan = [&] {
 		if (planRun.running() && planRun.step() < planSteps().size()) {
 			rows.push_back({QuickMenuItem::TimeLeft, "This step", planTimeLeft()});
 			rows.push_back({QuickMenuItem::SkipStep, "Skip this step", "Step " + std::to_string(planRun.step() + 1) + " of " +
 				std::to_string(planSteps().size())});
-			rows.push_back({QuickMenuItem::Plan, "Practice plan", quickMenu.sure ? "Press again to stop" : "Stop"});
+			rows.push_back({QuickMenuItem::Plan, playQuick ? "Training" : "Practice plan", quickMenu.sure ? "Press again to stop" : "Stop"});
 		} else if (planRun.paused()) {
-			rows.push_back({QuickMenuItem::Plan, "Practice plan", quickMenu.sure ? "Press again to continue" : "Paused, continue"});
-		} else if (!planSteps().empty()) {
-			if (trainer.plans.size() > 1) {
-				rows.push_back({QuickMenuItem::PlanName, "Choose a plan", trainer.plans[trainer.plan].name});
-			}
-			rows.push_back({QuickMenuItem::Plan, "Practice plan", quickMenu.sure ? "Press again to start" : "Start"});
+			rows.push_back({QuickMenuItem::Plan, playQuick ? "Training" : "Practice plan", quickMenu.sure ? "Press again to continue" : "Paused, continue"});
+		} else {
+			rows.push_back({QuickMenuItem::Training, "Training", "Open"});
 		}
 		if (training) {
 			rows.push_back({QuickMenuItem::ToFreeplay, "Back to Freeplay", "Go"});
@@ -165,7 +179,7 @@ std::vector<CheckpointPlugin::QuickMenuRow> CheckpointPlugin::quickMenuRows() {
 	}
 	static const char* amounts[] = {"Off", "Small", "Medium", "Large", "Custom"};
 	rows.push_back({QuickMenuItem::Mirror, "Random mirroring", mirrorsLoads() ? "On" : "Off"});
-	rows.push_back({QuickMenuItem::Variation, "Training variance", amounts[quickMenu.variation]});
+	rows.push_back({QuickMenuItem::Variation, "Training variance", amounts[stepVary() >= 0 ? stepVary() : quickMenu.variation]});
 	rows.push_back({QuickMenuItem::BallLands, "When ball lands", resetOnBallGround ? "Load next try" : "Keep playing"});
 	if (rewindState.atCheckpoint && curCheckpoint < shotInfo.size() && currentPracticeMode() != Practice::SameShot) { // Otherwise nothing gets picked.
 		rows.push_back({QuickMenuItem::Skip, "Skip this shot", shotInfo[curCheckpoint].skip ? "Yes" : "No"});
@@ -209,6 +223,86 @@ void CheckpointPlugin::quickMenuEdit(QuickMenuItem item, int by) {
 	}
 }
 
+std::vector<std::string> CheckpointPlugin::favoritePresets() {
+	const std::string favorites = "|" + cvarManager->getCvar("cpt_favorites").getStringValue() + "|";
+	std::vector<std::string> found;
+	for (const auto& preset : quickMenu.presets) {
+		if (favorites.find("|" + preset + "|") != std::string::npos) {
+			found.push_back(preset);
+		}
+	}
+	return found;
+}
+
+// The choices on the page for starting a training.
+Trainer::Quick CheckpointPlugin::quickTraining() {
+	Trainer::Quick quick;
+	quick.type = quickMenu.what;
+	quick.minutes = quickMenu.minutes;
+	if (quickMenu.from == 0) {
+		quick.packs = trainer.quick.packs;
+		quick.tags = trainer.quick.tags;
+	} else {
+		quick.packs = quickMenu.from == 1 ? std::vector<std::string>{loadedPreset.filename().string()} :
+			quickMenu.from == 2 ? favoritePresets() : quickMenu.presets;
+	}
+	return quick;
+}
+
+void CheckpointPlugin::openTrainingPage() {
+	quickMenu.training = true;
+	quickMenu.row = 1;
+	quickMenu.minutes = trainer.quick.minutes;
+	quickMenu.from = trainer.quick.packs.empty() && trainer.quick.tags.empty() ? 1 : 0;
+	quickMenu.counts = countQuick(quickTraining());
+	const bool plan = !trainer.quick.last && trainer.plan < trainer.plans.size() && !trainer.plans[trainer.plan].steps.empty();
+	quickMenu.what = plan ? QuickTraining::TYPES + static_cast<int>(trainer.plan) :
+		trainer.quick.type >= 0 ? trainer.quick.type : QuickTraining::Suggested(quickMenu.counts);
+}
+
+void CheckpointPlugin::quickMenuTrain(QuickMenuItem item, int by) {
+	if (item == QuickMenuItem::TrainWhat) {
+		const int count = QuickTraining::TYPES + static_cast<int>(trainer.plans.size());
+		do { // Empty plans can't be played.
+			quickMenu.what = (quickMenu.what + by + count) % count;
+		} while (quickMenu.what >= QuickTraining::TYPES && trainer.plans[quickMenu.what - QuickTraining::TYPES].steps.empty());
+	} else if (item == QuickMenuItem::TrainShots) {
+		do {
+			quickMenu.from = (quickMenu.from + by + 4) % 4;
+		} while ((quickMenu.from == 0 && trainer.quick.packs.empty() && trainer.quick.tags.empty()) ||
+			(quickMenu.from == 2 && favoritePresets().empty()));
+		quickMenu.counts = countQuick(quickTraining());
+	} else if (item == QuickMenuItem::TrainMinutes) {
+		const auto& all = QuickTraining::MINUTES;
+		const int count = static_cast<int>(std::size(all));
+		const int at = static_cast<int>(std::find(std::begin(all), std::end(all), quickMenu.minutes) - std::begin(all));
+		quickMenu.minutes = all[at == count ? 1 : (at + by + count) % count];
+	} else if (item == QuickMenuItem::TrainStart) {
+		bool started = false;
+		if (quickMenu.what >= QuickTraining::TYPES) {
+			trainer.plan = static_cast<size_t>(quickMenu.what - QuickTraining::TYPES);
+			trainer.quick.last = false;
+			playQuick = false;
+			started = startPlan();
+		} else if (QuickTraining::CanStart(quickMenu.what, quickMenu.counts)) {
+			auto quick = quickTraining();
+			const auto plan = QuickTraining::Make(quick, quickMenu.counts);
+			if (quickMenu.from != 0 && trainer.quick.type >= 0) { // The choice made in the settings stays.
+				quick.packs = trainer.quick.packs;
+				quick.tags = trainer.quick.tags;
+			}
+			started = startQuick(quick, plan);
+		}
+		quickMenu.open = quickMenu.open && !started;
+	} else {
+		quickMenu.training = false;
+		const auto rows = quickMenuRows();
+		for (size_t i = 0; i < rows.size(); i++) {
+			quickMenu.row = rows[i].item == QuickMenuItem::Training ? static_cast<int>(i) : quickMenu.row;
+		}
+	}
+}
+
 void CheckpointPlugin::quickMenuChange(int by) {
 	const auto rows = quickMenuRows();
 	const auto item = rows[std::min(static_cast<size_t>(quickMenu.row), rows.size() - 1)].item;
@@ -217,6 +311,10 @@ void CheckpointPlugin::quickMenuChange(int by) {
 	auto set = [this](const char* cvar, int value) { cvarManager->getCvar(cvar).setValue(std::to_string(value)); };
 	if (quickMenu.editing) {
 		quickMenuEdit(item, by);
+	} else if (quickMenu.training) {
+		quickMenuTrain(item, by);
+	} else if (item == QuickMenuItem::Training) {
+		openTrainingPage();
 	} else if (item == QuickMenuItem::Edit) {
 		quickMenu.editing = true;
 		quickMenu.row = 0;
@@ -275,14 +373,19 @@ void CheckpointPlugin::quickMenuChange(int by) {
 		infoRevision++;
 		infoChanged = true;
 	} else if (item == QuickMenuItem::Mirror) {
-		if (planRun.running() && planRun.step() < planSteps().size() && !playingPack() && planSteps()[planRun.step()].mirror >= 0) {
-			trainer.plans[trainer.plan].steps[planRun.step()].mirror = mirrorsLoads() ? 0 : 1; // Only this step.
+		auto* step = playedStep();
+		if (step && !step->pack() && step->mirror >= 0) {
+			step->mirror = mirrorsLoads() ? 0 : 1; // Only this step.
 			saveTrainer();
 		} else {
 			set("cpt_mirror_loads", !mirrorLoads);
 		}
 	} else if (item == QuickMenuItem::BallLands) {
 		set("cpt_reset_on_ball_ground", !resetOnBallGround);
+	} else if (item == QuickMenuItem::Variation && stepVary() >= 0) {
+		auto* step = playedStep();
+		step->vary = (step->vary + by + 4) % 4; // Only this step too.
+		saveTrainer();
 	} else if (item == QuickMenuItem::Variation) {
 		const int count = quickMenu.custom[0].empty() ? 4 : 5;
 		quickMenu.variation = static_cast<Variation::Amount>((quickMenu.variation + by + count) % count);
@@ -294,12 +397,6 @@ void CheckpointPlugin::quickMenuChange(int by) {
 		for (size_t i = 0; i < next.size(); i++) {
 			cvarManager->getCvar(Variation::NAMES[i]).setValue(next[i]);
 		}
-	} else if (item == QuickMenuItem::PlanName) {
-		size_t next = trainer.plan;
-		do { // Empty plans can't be played.
-			next = (next + trainer.plans.size() + by) % trainer.plans.size();
-		} while (trainer.plans[next].steps.empty() && next != trainer.plan);
-		trainer.plan = next; // Saved with the next change or session.
 	} else if (item == QuickMenuItem::SkipStep) {
 		quickMenu.open = false;
 		skipStep();
@@ -312,7 +409,8 @@ void CheckpointPlugin::quickMenuChange(int by) {
 		quickMenu.sure = true;
 	} else if (planRun.running()) {
 		planRun.stop();
-	} else if (planRun.paused() ? resumePlan() : startPlan()) {
+		saveReadyShots();
+	} else if (resumePlan()) {
 		quickMenu.open = false;
 	}
 }
@@ -327,7 +425,7 @@ void CheckpointPlugin::renderQuickMenu(CanvasWrapper canvas) {
 	Vector2 corner = { static_cast<int>(screen.X * 0.04f), static_cast<int>(screen.Y * 0.28f) };
 	const int column = static_cast<int>(130 * scale);
 	const auto& hints = quickMenu.hints; // The edit page works the same way.
-	std::string title = quickMenu.editing ? "Edit this shot" : "Quick menu";
+	std::string title = quickMenu.editing ? "Edit this shot" : quickMenu.training ? "Training" : "Quick menu";
 	const auto& car = latest.car.actorState;
 	if (quickMenu.editing && editingShot() && BallNudge::InsideCar(latest.ball.location, car.location, car.rotation.Pitch * CONST_UnrRotToRad,
 			car.rotation.Yaw * CONST_UnrRotToRad, car.rotation.Roll * CONST_UnrRotToRad)) {

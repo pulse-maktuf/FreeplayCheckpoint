@@ -35,6 +35,9 @@ std::string CheckpointPlugin::GetPluginName() {
 void CheckpointPlugin::runMenuAction(std::function<void()> action) {
 	gameWrapper->Execute([this, action](GameWrapper*) {
 		try {
+			if (!readyShots.empty()) { // The files may change now.
+				dropReadyShots();
+			}
 			action();
 			refreshMenuState();
 		} catch (const std::exception& e) {
@@ -106,6 +109,10 @@ void CheckpointPlugin::refreshMenuState() {
 	flushShotInfo(); // Only while the menu is open.
 	next.plans = trainer.plans;
 	next.plan = trainer.plan;
+	next.quick = trainer.quick;
+	if ((planRun.running() || planRun.paused()) && playedPlan()) {
+		next.playing = *playedPlan();
+	}
 	next.planRunning = planRun.running() || planRun.paused();
 	next.planPaused = planRun.paused();
 	next.planTravelling = planTrip.active();
@@ -146,7 +153,7 @@ void CheckpointPlugin::refreshMenuState() {
 	next.readyPacks = sharedMenuState.readyPacks;
 	next.training = sharedMenuState.training;
 	next.folder = sharedMenuState.folder;
-	next.tagged = sharedMenuState.tagged;
+	next.listed = sharedMenuState.listed;
 	next.packStatus = sharedMenuState.packStatus;
 	next.newPackPresets = sharedMenuState.newPackPresets;
 	next.heldButton = sharedMenuState.heldButton;

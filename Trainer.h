@@ -18,9 +18,22 @@ struct Step {
     std::string tags = {}; // Shots with these tags from every preset, then there is no preset.
     bool all = false; // They need all of the tags.
     int mirror = -1; // Randomly mirror the shots: 0 no, 1 yes, -1 for the usual setting.
+    int which = 0; // Practice::Which
+    int vary = -1; // Training variance: 0 no, 1 small, 2 medium, 3 large, -1 for the usual setting.
+    std::vector<std::string> packs = {}; // Several shot packs, then there is no preset. Shots with the tags join in.
     bool tagged() const { return !tags.empty(); }
     bool pack() const { return !code.empty(); }
-    bool finisher() const { return preset.empty() && !pack() && !tagged(); }
+    bool finisher() const { return preset.empty() && !pack() && !tagged() && packs.empty(); }
+    // Its shots are picked from a list, instead of one whole preset.
+    bool listed() const { return !pack() && !finisher() && (tagged() || !packs.empty() || which != 0); }
+    bool uses(const std::string& file) const { return preset == file || std::find(packs.begin(), packs.end(), file) != packs.end(); }
+    // One shot pack is just a preset.
+    void tidy() {
+        if (packs.size() == 1 && !tagged()) {
+            preset = packs.front();
+            packs.clear();
+        }
+    }
 };
 
 struct Plan {
@@ -31,6 +44,15 @@ struct Plan {
     int times = 0;       // How often to do it before the next one, 0 for as often as you like.
     int done = 0;
     bool finished() const { return times > 0 && done >= times; }
+};
+
+// The last choices for a quick training. Only these are kept, never a plan.
+struct Quick {
+    int type = -1; // QuickTraining::Type, -1 if there never was one.
+    int minutes = 15;
+    std::vector<std::string> packs;
+    std::string tags;
+    bool last = false; // Whether it was the last thing played, instead of a plan.
 };
 
 struct Day {
@@ -44,6 +66,7 @@ struct Data {
     std::vector<Plan> plans;
     std::size_t plan = 0; // The one in use.
     std::vector<Day> days; // Oldest first.
+    Quick quick;
 };
 
 inline constexpr std::size_t MaxSteps = 12;
@@ -229,12 +252,23 @@ inline std::string Encode(const Data& data) {
         if (p.times > 0 || p.done > 0) out << "times " << p.times << ' ' << p.done << '\n';
         for (const auto& s : p.steps) {
             if (s.pack()) out << "pack " << s.minutes << ' ' << s.code << ' ' << s.title << '\n';
-            else if (s.tagged()) out << "tags " << s.mode << ' ' << s.minutes << ' ' << s.all << ' ' << s.tags << '\n';
+            else if (!s.packs.empty()) {
+                out << "pool " << s.mode << ' ' << s.minutes << ' ' << s.all << ' ' << s.packs.front() << '\n'; // Older versions skip all of it.
+                for (std::size_t i = 1; i < s.packs.size(); ++i) out << "from " << s.packs[i] << '\n';
+                if (s.tagged()) out << "with " << s.tags << '\n';
+            } else if (s.tagged()) out << "tags " << s.mode << ' ' << s.minutes << ' ' << s.all << ' ' << s.tags << '\n';
             else if (s.finisher()) out << "missed " << s.minutes << '\n';
             else out << "step " << s.mode << ' ' << s.minutes << ' ' << s.preset << '\n';
-            if (s.learn >= 0 && (!s.preset.empty() || s.tagged())) out << "learn " << s.learn << '\n'; // Older versions skip it.
-            if (s.mirror >= 0 && !s.pack()) out << "mirror " << s.mirror << '\n'; // Last, for the same reason.
+            if (s.learn >= 0 && !s.pack() && !s.finisher()) out << "learn " << s.learn << '\n'; // Older versions skip it.
+            if (s.mirror >= 0 && !s.pack()) out << "mirror " << s.mirror << '\n'; // After it, for the same reason.
+            if (s.which != 0 && s.listed()) out << "which " << s.which << '\n'; // The newest are last.
+            if (s.vary >= 0 && !s.pack()) out << "vary " << s.vary << '\n';
         }
+    }
+    if (data.quick.type >= 0) {
+        out << "quick " << data.quick.type << ' ' << data.quick.minutes << ' ' << data.quick.last << '\n';
+        for (const auto& preset : data.quick.packs) out << "quickfrom " << preset << '\n';
+        if (!data.quick.tags.empty()) out << "quickwith " << data.quick.tags << '\n';
     }
     out << "use " << data.plan << '\n';
     for (const auto& d : data.days)
@@ -264,6 +298,36 @@ inline Data Decode(const std::string& text) {
             int mirror = 0;
             if (afterStep && fields >> mirror) data.plans.back().steps.back().mirror = mirror != 0 ? 1 : 0;
             added = afterStep;
+        } else if (kind == "which") {
+            int which = 0;
+            if (afterStep && fields >> which && which >= 0 && which <= 4) data.plans.back().steps.back().which = which;
+            added = afterStep;
+        } else if (kind == "vary") {
+            int vary = 0;
+            if (afterStep && fields >> vary && vary >= 0 && vary <= 3) data.plans.back().steps.back().vary = vary;
+            added = afterStep;
+        } else if (kind == "from" || kind == "with") {
+            std::string text;
+            fields.get();
+            std::getline(fields, text);
+            if (afterStep && !text.empty()) {
+                auto& step = data.plans.back().steps.back();
+                if (kind == "with") step.tags = text;
+                else step.packs.push_back(text);
+            }
+            added = afterStep;
+        } else if (kind == "quick") {
+            Quick q;
+            if ((fields >> q.type >> q.minutes >> q.last) && q.type >= 0 && q.type <= 3) {
+                q.minutes = std::min(std::max(q.minutes, 1), MaxMinutes);
+                data.quick = q;
+            }
+        } else if (kind == "quickfrom" || kind == "quickwith") {
+            std::string text;
+            fields.get();
+            std::getline(fields, text);
+            if (kind == "quickwith") data.quick.tags = text;
+            else if (!text.empty()) data.quick.packs.push_back(text);
         } else if (kind == "plan") {
             Plan p;
             fields.get();
@@ -280,13 +344,20 @@ inline Data Decode(const std::string& text) {
             data.plans.back().done = std::max(done, 0);
         } else if (kind == "use") {
             fields >> data.plan;
-        } else if (kind == "step" || kind == "missed" || kind == "pack" || kind == "tags") {
+        } else if (kind == "step" || kind == "missed" || kind == "pack" || kind == "tags" || kind == "pool") {
             Step s;
             if (kind == "step") {
                 if (!(fields >> s.mode >> s.minutes)) continue;
                 fields.get();
                 std::getline(fields, s.preset);
                 if (s.preset.empty() || s.mode < 0 || s.mode > 3) continue;
+            } else if (kind == "pool") {
+                std::string first;
+                if (!(fields >> s.mode >> s.minutes >> s.all)) continue;
+                fields.get();
+                std::getline(fields, first);
+                if (first.empty() || s.mode < 0 || s.mode > 3) continue;
+                s.packs = {first};
             } else if (kind == "tags") {
                 if (!(fields >> s.mode >> s.minutes >> s.all)) continue;
                 fields.get();

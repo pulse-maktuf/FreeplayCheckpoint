@@ -223,6 +223,9 @@ bool CheckpointPlugin::createEmptyPresetFile(
 }
 
 std::filesystem::path CheckpointPlugin::getPresetDirectory() {
+	if (!presetFolder.empty()) { // Asked for often. Checked again when the shot packs are listed.
+		return presetFolder;
+	}
 	auto presetDirectory =
 		gameWrapper->GetDataFolder()
 		/ PRESET_FOLDER_NAME
@@ -236,6 +239,8 @@ std::filesystem::path CheckpointPlugin::getPresetDirectory() {
 			"could not create shot pack directory: "
 			+ presetDirectory.string()
 		);
+	} else {
+		presetFolder = presetDirectory;
 	}
 
 	return presetDirectory;
@@ -307,6 +312,7 @@ std::filesystem::path CheckpointPlugin::getCurrentPresetPath() {
 
 std::vector<std::string> CheckpointPlugin::getPresetFiles() {
 	std::vector<std::string> presets;
+	presetFolder.clear();
 	auto presetDirectory = getPresetDirectory();
 
 	std::error_code ec;

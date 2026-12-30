@@ -211,7 +211,7 @@ void CheckpointPlugin::onLoad()
 
 	filenameCV.addOnValueChanged([this](const std::string &old, CVarWrapper now) {
 		const std::string filename = now.getStringValue();
-		const auto presets = getPresetFiles();
+		const auto presets = readyShots.count(filename) > 0 ? std::vector<std::string>{filename} : getPresetFiles();
 		if (std::find(presets.begin(), presets.end(), filename) == presets.end()) {
 			cvarManager->log("Freeplay Checkpoint Trainer: rejected nonexistent shot pack: " + filename);
 			now.setValue(old);
@@ -954,7 +954,11 @@ void CheckpointPlugin::switchPreset() {
 	const size_t count = checkpoints.size();
 	const auto key = onShot && shot < count ? ShotInfoStore::Fingerprint(checkpoints[shot]) : 0;
 	attempt.cancel();
-	flushShotInfo();
+	if (planRun.running() || preparing) {
+		keepShotsReady();
+	} else {
+		flushShotInfo();
+	}
 	curCheckpoint = 0;
 	triesAtShot = 0;
 	shotLoaded = false;
@@ -1005,7 +1009,7 @@ void CheckpointPlugin::loadShot(bool mirrored) {
     // Never apply unmirrored dodge direction/torque to a mirrored checkpoint.
     const DodgeHistoryState* dodge = !mirrored && curCheckpoint < checkpointDodge.size() &&
         checkpointDodge[curCheckpoint].valid ? &checkpointDodge[curCheckpoint] : nullptr;
-	const int vary = variedShots && curCheckpoint < shotInfo.size() ? shotInfo[curCheckpoint].vary : 0;
+	const int vary = playsVaried() && curCheckpoint < shotInfo.size() ? shotInfo[curCheckpoint].vary : 0;
 	const bool varied = vary > 0 && !dodge; // A flip in progress has to match its shot exactly.
 	if (varied) {
 		const auto any = [] { return rand() * 2.0f / RAND_MAX - 1.0f; };
@@ -1816,6 +1820,20 @@ void CheckpointPlugin::loadCheckpointFile() {
 	const auto path = getCurrentPresetPath();
 	loadedPreset = path;
 	std::error_code ec;
+	const auto ready = readyShots.find(path.filename().string());
+	if (ready != readyShots.end()) {
+		if (std::filesystem::last_write_time(path, ec) == ready->second.changed && !ec) {
+			auto shots = std::move(ready->second.shots);
+			infoChanged = ready->second.unsaved;
+			readyShots.erase(ready);
+			checkpoints = std::move(shots.shots);
+			checkpointDodge = std::move(shots.dodge);
+			locks = std::move(shots.locks);
+			shotInfo = std::move(shots.info);
+			return;
+		}
+		readyShots.erase(ready); // The file was replaced.
+	}
 	const bool exists = std::filesystem::exists(path, ec);
 	if (ec) {
 		cvarManager->log("Freeplay Checkpoint Trainer: could not check shot pack file: " + path.string());

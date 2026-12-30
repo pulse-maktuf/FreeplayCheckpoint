@@ -110,7 +110,7 @@ std::string CheckpointPlugin::shotNumber(size_t shot) {
 }
 
 bool CheckpointPlugin::leftOut(size_t shot) const {
-	return !variedShots && copyOf(shot) != shot;
+	return !playsVaried() && copyOf(shot) != shot;
 }
 
 // Shows the change right away.
@@ -131,7 +131,7 @@ void CheckpointPlugin::loadForPlay() {
 	finishAttempt();
 	updatePlan();
 	const bool finisher = playingFinisher() && !hasQuickCheckpoint && pickMissedShot();
-	std::vector<ShotInfo> without; // The same, but skips copies while varied shots are off.
+	std::vector<ShotInfo> without; // The same, but skips copies while shots don't vary.
 	for (size_t i = 0; i < shotInfo.size(); i++) {
 		if (leftOut(i)) {
 			if (without.empty()) {
@@ -146,7 +146,7 @@ void CheckpointPlugin::loadForPlay() {
 	if (!pick && triesAtShot == 0 && curCheckpoint < shotInfo.size()) { // Don't start on a skipped shot.
 		pick = !Practice::Eligible(shots, planMastery())[curCheckpoint];
 	}
-	const bool tagged = !finisher && playingTags() && !hasQuickCheckpoint && pickTagShot();
+	const bool tagged = !finisher && playingList() && !hasQuickCheckpoint && pickTagShot();
 	if (tagged) {
 		// Already picked.
 	} else if (finisher) {
@@ -259,8 +259,11 @@ void CheckpointPlugin::finishAttempt() {
 				const auto index = static_cast<size_t>(&info - shotInfo.data());
 				if (index < checkpoints.size()) {
 					Trainer::AddTry(missed, loadedPreset.filename().string(), ShotInfoStore::Fingerprint(checkpoints[index]), success);
-					if (playingTags()) {
+					if (playingList()) {
 						tagShots.played(loadedPreset.filename().string(), ShotInfoStore::Fingerprint(checkpoints[index]), success);
+					}
+					for (auto& list : stepShots) { // The next steps look at these scores.
+						list.played(loadedPreset.filename().string(), ShotInfoStore::Fingerprint(checkpoints[index]), success);
 					}
 				}
 				if (planRun.running()) {
@@ -316,6 +319,10 @@ void CheckpointPlugin::scoreAttempt(const ActorState& ball) {
 void CheckpointPlugin::flushShotInfo() {
 	if (!planRun.running()) { // A plan switches presets between tries, so write less.
 		flushHistory();
+	}
+	saveReadyShots();
+	if (!planRun.running() && !planRun.paused() && !preparing) {
+		readyShots.clear();
 	}
 	if (!infoChanged || loadedPreset.empty()) {
 		return;

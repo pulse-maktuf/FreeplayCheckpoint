@@ -3,6 +3,7 @@
 // Nothing is copied: the list only remembers where each shot is.
 #include "Practice.h"
 #include "ShotTags.h"
+#include <algorithm>
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -40,6 +41,17 @@ inline std::string Text(const std::string& tags, bool all) {
     return level.empty() ? other : other.empty() ? level + " shots" : level + ": " + other;
 }
 
+// 0 for easy, 1 for medium and 2 for hard: from the tag, or else from the name of the shot pack.
+inline int Level(const std::string& tags, const std::string& preset) {
+    const auto list = ShotTags::Split(tags);
+    for (int i = 0; i < 3; ++i) if (ShotTags::Has(list, ShotTags::Difficulty[i])) return i;
+    std::string name;
+    for (unsigned char c : preset) name += static_cast<char>(std::tolower(c));
+    for (const char* word : {"easy", "basic", "beginner"}) if (name.find(word) != std::string::npos) return 0;
+    for (const char* word : {"hard", "expert", "advanced"}) if (name.find(word) != std::string::npos) return 2;
+    return 1;
+}
+
 struct Shot {
     std::string preset;
     std::uint64_t key = 0;  // Fingerprint.
@@ -61,6 +73,60 @@ struct List {
         info.erase(info.begin() + static_cast<std::ptrdiff_t>(i));
         if (at > i) --at;
         if (at >= shots.size()) at = 0;
+    }
+    static constexpr std::size_t WarmUp = 10; // Few enough to get the hang of them.
+
+    // The easiest third, and of those some that belong together: next to each other in their
+    // packs. Which ones depends on random, so it isn't the same warm-up every day.
+    void keepEasy(double random) {
+        std::vector<std::size_t> order(shots.size());
+        std::vector<std::pair<int, double>> hard;
+        for (std::size_t i = 0; i < shots.size(); ++i) {
+            order[i] = i;
+            hard.push_back({Level(info[i].tags, shots[i].preset), Practice::Weight(info[i])});
+        }
+        std::stable_sort(order.begin(), order.end(), [&hard](std::size_t a, std::size_t b) { return hard[a] < hard[b]; });
+        order.resize(std::min(order.size(), std::max<std::size_t>(5, order.size() / 3)));
+        std::sort(order.begin(), order.end());
+        const std::size_t count = std::min(order.size(), WarmUp);
+        const std::size_t first = static_cast<std::size_t>(random * static_cast<double>(order.size() - count + 1));
+        List kept;
+        for (std::size_t i = first; i < first + count; ++i) kept.add(shots[order[i]], info[order[i]]);
+        *this = kept;
+    }
+    // New shots come from easy to hard.
+    void easyFirst() {
+        List sorted;
+        for (int level = 0; level < 3; ++level)
+            for (std::size_t i = 0; i < shots.size(); ++i)
+                if (Level(info[i].tags, shots[i].preset) == level) sorted.add(shots[i], info[i]);
+        *this = sorted;
+    }
+    // Leaves only the shots a step is about. Without new shots, the ones trained least.
+    // Without any of the others, every shot stays, so a step is never empty.
+    // random is from 0 up to but not including 1.
+    void keep(Practice::Which which, double random) {
+        if (which == Practice::EveryShot || shots.empty()) return;
+        if (which == Practice::EasyShots) { keepEasy(random); return; }
+        std::vector<bool> on(shots.size());
+        bool any = false;
+        for (std::size_t i = 0; i < shots.size(); ++i) {
+            on[i] = Practice::KindOf(info[i].tries, info[i].recentGoals()) == which;
+            any = any || on[i];
+        }
+        if (!any && which == Practice::NewShots) {
+            std::vector<int> tries;
+            for (const auto& i : info) tries.push_back(i.tries);
+            std::sort(tries.begin(), tries.end());
+            const int most = tries[std::min(tries.size() - 1, std::max<std::size_t>(5, tries.size() / 3) - 1)];
+            for (std::size_t i = 0; i < shots.size(); ++i) on[i] = info[i].tries <= most;
+            any = true;
+        }
+        if (!any) return;
+        List kept;
+        for (std::size_t i = 0; i < shots.size(); ++i) if (on[i]) kept.add(shots[i], info[i]);
+        *this = kept;
+        if (which == Practice::NewShots) easyFirst();
     }
     // random is from 0 up to but not including 1.
     void next(Practice::Mode mode, double random, int mastery) {

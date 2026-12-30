@@ -58,6 +58,15 @@ private:
     float at = 0.0f;
 };
 
+// Which shots a step of a plan is about. Every shot is new, inconsistent or known.
+enum Which { EveryShot = 0, NewShots = 1, InconsistentShots = 2, KnownShots = 3, EasyShots = 4 };
+
+// Known: at least 6 of the last 10 tries went well, or as many of the first ones.
+inline Which KindOf(int tries, int recentGoals) {
+    const int count = tries < 10 ? tries : 10;
+    return tries == 0 ? NewShots : recentGoals * 10 >= count * 6 ? KnownShots : InconsistentShots;
+}
+
 // How often a shot should come back: 1 if you never score it, down to a tenth.
 // Looks at the last 10 tries, so it follows your progress.
 inline double Weight(const ShotInfo& info) {

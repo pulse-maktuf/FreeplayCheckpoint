@@ -43,7 +43,7 @@ void CheckpointPlugin::refreshPanel(CanvasWrapper& canvas, double now) {
 	panel.line = static_cast<int>(19 * scale);
 	panel.texts.clear();
 
-	std::string name = step.pack() ? step.title : step.tagged() ? TagShots::Text(step.tags, step.all) : step.finisher() ? "Shots you missed" : std::filesystem::path(step.preset).stem().string();
+	std::string name = step.listed() && step.which != 0 ? QuickTraining::WhichName(step.which) : QuickTraining::Source(step);
 	const std::string shorter = ShotInfoStore::CleanName(name, 28);
 	name = shorter.size() < name.size() ? shorter + "..." : name;
 	const double total = step.minutes * 60.0;
@@ -68,12 +68,12 @@ void CheckpointPlugin::refreshPanel(CanvasWrapper& canvas, double now) {
 		panel.width = width(text, scale) + 2 * panel.pad;
 		panel.height = panel.line + panel.pad;
 	} else {
-		const std::string how = step.pack() ? "Training pack" : step.finisher() ? "Until each is fixed" : step.tagged() && step.mode == Practice::InOrder ? "In order, every pack" : modes[step.mode];
+		const std::string how = step.pack() ? "Training pack" : step.finisher() ? "Until each is fixed" : step.which != 0 ? ShotInfoStore::CleanName(QuickTraining::Source(step), 40) : step.listed() && step.mode == Practice::InOrder ? "In order, every pack" : modes[step.mode];
 		const std::string score = stepTries > 0 ? std::to_string(stepGoals) + " of " + std::to_string(stepTries) + ", " + percent : "No tries yet";
 		std::string learned;
 		if (step.finisher()) {
 			learned = std::to_string(missed.size()) + " left to fix";
-		} else if (step.tagged() && learnGoals() > 0) {
+		} else if (step.listed() && learnGoals() > 0) {
 			learned = std::to_string(tagShots.learned(learnGoals())) + " of " + std::to_string(tagShots.shots.size()) + " shots learned";
 		} else if (!step.pack() && learnGoals() > 0) {
 			if (panel.info != infoRevision || panel.shots != shotsRevision || panel.goals != learnGoals()) { // Big presets have many shots.

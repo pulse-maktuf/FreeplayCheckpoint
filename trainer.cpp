@@ -9,7 +9,9 @@
 #include "pch.h"
 #include "CheckpointPlugin.h"
 #include "PresetPack.h"
+#include <chrono>
 #include <ctime>
+#include <set>
 
 // Personal trainer: practice plan, history and learned shots. The plan moves
 // on when a try ends, so nothing here runs while driving.
@@ -60,10 +62,6 @@ void CheckpointPlugin::flushHistory() {
 	saveTrainer();
 }
 
-static std::string stepName(const Trainer::Step& step) {
-	return step.pack() ? step.title : step.tagged() ? TagShots::Text(step.tags, step.all) : step.finisher() ? "Shots you missed" : std::filesystem::path(step.preset).stem().string();
-}
-
 // Names end up in a text file with one item per line.
 static void cleanPlan(Trainer::Plan& plan) {
 	plan.name = ShotInfoStore::CleanName(plan.name, Trainer::MaxPlanName);
@@ -87,12 +85,28 @@ void CheckpointPlugin::addSharedPlans(const std::string& text, const std::map<st
 	for (auto& plan : shared) {
 		cleanPlan(plan);
 		auto& steps = plan.steps;
+		for (auto& step : steps) {
+			if (step.packs.empty()) {
+				continue;
+			}
+			std::vector<std::string> packs;
+			for (const auto& pack : step.packs) {
+				if (presets.count(pack) > 0) {
+					packs.push_back(presets.at(pack));
+				}
+			}
+			if (packs.empty() && !step.tagged()) {
+				step.preset = step.packs.front(); // Not in the file, so the step goes away below.
+			}
+			step.packs = packs;
+		}
 		steps.erase(std::remove_if(steps.begin(), steps.end(), [&presets](const Trainer::Step& s) {
 			return !s.preset.empty() && presets.count(s.preset) == 0; }), steps.end());
 		for (auto& step : steps) {
 			if (!step.preset.empty()) {
 				step.preset = presets.at(step.preset);
 			}
+			step.tidy();
 		}
 	}
 	shared.erase(std::remove_if(shared.begin(), shared.end(), [](const Trainer::Plan& p) { return p.steps.empty(); }), shared.end());
@@ -106,23 +120,49 @@ void CheckpointPlugin::addSharedPlans(const std::string& text, const std::map<st
 		return;
 	}
 	trainer.plan = first;
+	trainer.quick.last = false;
+	playQuick = false;
 	saveTrainer();
 	const auto& plan = trainer.plans[first];
 	planAdded = "added \"" + (plan.program.empty() ? plan.name : plan.program) + "\". It's ready on the Training tab";
 	report(planAdded);
 }
 
+// The training that is on, or that comes next. Null if there is none.
+const Trainer::Plan* CheckpointPlugin::playedPlan() const {
+	return playQuick ? &quickPlan : trainer.plan < trainer.plans.size() ? &trainer.plans[trainer.plan] : nullptr;
+}
+
 const std::vector<Trainer::Step>& CheckpointPlugin::planSteps() const {
 	static const std::vector<Trainer::Step> none;
-	return trainer.plan < trainer.plans.size() ? trainer.plans[trainer.plan].steps : none;
+	const auto* plan = playedPlan();
+	return plan ? plan->steps : none;
+}
+
+// The step that is on, to change it. Null without one.
+Trainer::Step* CheckpointPlugin::playedStep() {
+	if (!planRun.running() || planRun.step() >= planSteps().size()) {
+		return nullptr;
+	}
+	return &(playQuick ? quickPlan : trainer.plans[trainer.plan]).steps[planRun.step()];
+}
+
+// Training variance of the step that is on, -1 for the usual setting.
+int CheckpointPlugin::stepVary() const {
+	return planRun.running() && planRun.step() < planSteps().size() && !playingPack() ? planSteps()[planRun.step()].vary : -1;
+}
+
+// Whether shots that vary do so now. A step without variation shows them as they were saved.
+bool CheckpointPlugin::playsVaried() const {
+	return variedShots && stepVary() != 0;
 }
 
 bool CheckpointPlugin::playingFinisher() const {
 	return planRun.running() && planRun.step() < planSteps().size() && planSteps()[planRun.step()].finisher();
 }
 
-bool CheckpointPlugin::playingTags() const {
-	return planRun.running() && planRun.step() < planSteps().size() && planSteps()[planRun.step()].tagged();
+bool CheckpointPlugin::playingList() const {
+	return planRun.running() && planRun.step() < planSteps().size() && planSteps()[planRun.step()].listed();
 }
 
 bool CheckpointPlugin::playingPack() const {
@@ -140,7 +180,7 @@ bool CheckpointPlugin::mirrorsLoads() const {
 std::string CheckpointPlugin::stepMessage() const {
 	const auto& step = planSteps()[planRun.step()];
 	return "Step " + std::to_string(planRun.step() + 1) + " of " + std::to_string(planSteps().size()) + ": " +
-		stepName(step) + ", " + std::to_string(step.minutes) + (step.minutes == 1 ? " minute" : " minutes");
+		QuickTraining::StepName(step) + ", " + std::to_string(step.minutes) + (step.minutes == 1 ? " minute" : " minutes");
 }
 
 std::string CheckpointPlugin::planTimeLeft() const {
@@ -158,8 +198,9 @@ bool CheckpointPlugin::beginStep(size_t from) {
 			if (Trainer::PackCode(step.code).empty()) {
 				continue;
 			}
-		} else if (step.tagged()) {
-			tagShots = findTagShots(step);
+		} else if (step.listed()) {
+			tagShots = i < stepShots.size() ? stepShots[i] : findShots(step);
+			tagShots.keep(static_cast<Practice::Which>(step.which), rand() / (RAND_MAX + 1.0));
 			if (tagShots.empty()) {
 				continue;
 			}
@@ -172,7 +213,7 @@ bool CheckpointPlugin::beginStep(size_t from) {
 			}
 		} else {
 			if (std::find(presets.begin(), presets.end(), step.preset) == presets.end() ||
-				countShotsInFile(getPresetPath(step.preset)) <= 0) {
+				!hasShots(step.preset)) {
 				continue;
 			}
 			if (cvarManager->getCvar("cpt_filename").getStringValue() != step.preset) {
@@ -198,10 +239,11 @@ void CheckpointPlugin::nextStep() {
 		return;
 	}
 	planRun.stop();
+	saveReadyShots();
 	planSummary = planTries == 0 ? "" : std::to_string(planGoals) + " of " + std::to_string(planTries) + " tries, " +
 		std::to_string(planGoals * 100 / planTries) + "%";
-	shotMessage = "Plan finished. Well done!" + (planSummary.empty() ? "" : " You made " + planSummary);
-	if (planTries > 0 || planPacks > 0) {
+	shotMessage = std::string(playQuick ? "Training" : "Plan") + " finished. Well done!" + (planSummary.empty() ? "" : " You made " + planSummary);
+	if (!playQuick && (planTries > 0 || planPacks > 0)) {
 		const size_t next = Trainer::Finish(trainer.plans, trainer.plan);
 		if (next != trainer.plan) {
 			shotMessage += ". Next: " + trainer.plans[next].name;
@@ -238,7 +280,7 @@ bool CheckpointPlugin::pickMissedShot() {
 	while (!missed.empty()) {
 		const size_t next = Trainer::NextMissed(missed, loadedPreset.filename().string());
 		const auto shot = missed[next];
-		if (loadedPreset.filename().string() != shot.preset && countShotsInFile(getPresetPath(shot.preset)) > 0) {
+		if (loadedPreset.filename().string() != shot.preset && hasShots(shot.preset)) {
 			cvarManager->getCvar("cpt_filename").setValue(shot.preset);
 		}
 		if (loadedPreset.filename().string() == shot.preset) {
@@ -255,20 +297,41 @@ bool CheckpointPlugin::pickMissedShot() {
 	return false;
 }
 
-// Reads the small text files next to the presets, never the shots themselves.
-TagShots::List CheckpointPlugin::findTagShots(const Trainer::Step& step) {
+// The shots a step can use, from every shot pack it needs. Not for while driving.
+TagShots::List CheckpointPlugin::findShots(const Trainer::Step& step) {
 	flushShotInfo();
 	TagShots::List found;
 	const auto wanted = ShotTags::Split(step.tags);
 	for (const auto& preset : getPresetFiles()) {
-		const auto shots = ShotInfoStore::ReadAll(getPresetPath(preset));
+		const bool whole = step.uses(preset);
+		if (!whole && wanted.empty()) {
+			continue;
+		}
+		std::vector<std::pair<std::uint64_t, ShotInfo>> shots;
+		if (whole) { // Shots without scores or names aren't in the small text file.
+			const auto* ready = preset == loadedPreset.filename().string() ? nullptr : readyPreset(preset);
+			const auto& states = ready ? ready->shots.shots : checkpoints;
+			const auto& info = ready ? ready->shots.info : shotInfo;
+			if (ready || preset == loadedPreset.filename().string()) {
+				for (size_t i = 0; i < states.size() && i < info.size(); i++) {
+					shots.emplace_back(ShotInfoStore::Fingerprint(states[i]), info[i]);
+				}
+			}
+		} else {
+			shots = ShotInfoStore::ReadAll(getPresetPath(preset));
+		}
+		std::set<std::uint64_t> exact;
+		for (const auto& shot : shots) {
+			if (shot.second.vary == 0) {
+				exact.insert(shot.first);
+			}
+		}
 		for (size_t i = 0; i < shots.size(); i++) {
 			const auto& info = shots[i].second;
-			if (!variedShots && info.vary > 0 && std::any_of(shots.begin(), shots.end(), [&](const auto& other) {
-					return other.second.vary == 0 && other.first == shots[i].first; })) {
+			if ((!variedShots || step.vary == 0) && info.vary > 0 && exact.count(shots[i].first) > 0) {
 				continue; // A varied copy, and those are off.
 			}
-			if (!info.skip && !info.tags.empty() && TagShots::Match(ShotTags::Split(info.tags), wanted, step.all)) {
+			if (!info.skip && (whole || (!info.tags.empty() && TagShots::Match(ShotTags::Split(info.tags), wanted, step.all)))) {
 				found.add({preset, shots[i].first, i}, info);
 			}
 		}
@@ -276,11 +339,99 @@ TagShots::List CheckpointPlugin::findTagShots(const Trainer::Step& step) {
 	return found;
 }
 
+// ---- Shot packs in memory. A training can change between them after every try, and
+// reading or saving files then could make the game stutter on a slow PC.
+
+// Reads it if needed. Null if it can't be read, or if there is nothing in it.
+CheckpointPlugin::ReadyShots* CheckpointPlugin::readyPreset(const std::string& preset) {
+	const auto path = getPresetPath(preset);
+	std::error_code ec;
+	const auto changed = std::filesystem::last_write_time(path, ec);
+	const auto known = readyShots.find(preset);
+	if (known != readyShots.end() && !ec && known->second.changed == changed) {
+		return &known->second;
+	}
+	if (known != readyShots.end()) {
+		readyShots.erase(known); // The file was replaced.
+	}
+	ReadyShots next;
+	next.changed = changed;
+	if (ec || !isValidPresetFile(path) || !readPresetFile(path, next.shots) || next.shots.shots.empty()) {
+		return nullptr;
+	}
+	return &(readyShots[preset] = std::move(next));
+}
+
+bool CheckpointPlugin::hasShots(const std::string& preset) {
+	return readyShots.count(preset) > 0 || countShotsInFile(getPresetPath(preset)) > 0;
+}
+
+// Before a training starts: finds the shots of every step, and reads their shot packs.
+void CheckpointPlugin::prepareShots() {
+	dropReadyShots();
+	stepShots.clear();
+	for (const auto& step : planSteps()) {
+		stepShots.push_back(step.listed() ? findShots(step) : TagShots::List{});
+	}
+	readyStepShots();
+}
+
+// Opens every shot pack of the training that isn't in memory yet.
+void CheckpointPlugin::readyStepShots() {
+	std::set<std::string> needed;
+	for (const auto& list : stepShots) {
+		for (const auto& shot : list.shots) {
+			needed.insert(shot.preset);
+		}
+	}
+	for (const auto& step : planSteps()) {
+		if (!step.preset.empty()) {
+			needed.insert(step.preset);
+		}
+	}
+	for (const auto& preset : needed) {
+		if (preset != loadedPreset.filename().string()) {
+			readyPreset(preset);
+		}
+	}
+}
+
+// Instead of saving the scores of the open shot pack: another one is about to open.
+void CheckpointPlugin::keepShotsReady() {
+	const auto preset = loadedPreset.filename().string();
+	std::error_code ec;
+	const auto changed = std::filesystem::last_write_time(loadedPreset, ec);
+	if (preset.empty() || ec || checkpoints.empty()) {
+		flushShotInfo();
+		return;
+	}
+	auto& ready = readyShots[preset];
+	ready.shots = {std::move(checkpoints), std::move(checkpointDodge), std::move(locks), std::move(shotInfo)};
+	ready.changed = changed;
+	ready.unsaved = infoChanged;
+	infoChanged = false;
+}
+
+void CheckpointPlugin::saveReadyShots() {
+	for (auto& ready : readyShots) {
+		if (ready.second.unsaved && !ShotInfoStore::Save(getPresetPath(ready.first), ready.second.shots.shots, ready.second.shots.info)) {
+			cvarManager->log("Freeplay Checkpoint Trainer: could not save shot names and scores");
+		}
+		ready.second.unsaved = false;
+	}
+}
+
+// Before anything that changes files.
+void CheckpointPlugin::dropReadyShots() {
+	saveReadyShots();
+	readyShots.clear();
+}
+
 // Selects the current shot of the list, also in another preset. False if there are none left.
 bool CheckpointPlugin::goToTagShot() {
 	while (!tagShots.empty()) {
 		const auto shot = tagShots.shots[tagShots.at];
-		if (loadedPreset.filename().string() != shot.preset && countShotsInFile(getPresetPath(shot.preset)) > 0) {
+		if (loadedPreset.filename().string() != shot.preset && hasShots(shot.preset)) {
 			cvarManager->getCvar("cpt_filename").setValue(shot.preset);
 		}
 		if (loadedPreset.filename().string() == shot.preset) {
@@ -320,7 +471,7 @@ bool CheckpointPlugin::pickTagShot() {
 
 // Next and previous stay inside the shots of the step.
 bool CheckpointPlugin::stepTagShot(int by) {
-	if (!playingTags() || tagShots.empty()) {
+	if (!playingList() || tagShots.empty()) {
 		return false;
 	}
 	tagShots.step(by);
@@ -334,12 +485,16 @@ bool CheckpointPlugin::startPlan() {
 	finishAttempt();
 	planTries = planGoals = planPacks = 0;
 	planNotice.clear();
-	if (!beginStep(0)) {
+	preparing = true;
+	prepareShots();
+	const bool started = beginStep(0);
+	preparing = false;
+	if (!started) {
 		const auto& steps = planSteps();
 		const bool onlyMissed = !steps.empty() && std::all_of(steps.begin(), steps.end(),
 			[](const Trainer::Step& s) { return s.finisher(); });
 		const bool onlyTags = !steps.empty() && std::all_of(steps.begin(), steps.end(),
-			[](const Trainer::Step& s) { return s.tagged(); });
+			[](const Trainer::Step& s) { return s.tagged() && s.packs.empty(); });
 		report(onlyTags ? "no shots have those tags yet. Add tags on the Shots tab first" : onlyMissed ? "you have no missed shots to fix yet. Play some first" : "the plan needs a shot pack with shots in it, or a training pack");
 		return false;
 	}
@@ -370,11 +525,50 @@ void CheckpointPlugin::menuStartPlan(bool start) {
 	runMenuAction([this, start] {
 		if (!start) {
 			planRun.stop();
-			report("stopped the practice plan");
-		} else if (startPlan()) {
+			saveReadyShots();
+			report("stopped the training");
+			return;
+		}
+		playQuick = false;
+		trainer.quick.last = false;
+		if (startPlan()) {
 			report(planTrip.active() ? "the practice plan is on. Taking you there now" : "the practice plan is on. Close this menu and drive");
 		}
 	});
+}
+
+// Plays a plan that isn't saved. Only remembers the choices of a quick training.
+bool CheckpointPlugin::startQuick(const Trainer::Quick& quick, const Trainer::Plan& plan) {
+	planRun.stop();
+	quickPlan = plan;
+	cleanPlan(quickPlan);
+	playQuick = true;
+	if (quick.type >= 0) {
+		trainer.quick = quick;
+		trainer.quick.last = true;
+		saveTrainer();
+	}
+	return startPlan();
+}
+
+void CheckpointPlugin::menuStartQuick(const Trainer::Quick& quick, const Trainer::Plan& plan) {
+	runMenuAction([this, quick, plan] {
+		if (startQuick(quick, plan)) {
+			report(planTrip.active() ? "your training is on. Taking you there now" : "your training is on. Close this menu and drive");
+		}
+	});
+}
+
+// How many shots of each kind the choices give.
+QuickTraining::Counts CheckpointPlugin::countQuick(const Trainer::Quick& quick) {
+	Trainer::Step step;
+	step.packs = quick.packs;
+	step.tags = quick.tags;
+	QuickTraining::Counts counts;
+	for (const auto& info : findShots(step).info) {
+		counts.add(Practice::KindOf(info.tries, info.recentGoals()));
+	}
+	return counts;
 }
 
 void CheckpointPlugin::menuSkipStep() {
@@ -384,6 +578,7 @@ void CheckpointPlugin::menuSkipStep() {
 void CheckpointPlugin::menuSetPlans(const std::vector<Trainer::Plan>& plans, size_t current) {
 	runMenuAction([this, plans, current] {
 		planRun.stop(); // The steps may have moved.
+		playQuick = false;
 		trainer.plans = plans;
 		trainer.plan = current < plans.size() ? current : 0;
 		for (auto& plan : trainer.plans) {
@@ -406,21 +601,49 @@ void CheckpointPlugin::renamePlanPreset(const std::string& from, const std::stri
 		++it;
 	}
 	bool changed = false;
-	for (auto& plan : trainer.plans) {
+	const auto follow = [&](std::vector<std::string>& packs) {
+		const auto at = std::find(packs.begin(), packs.end(), from);
+		if (at == packs.end()) {
+			return false;
+		}
+		changed = true;
+		if (to.empty()) {
+			packs.erase(at);
+		} else {
+			*at = to;
+		}
+		return true;
+	};
+	follow(trainer.quick.packs);
+	const auto update = [&](Trainer::Plan& plan) {
 		auto& steps = plan.steps;
 		for (auto it = steps.begin(); it != steps.end();) {
-			if (it->preset != from) {
-				++it;
-				continue;
+			bool gone = false;
+			if (follow(it->packs)) {
+				gone = it->packs.empty() && !it->tagged();
+				it->tidy();
+			} else if (it->preset == from) {
+				changed = true;
+				it->preset = to;
+				gone = to.empty();
 			}
-			changed = true;
-			if (to.empty()) {
+			if (gone) {
 				planRun.stop();
-				it = steps.erase(it);
-			} else {
-				(it++)->preset = to;
 			}
+			it = gone ? steps.erase(it) : it + 1;
 		}
+	};
+	for (auto& plan : trainer.plans) {
+		update(plan);
+	}
+	update(quickPlan);
+	for (auto& list : stepShots) {
+		for (auto& shot : list.shots) {
+			shot.preset = shot.preset == from && !to.empty() ? to : shot.preset;
+		}
+	}
+	for (auto& shot : tagShots.shots) {
+		shot.preset = shot.preset == from && !to.empty() ? to : shot.preset;
 	}
 	if (changed) {
 		saveTrainer();
@@ -431,6 +654,13 @@ void CheckpointPlugin::renamePlanPreset(const std::string& from, const std::stri
 
 void CheckpointPlugin::forgetScores(const ShotInfoStore::ScoreBackup& reset) {
 	for (const auto& shot : reset.shots) {
+		for (auto& list : stepShots) {
+			for (size_t i = 0; i < list.shots.size(); i++) {
+				if (list.shots[i].preset == reset.preset && list.shots[i].key == shot.first) {
+					list.info[i].clearScores();
+				}
+			}
+		}
 		ghosts.erase(shot.first);
 		missed.erase(std::remove_if(missed.begin(), missed.end(), [&](const Trainer::Missed& m) {
 			return m.preset == reset.preset && m.shot == shot.first; }), missed.end());
@@ -534,19 +764,42 @@ void CheckpointPlugin::menuUndoReset() {
 	});
 }
 
-// Every shot with tags, for picking the tags of a step.
-void CheckpointPlugin::menuListTags() {
+// Every shot in every shot pack, for choosing what to train. Reads only the small text
+// files that changed, and never the shots themselves.
+void CheckpointPlugin::menuListShots() {
 	runMenuAction([this] {
 		flushShotInfo();
-		auto list = std::make_shared<std::vector<SettingsMenuTagged>>();
+		auto list = std::make_shared<std::vector<SettingsMenuListed>>();
+		const auto settled = std::filesystem::file_time_type::clock::now() - std::chrono::seconds(2); // See getPresetFiles().
 		for (const auto& preset : getPresetFiles()) {
-			for (const auto& shot : ShotInfoStore::ReadAll(getPresetPath(preset))) {
-				if (!shot.second.skip && !shot.second.tags.empty()) {
-					list->push_back({preset, ShotTags::Split(shot.second.tags)});
+			const auto path = getPresetPath(preset);
+			std::error_code ec, none;
+			const auto changed = std::filesystem::last_write_time(path, ec);
+			const auto scored = std::filesystem::last_write_time(ShotInfoStore::SidecarPath(path), none); // There may be none.
+			auto& known = listedShots[preset];
+			if (known.changed != changed || known.scored != scored || changed >= settled || (!none && scored >= settled)) {
+				known = {changed, scored, {}};
+				const auto shots = ShotInfoStore::ReadAll(path);
+				std::set<std::uint64_t> exact;
+				for (const auto& shot : shots) {
+					if (shot.second.vary == 0) {
+						exact.insert(shot.first);
+					}
+				}
+				for (const auto& shot : shots) {
+					const auto& info = shot.second;
+					if (!info.skip && (info.vary == 0 || exact.count(shot.first) == 0)) { // Without varied copies, like everywhere else.
+						known.shots.push_back({preset, ShotTags::Split(info.tags), Practice::KindOf(info.tries, info.recentGoals())});
+					}
+				}
+				const int count = countShotsInFile(path);
+				for (int i = static_cast<int>(shots.size()); i < count; i++) { // No names or scores yet.
+					known.shots.push_back({preset, {}, Practice::NewShots});
 				}
 			}
+			list->insert(list->end(), known.shots.begin(), known.shots.end());
 		}
 		std::lock_guard<std::mutex> lock(menuMutex);
-		sharedMenuState.tagged = list;
+		sharedMenuState.listed = list;
 	});
 }

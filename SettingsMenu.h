@@ -10,6 +10,7 @@
 
 #include "ShotPacks.h"
 #include "Trainer.h"
+#include "QuickTraining.h"
 #include "Variation.h"
 #include "ShotTags.h"
 #include <functional>
@@ -127,10 +128,11 @@ struct ShotEdit {
 	bool addSecond = false; // The shots stay exact, and each gets a copy after it that varies.
 };
 
-// A shot with tags, in any preset.
-struct SettingsMenuTagged {
+// A shot in any preset, without the ones that are skipped.
+struct SettingsMenuListed {
 	std::string preset;
 	std::vector<std::string> tags;
+	Practice::Which kind = Practice::NewShots;
 };
 
 // Copied from the game thread, so the menu never touches game state directly.
@@ -153,7 +155,9 @@ struct SettingsMenuState {
 	size_t plan = 0; // The one in use.
 	std::shared_ptr<const std::vector<SettingsMenuTraining>> training; // After menuListTraining().
 	std::shared_ptr<const SettingsMenuFolder> folder; // After menuListFolder().
-	std::shared_ptr<const std::vector<SettingsMenuTagged>> tagged; // After menuListTags().
+	std::shared_ptr<const std::vector<SettingsMenuListed>> listed; // After menuListShots().
+	Trainer::Quick quick; // The last choices.
+	Trainer::Plan playing; // The training that is on, which may not be a saved one.
 	bool planRunning = false; // Also while paused.
 	bool planPaused = false;
 	bool planTravelling = false; // The game is loading the place of the step.
@@ -215,6 +219,7 @@ public:
 	virtual void menuSkipStep() = 0;
 	virtual void menuSharePlans(const std::vector<size_t>& plans, const std::string& program, bool text) = 0;
 	virtual void menuStartPlan(bool start) = 0;
+	virtual void menuStartQuick(const Trainer::Quick& quick, const Trainer::Plan& plan) = 0; // Doesn't save the plan.
 	virtual void menuCopyText() = 0;
 	virtual void menuPasteText() = 0;
 	virtual void menuOpenCoaching() = 0;
@@ -224,7 +229,7 @@ public:
 	virtual void menuAddReadyPack(size_t index) = 0;
 	virtual void menuResumePlan() = 0;
 	virtual void menuListTraining() = 0;
-	virtual void menuListTags() = 0;
+	virtual void menuListShots() = 0;
 	virtual void menuImportTraining(const std::string& code, const std::string& file) = 0;
 
 	virtual void menuUseRecommendedControls() = 0;
@@ -247,7 +252,15 @@ private:
 	void trainingTab(SettingsMenuHost& host);
 	void planSection(SettingsMenuHost& host);
 	void planRunning(SettingsMenuHost& host);
-	bool planTemplates(SettingsMenuHost& host);
+	void refreshShots(SettingsMenuHost& host);
+	void quickSection(SettingsMenuHost& host);
+	bool shotPicker(SettingsMenuHost& host, std::vector<std::string>& packs, std::vector<std::string>& tags, float height);
+	bool tagChips(std::vector<std::string>& picked, float right);
+	bool packsStepPopup(SettingsMenuHost& host, std::vector<Trainer::Step>& steps);
+	void setDraft(const Trainer::Plan& plan, const std::string& name);
+	void draftSection(SettingsMenuHost& host);
+	void planList(SettingsMenuHost& host);
+	void startButton(const char* label, bool ready, const std::function<void()>& start);
 	bool planSteps(SettingsMenuHost& host, std::vector<Trainer::Step>& steps);
 	bool trainingPopup(std::vector<Trainer::Step>& steps);
 	bool tagsPopup(std::vector<Trainer::Step>& steps);
@@ -316,7 +329,22 @@ private:
 	bool allTags = false;
 	int minutesRow = -1; // Step whose minutes are being changed; applied when done.
 	int minutesValue = 0;
-	std::string planPreset; // For a new plan, "" for the one in use.
+	int customTab = -1; // On the Training tab: 0 = quick training, 1 = custom training.
+	size_t knownPlans = 0;
+	Trainer::Quick quick; // The choices on the quick tab. The type is -1 until one is clicked.
+	std::vector<std::string> quickTags;
+	bool quickReady = false;
+	QuickTraining::Counts quickCounts; // For these choices, counted again when they change:
+	const void* countedList = nullptr;
+	std::vector<std::string> countedPacks, countedTags;
+	int listFrame = -10; // When the Training tab was last on screen.
+	std::vector<std::string> listPresets;
+	bool listUndo = false;
+	Trainer::Plan draft; // A new plan, until it's saved.
+	bool drafting = false;
+	bool onDraft = false; // Whether it's the one on screen.
+	std::vector<std::string> stepPacks, stepTags; // While choosing the shots of a step.
+	bool goToTraining = false; // Switch to the Training tab.
 	char planName[41] = "";
 	char planAbout[201] = "";
 	int planTimes = 0;
