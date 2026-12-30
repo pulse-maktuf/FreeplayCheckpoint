@@ -33,6 +33,30 @@ int main() {
     assert(!CanStart(Inconsistent, {5, 0, 5}) && CanStart(New, {0, 0, 5}) && !CanStart(Mix, {}));
     assert(Suggested({5, 0, 0}) == New && Suggested({5, 1, 0}) == Full);
 
+    const auto share = [](std::vector<int> types, int minutes) { return Share(types, minutes); };
+    using V = std::vector<int>;
+    assert(share({New, Full}, 15) == V({5, 10}) && share({New, Full}, 25) == V({12, 13}) && share({New, Full}, 40) == V({20, 20}));
+    assert(share({New, Inconsistent}, 25) == V({13, 12}) && share({New, Full, Mix}, 25) == V({8, 10, 7}) && share({Full}, 10) == V({10}));
+    assert(!Fits({New, Full}, 10) && Fits({Full}, 10) && Fits({New, Mix, Inconsistent}, 10) && Fits({New, Full}, 15));
+    for (const int minutes : MINUTES) // Every way to combine them adds up.
+        for (int code = 0; code < 256; ++code) {
+            V types;
+            for (int i = 0, rest = code; i < 4; ++i, rest /= 4) if (!Has(types, rest % 4)) types.push_back(rest % 4);
+            if (!Fits(types, minutes)) continue;
+            auto several = quick;
+            several.type = types[0];
+            several.then.assign(types.begin() + 1, types.end());
+            several.minutes = minutes;
+            const auto plan = Make(several, {5, 5, 5});
+            int total = 0;
+            for (const auto& step : plan.steps) total += step.minutes;
+            assert(total == minutes && plan.steps.size() == types.size() + (Has(types, Full) ? 3 : 0) && plan.steps.size() <= Trainer::MaxSteps);
+            assert(plan.name.size() <= Trainer::MaxPlanName);
+            Trainer::Data saved;
+            saved.quick = several;
+            assert(Trainer::Decode(Trainer::Encode(saved)).quick.then == several.then);
+        }
+
     TagShots::List all;
     auto add = [&](const char* preset, std::uint64_t key, const char* tags, int tries, int goals) {
         ShotInfo info;

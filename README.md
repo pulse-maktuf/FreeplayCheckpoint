@@ -128,12 +128,13 @@ Point at the `(?)` next to a setting to see what it does.
   - **Flip** sets whether you start with a flip, like after a flip reset.
   - **Go to** loads a shot, so you can check which one it is.
 - **Training**:
-  - **Quick training**: four columns. Pick what to train (new shots, inconsistent shots, a mix or a full session), whole
+  - **Quick training**: four columns. Pick what to train (a full session, inconsistent shots, a mix or new shots; click several to play
+    them in that order and share the minutes), whole
     blocks or single shot packs, the minutes and how hard the shots may get. Tags are optional and leave only shots with them. Nothing is saved as a plan. A shot is new until you try it, and
     inconsistent while you make less than 60% of its last 10 tries. **Full session** starts with the easiest shots without
     variation and ends with random shots, more variation and mirroring. **Customize** turns it into your own plan.
   - **My plans**: your own plans, also in four columns: the steps, the shots of the selected step, how it is played, and the
-    whole plan. Saved plans are in the list at the top. A plan plays shot packs one after another, each for the minutes you pick. Only time spent
+    whole plan. Select several steps with Shift or Ctrl to change how they are played, move or remove them together. Saved plans are in the list at the top. A plan plays shot packs one after another, each for the minutes you pick. Only time spent
     practicing counts, so the plan waits while the game is paused. Keep up to 20. New plans are
     only saved with **Save**.
   - A step can use several shot packs, up to a difficulty. It plays all of their shots (in order, random, or missed ones more), or

@@ -260,7 +260,7 @@ private:
 	void planRunning(SettingsMenuHost& host);
 	void refreshShots(SettingsMenuHost& host);
 	void quickSection(SettingsMenuHost& host);
-	void shotPicker(SettingsMenuHost& host, std::vector<std::string>& packs, std::vector<std::string>& tags, float height, bool* all = nullptr);
+	void shotPicker(SettingsMenuHost& host, std::vector<std::string>& packs, std::vector<std::string>& tags, float height, bool* all = nullptr, int* cap = nullptr);
 	void capPicker(int& cap, float width);
 	bool tagChips(std::vector<std::string>& picked, float right, const std::vector<std::string>* within = nullptr);
 	void setDraft(const Trainer::Plan& plan, const std::string& name);
@@ -272,7 +272,12 @@ private:
 	bool stepHow(SettingsMenuHost& host, std::vector<Trainer::Step>& steps);
 	bool planOverview(SettingsMenuHost& host, Trainer::Plan& plan, bool unsaved);
 	void resultPopup(SettingsMenuHost& host);
+	void selectStep(size_t step, size_t count);
+	void clickStep(size_t step);
+	bool applyMinutes(std::vector<Trainer::Step>& steps);
 	std::string firstPack();
+	bool hasPack(const std::string& preset);
+	bool packGone(const Trainer::Step& step);
 	void moreTimeButton(SettingsMenuHost& host);
 	void startButton(const char* label, bool ready, const std::function<void()>& start, float width = 0);
 	bool pickTraining(const char* popup, const char* text, bool import, SettingsMenuTraining& picked);
@@ -334,7 +339,9 @@ private:
 	char importPath[8192] = "";
 	char presetSearch[64] = "";
 	char trainingSearch[64] = "";
-	size_t stepAt = 0; // The step that is being edited.
+	size_t stepAt = 0; // The step that is being edited: the last one that was clicked.
+	std::vector<bool> stepsOn; // All that are selected.
+	std::vector<size_t> minutesFor; // Steps that get the minutes below.
 	int stepsOf = -2; // Its plan, -1 for the new one.
 	int pickedPlan = -1; // In the list of plans.
 	int loadedStep = -1, loadedPlan = -2; // What the shots below were read from.

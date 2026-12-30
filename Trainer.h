@@ -51,6 +51,7 @@ struct Plan {
 // The last choices for a quick training. Only these are kept, never a plan.
 struct Quick {
     int type = -1; // QuickTraining::Type, -1 if there never was one.
+    std::vector<int> then; // More of them, played after it in this order.
     int minutes = 15;
     std::vector<std::string> packs;
     std::string tags;
@@ -324,6 +325,11 @@ inline std::string Encode(const Data& data) {
     }
     if (data.quick.type >= 0) {
         out << "quick " << data.quick.type << ' ' << data.quick.minutes << ' ' << data.quick.last << '\n';
+        if (!data.quick.then.empty()) {
+            out << "quickthen";
+            for (const int type : data.quick.then) out << ' ' << type;
+            out << '\n';
+        }
         for (const auto& preset : data.quick.packs) out << "quickfrom " << preset << '\n';
         if (!data.quick.tags.empty()) out << "quickwith " << data.quick.tags << '\n';
         out << "quickhow " << data.quick.cap << ' ' << data.quick.vary << ' ' << data.quick.mirror << '\n';
@@ -384,6 +390,10 @@ inline Data Decode(const std::string& text) {
                 q.minutes = std::min(std::max(q.minutes, 1), MaxMinutes);
                 data.quick = q;
             }
+        } else if (kind == "quickthen") {
+            auto& then = data.quick.then;
+            for (int type; data.quick.type >= 0 && fields >> type;)
+                if (type >= 0 && type <= 3 && type != data.quick.type && std::find(then.begin(), then.end(), type) == then.end()) then.push_back(type);
         } else if (kind == "quickhow") {
             int cap = 2, vary = -1, mirror = -1;
             if (fields >> cap >> vary >> mirror) {

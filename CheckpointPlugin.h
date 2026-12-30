@@ -474,7 +474,7 @@ private:
 		bool open = false;
 		bool editing = false; // The page for changing the shot.
 		bool training = false; // The page for starting a training.
-		int what = 0; // QuickTraining::Type, and after those the plans.
+		int what = 0; // QuickTraining::Type, and after those the plans. -1 for several types together.
 		int from = 0; // Where a quick training gets its shots. See quickTraining().
 		int minutes = 15;
 		QuickTraining::Counts counts; // Of those shots.

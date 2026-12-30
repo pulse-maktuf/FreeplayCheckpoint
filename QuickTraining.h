@@ -10,6 +10,41 @@ namespace QuickTraining {
 enum Type { New = 0, Inconsistent = 1, Mix = 2, Full = 3 };
 constexpr int TYPES = 4;
 constexpr int MINUTES[] = {10, 15, 25, 40};
+constexpr int ORDER[TYPES] = {Full, Inconsistent, Mix, New}; // As they are listed. The numbers above are saved.
+constexpr int FullMinutes = 10; // A full session needs this many.
+
+// Everything that was picked, in the order it's played.
+inline std::vector<int> Types(const Trainer::Quick& quick) {
+    std::vector<int> types{quick.type};
+    types.insert(types.end(), quick.then.begin(), quick.then.end());
+    return types;
+}
+inline bool Has(const std::vector<int>& types, int type) { return std::find(types.begin(), types.end(), type) != types.end(); }
+// Next to a full session there must be time left for the others.
+inline bool Fits(const std::vector<int>& types, int minutes) { return types.size() < 2 || !Has(types, Full) || minutes > FullMinutes; }
+
+// The same minutes for each, but at least 10 for a full session.
+inline std::vector<int> Share(const std::vector<int>& types, int minutes) {
+    int left = minutes, others = static_cast<int>(types.size());
+    int full = 0;
+    if (Has(types, Full)) {
+        full = others == 1 ? minutes : std::max(FullMinutes, (minutes + others - 1) / others);
+        left -= full;
+        others--;
+    }
+    std::vector<int> shares;
+    for (const int type : types) {
+        if (type == Full) {
+            shares.push_back(full);
+            continue;
+        }
+        const int share = std::max((left + others - 1) / others, 1);
+        shares.push_back(share);
+        left -= share;
+        others--;
+    }
+    return shares;
+}
 
 inline const char* Name(int type) {
     constexpr const char* names[TYPES] = {"New shots", "Inconsistent shots", "Mix", "Full session"};
@@ -50,9 +85,14 @@ inline int Suggested(const Counts& shots) { return shots.inconsistent + shots.kn
 
 inline bool CanStart(int type, const Counts& shots) { return type == Inconsistent ? shots.inconsistent > 0 : shots.all() > 0; }
 
+// Inconsistent shots can also come from what is trained before them.
+inline bool CanStart(const Trainer::Quick& quick, const Counts& shots) {
+    return CanStart(quick.type, shots) && Fits(Types(quick), quick.minutes);
+}
+
 // A full session starts easy and without any variation, then brings different shots, then a
 // little variation, and ends with a lot of it. The minutes always add up.
-inline Trainer::Plan Make(const Trainer::Quick& quick, const Counts& shots) {
+inline Trainer::Plan MakeOne(const Trainer::Quick& quick, const Counts& shots) {
     struct Part { int share; Practice::Which which; Practice::Mode mode; int vary = -1; int mirror = -1; };
     std::vector<Part> parts;
     if (quick.type == New) parts = {{1, Practice::NewShots, Practice::InOrder}};
@@ -84,6 +124,22 @@ inline Trainer::Plan Make(const Trainer::Quick& quick, const Counts& shots) {
         plan.steps.push_back(step);
         before = until;
     }
+    return plan;
+}
+
+inline Trainer::Plan Make(const Trainer::Quick& quick, const Counts& shots) {
+    const auto types = Types(quick);
+    const auto minutes = Share(types, quick.minutes);
+    Trainer::Plan plan;
+    for (std::size_t i = 0; i < types.size(); ++i) {
+        auto one = quick;
+        one.type = types[i];
+        one.minutes = minutes[i];
+        const auto part = MakeOne(one, shots);
+        plan.steps.insert(plan.steps.end(), part.steps.begin(), part.steps.end());
+        plan.name += (i > 0 ? " + " : "") + part.name;
+    }
+    if (types.size() > 2) plan.name = "Quick training";
     return plan;
 }
 

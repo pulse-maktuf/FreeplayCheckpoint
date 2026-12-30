@@ -127,9 +127,11 @@ std::vector<CheckpointPlugin::QuickMenuRow> CheckpointPlugin::quickMenuRows() {
 	if (quickMenu.training) {
 		const bool plan = quickMenu.what >= QuickTraining::TYPES;
 		const auto& counts = quickMenu.counts;
+		const bool several = quickMenu.what < 0; // The ones picked together in the settings.
 		const int shots = quickMenu.what == QuickTraining::New ? counts.fresh : quickMenu.what == QuickTraining::Inconsistent ? counts.inconsistent : counts.all();
 		rows.push_back({QuickMenuItem::Back, "Back", "Quick menu"});
 		rows.push_back({QuickMenuItem::TrainWhat, "Training", plan ? trainer.plans[quickMenu.what - QuickTraining::TYPES].name :
+			several ? QuickTraining::Make(trainer.quick, counts).name :
 			QuickTraining::Name(quickMenu.what) + std::string(" (") + std::to_string(shots) + ")"});
 		if (!plan) {
 			static const char* from[] = {"Your last choice", "This shot pack", "My favorites", "All shot packs"};
@@ -138,7 +140,7 @@ std::vector<CheckpointPlugin::QuickMenuRow> CheckpointPlugin::quickMenuRows() {
 			rows.push_back({QuickMenuItem::TrainLevel, "Difficulty", caps[quickMenu.cap]});
 			rows.push_back({QuickMenuItem::TrainMinutes, "Minutes", std::to_string(quickMenu.minutes)});
 		}
-		rows.push_back({QuickMenuItem::TrainStart, "Start", plan || QuickTraining::CanStart(quickMenu.what, counts) ? "Go" :
+		rows.push_back({QuickMenuItem::TrainStart, "Start", plan || QuickTraining::CanStart(quickTraining(), counts) ? "Go" :
 			counts.all() == 0 ? "No shots here" : "None yet, train new shots first"});
 		return rows;
 	}
@@ -240,6 +242,10 @@ std::vector<std::string> CheckpointPlugin::favoritePresets() {
 Trainer::Quick CheckpointPlugin::quickTraining() {
 	Trainer::Quick quick;
 	quick.type = quickMenu.what;
+	if (quickMenu.what < 0) {
+		quick.type = trainer.quick.type;
+		quick.then = trainer.quick.then;
+	}
 	quick.minutes = quickMenu.minutes;
 	quick.cap = quickMenu.cap;
 	quick.vary = trainer.quick.vary;
@@ -263,15 +269,27 @@ void CheckpointPlugin::openTrainingPage() {
 	quickMenu.counts = countQuick(quickTraining());
 	const bool plan = !trainer.quick.last && trainer.plan < trainer.plans.size() && !trainer.plans[trainer.plan].steps.empty();
 	quickMenu.what = plan ? QuickTraining::TYPES + static_cast<int>(trainer.plan) :
-		trainer.quick.type >= 0 ? trainer.quick.type : QuickTraining::Suggested(quickMenu.counts);
+		!trainer.quick.then.empty() ? -1 : trainer.quick.type >= 0 ? trainer.quick.type : QuickTraining::Suggested(quickMenu.counts);
 }
 
 void CheckpointPlugin::quickMenuTrain(QuickMenuItem item, int by) {
 	if (item == QuickMenuItem::TrainWhat) {
-		const int count = QuickTraining::TYPES + static_cast<int>(trainer.plans.size());
-		do { // Empty plans can't be played.
-			quickMenu.what = (quickMenu.what + by + count) % count;
-		} while (quickMenu.what >= QuickTraining::TYPES && trainer.plans[quickMenu.what - QuickTraining::TYPES].steps.empty());
+		std::vector<int> all;
+		if (!trainer.quick.then.empty()) {
+			all.push_back(-1);
+		}
+		all.insert(all.end(), std::begin(QuickTraining::ORDER), std::end(QuickTraining::ORDER));
+		for (size_t i = 0; i < trainer.plans.size(); i++) {
+			if (!trainer.plans[i].steps.empty()) { // Empty plans can't be played.
+				all.push_back(QuickTraining::TYPES + static_cast<int>(i));
+			}
+		}
+		const int count = static_cast<int>(all.size());
+		const int at = static_cast<int>(std::find(all.begin(), all.end(), quickMenu.what) - all.begin());
+		quickMenu.what = all[at == count ? 0 : (at + by + count) % count];
+		if (!QuickTraining::Fits(QuickTraining::Types(quickTraining()), quickMenu.minutes)) {
+			quickMenu.minutes = trainer.quick.minutes;
+		}
 	} else if (item == QuickMenuItem::TrainShots) {
 		do {
 			quickMenu.from = (quickMenu.from + by + 4) % 4;
@@ -286,6 +304,9 @@ void CheckpointPlugin::quickMenuTrain(QuickMenuItem item, int by) {
 		const int count = static_cast<int>(std::size(all));
 		const int at = static_cast<int>(std::find(std::begin(all), std::end(all), quickMenu.minutes) - std::begin(all));
 		quickMenu.minutes = all[at == count ? 1 : (at + by + count) % count];
+		if (!QuickTraining::Fits(QuickTraining::Types(quickTraining()), quickMenu.minutes)) {
+			quickMenu.minutes = all[by < 0 ? count - 1 : 1]; // Too short for these together.
+		}
 	} else if (item == QuickMenuItem::TrainStart) {
 		bool started = false;
 		if (quickMenu.what >= QuickTraining::TYPES) {
@@ -293,7 +314,7 @@ void CheckpointPlugin::quickMenuTrain(QuickMenuItem item, int by) {
 			trainer.quick.last = false;
 			playQuick = false;
 			started = startPlan();
-		} else if (QuickTraining::CanStart(quickMenu.what, quickMenu.counts)) {
+		} else if (QuickTraining::CanStart(quickTraining(), quickMenu.counts)) {
 			auto quick = quickTraining();
 			const auto plan = QuickTraining::Make(quick, quickMenu.counts);
 			if (quickMenu.from != 0 && trainer.quick.type >= 0) { // The choice made in the settings stays.
