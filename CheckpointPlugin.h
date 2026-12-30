@@ -38,6 +38,7 @@
 #include "OverlayInputProtocol.h"
 #include "FlipAngleBridge.h"
 #include "bakkesmod/wrappers/GameObject/CarWrapper.h"
+#include <atomic>
 #include <chrono>
 #include <cstdint>
 #include "PhysicsInputPairing.h"
@@ -464,6 +465,7 @@ private:
 	void pausePlan(const std::string& why);
 	void planLeft();
 	void followPause();
+	void holdForMenu();
 	bool gamePaused = false;
 	bool planClockStopped = false; // Also while the quick menu is open.
 	NextTryTimer nextTry;
@@ -787,6 +789,8 @@ private:
 
 	SettingsMenu settingsMenu; // Render thread only.
 	double lastMenuRefresh = -1.0;
+	std::atomic<double> menuDrawnAt{ -1.0 }; // The settings are on screen as long as this keeps up.
+	bool menuShown = false;
 	std::mutex menuMutex; // Guards the two members below.
 	SettingsMenuState sharedMenuState;
 	int captureId = 0;

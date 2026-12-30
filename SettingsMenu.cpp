@@ -3601,7 +3601,7 @@ void SettingsMenu::planRunning(SettingsMenuHost& host) {
 		host.menuStartPlan(false);
 	}
 	ImGui::TextDisabled(state.planPaused ? "You left, so your training is waiting for you." :
-		"Close this menu and drive. Only the time you are practicing counts.");
+		"Your training waits while this menu is open. Close it and drive to go on.");
 }
 
 void SettingsMenu::importButton(SettingsMenuHost& host, const char* label) {

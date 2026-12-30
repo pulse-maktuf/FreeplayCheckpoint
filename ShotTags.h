@@ -10,10 +10,10 @@
 namespace ShotTags {
 constexpr const char* Difficulty[] = {"Easy", "Medium", "Hard"};
 constexpr const char* Common[] = { // The ones everybody starts with. All of them can be deleted.
-    "Fast aerial", "Single jump", "Speed flip", "Half flip", "Flip cancel", "Stall", "Wave dash", "Freestyle", "Ceiling shot", "Pinch",
-    "Power shot", "Dribble", "Air dribble", "Double tap", "Spinning", "Flick", "Musty", "Beautiful musty", "Pre-flip", "Scoop",
-    "Flip reset", "Pop reset", "Rapid reset", "Heli reset", "BB reset", "Maktuf", "Redirect", "Backboard read", "Corner read",
-    "Sidewall read", "Psycho", "Clear", "Reset to neutral", "Finish"};
+    "Dribble", "Single jump", "Fast aerial", "Power shot", "Air dribble", "Neutral position", "Flip reset", "Ceiling shot",
+    "Reset to neutral", "Rapid reset", "Speed flip", "Half flip", "Flip cancel", "Stall", "Wave dash", "Freestyle", "Pinch",
+    "Double tap", "Spinning", "Flick", "Pre-flip", "Scoop", "Musty", "Backboard read", "Sidewall read", "Redirect",
+    "Corner read", "Psycho", "Pop reset", "Heli reset", "BB reset", "Maktuf", "Beautiful musty", "Clear", "Finish"};
 constexpr std::size_t MaxTag = 30, MaxKnown = 200;
 using List = std::vector<std::string>;
 

@@ -82,15 +82,15 @@ int main() {
         std::filesystem::create_directories(folder);
         const auto file = folder / "tags.txt";
         List k = ReadKnown(file);
-        assert(k.size() == 34 && k.front() == "Fast aerial" && k.back() == "Finish");
+        assert(k.size() == 35 && k.front() == "Dribble" && k.back() == "Finish");
         for (const auto& tag : k) assert(Clean(tag) == tag && Find(k, tag) == static_cast<std::size_t>(&tag - k.data())); // None twice.
-        PlaceKnown(k, "clear", "Fast aerial");
-        assert(k.size() == 34 && k[0] == "Clear" && k[1] == "Fast aerial");
+        PlaceKnown(k, "clear", "Dribble");
+        assert(k.size() == 35 && k[0] == "Clear" && k[1] == "Dribble");
         PlaceKnown(k, "Clear", "Clear");
         PlaceKnown(k, "Clear", "gone");
         assert(k.back() == "Clear");
         PlaceKnown(k, "Mine", "Stall");
-        assert(k.size() == 35 && Find(k, "Mine") + 1 == Find(k, "Stall"));
+        assert(k.size() == 36 && Find(k, "Mine") + 1 == Find(k, "Stall"));
         assert(WriteKnown(file, k) && ReadKnown(file) == k && WriteKnown(file, {}) && ReadKnown(file).empty()); // All deleted stays that way.
         assert(Clean("  a, b ") == "a  b" && Clean("easy").empty() && Clean(" ").empty() && Clean(std::string(50, 'x')).size() == MaxTag);
         assert(Clean(std::string(29, 'x') + "\xC3\xA9") == std::string(29, 'x'));

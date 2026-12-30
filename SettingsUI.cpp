@@ -18,6 +18,7 @@
 // thread, so every change runs on the game thread through runMenuAction().
 
 void CheckpointPlugin::RenderSettings() {
+	menuDrawnAt = steadySeconds();
 	const double now = ImGui::GetTime();
 	if (now - lastMenuRefresh > 0.5 || now < lastMenuRefresh) {
 		lastMenuRefresh = now;

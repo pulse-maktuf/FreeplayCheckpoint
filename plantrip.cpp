@@ -176,11 +176,35 @@ void CheckpointPlugin::pausePlan(const std::string& why) {
 	showPlanNotice(why + ". Continue it on the Training tab or in the quick menu", 10.0);
 }
 
+// The settings were opened during a training: the shot goes back to its start and waits there.
+// A try that was going on doesn't count, unless it was a goal already.
+void CheckpointPlugin::holdForMenu() {
+	if (!planRun.running() || planTrip.active() || rewindMode || !gameWrapper->IsInFreeplay() || !enabledLoads() || nextTry.waiting() ||
+		!playingFromCheckpoint || !shotLoaded || curCheckpoint >= checkpoints.size()) {
+		return;
+	}
+	if (attempt.scored()) {
+		loadForPlay();
+		return;
+	}
+	attempt.cancel();
+	const int tries = std::max(triesAtShot - 1, 0);
+	loadShot(shotMirrored);
+	triesAtShot = tries;
+}
+
 // Called every frame. Time in the pause menu of the game doesn't count, and for the clock of
-// a plan, neither does time in the quick menu.
+// a plan, neither does time in the quick menu or in the settings, until the player drives again.
 void CheckpointPlugin::followPause() {
 	const bool paused = gameWrapper->IsPaused();
-	if (planClockStopped != (paused || quickMenu.open)) {
+	const bool shown = steadySeconds() - menuDrawnAt < 0.5;
+	if (shown != menuShown) {
+		menuShown = shown;
+		if (shown && !paused) {
+			holdForMenu();
+		}
+	}
+	if (planClockStopped != (paused || quickMenu.open || (shown && (rewindMode || !gameWrapper->IsInFreeplay())))) {
 		planClockStopped = !planClockStopped;
 		planClockStopped ? planRun.freeze(steadySeconds()) : planRun.thaw(steadySeconds());
 		panel.next = 0;
