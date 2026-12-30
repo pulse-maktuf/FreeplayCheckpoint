@@ -385,6 +385,7 @@ bool CheckpointPlugin::importTraining(const TrainingFiles::Pack& pack) {
 			cvarManager->getCvar("cpt_filename").setValue(filename);
 			importMessage = "You already have \"" + filename.substr(0, filename.size() - 5) + "\", so it is selected now";
 			report(importMessage);
+			importedTraining = {pack.code, filename, importedTraining.number + 1};
 			return true;
 		}
 		filename = stem + "_" + std::to_string(copy) + ".data";
@@ -398,5 +399,6 @@ bool CheckpointPlugin::importTraining(const TrainingFiles::Pack& pack) {
 	cvarManager->getCvar("cpt_filename").setValue(filename);
 	importMessage = "Imported " + count + " into the shot pack \"" + filename.substr(0, filename.size() - 5) + "\"";
 	report(importMessage);
+	importedTraining = {pack.code, filename, importedTraining.number + 1};
 	return true;
 }

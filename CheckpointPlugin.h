@@ -420,6 +420,7 @@ private:
 	PlanTrip importTrip; // Only for packs that have to be opened first.
 	std::string importCode;
 	std::string importMessage; // How it went.
+	SettingsMenuImported importedTraining;
 	double importUntil = 0; // Gives up then.
 	double importNext = 0;
 	bool importTraining(const TrainingFiles::Pack& pack);

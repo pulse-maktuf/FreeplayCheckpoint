@@ -80,6 +80,13 @@ struct SettingsMenuTraining {
 	std::string file;
 };
 
+// The training pack that was copied into a shot pack last.
+struct SettingsMenuImported {
+	std::string code;
+	std::string preset;
+	int number = 0; // Goes up with every one.
+};
+
 // What the Import window shows.
 struct SettingsMenuFolder {
 	static constexpr const char* Downloads = "downloads";
@@ -172,6 +179,7 @@ struct SettingsMenuState {
 	int planGoals = 0;
 	std::string planSummary; // Of the last finished plan.
 	std::shared_ptr<const Trainer::Result> result; // The details of it.
+	SettingsMenuImported importedTraining;
 	int missed = 0; // Shots a finisher would play now.
 	bool canUndoReset = false;
 	std::vector<Trainer::Day> days; // The last ones, oldest first.
@@ -286,6 +294,11 @@ private:
 	void importPopup(SettingsMenuHost& host);
 	void importButton(SettingsMenuHost& host, const char* label);
 	void sharePlansPopup(SettingsMenuHost& host);
+	static std::string plansKey(std::vector<Trainer::Plan> plans);
+	void rememberPlans();
+	void undoPlans(SettingsMenuHost& host);
+	void undoButton(SettingsMenuHost& host);
+	void finishConvert(SettingsMenuHost& host);
 	void progressSection(SettingsMenuHost& host);
 	void packsPopup(SettingsMenuHost& host);
 	void addToPlanButton(SettingsMenuHost& host);
@@ -367,6 +380,21 @@ private:
 	int listFrame = -10; // When the Training tab was last on screen.
 	std::vector<std::string> listPresets;
 	bool listUndo = false;
+	bool quickNone = false; // Everything was unselected.
+	struct PlanUndo {
+		std::vector<Trainer::Plan> plans;
+		size_t plan;
+		Trainer::Plan draft;
+		bool drafting, onDraft;
+		size_t step;
+	};
+	std::vector<PlanUndo> planUndo; // From before each change on My plans.
+	std::string planKey; // The plans as this menu left them.
+	std::string convertCode; // The training pack that is being copied for a step, "" if none.
+	std::string convertPlan;
+	size_t convertStep = 0;
+	bool convertDraft = false;
+	int convertAfter = 0;
 	Trainer::Plan draft; // A new plan, until it's saved.
 	bool drafting = false;
 	bool onDraft = false; // Whether it's the one on screen.

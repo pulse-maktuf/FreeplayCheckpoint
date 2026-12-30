@@ -123,6 +123,7 @@ void CheckpointPlugin::refreshMenuState() {
 	next.planGoals = planGoals;
 	next.planSummary = planSummary;
 	next.result = lastResult;
+	next.importedTraining = importedTraining;
 	next.missed = static_cast<int>(missed.size());
 	next.canUndoReset = !resetUndo.empty() || !resetDays.empty();
 	next.session = session;

@@ -829,7 +829,8 @@ void SettingsMenu::addToPlanButton(SettingsMenuHost& host) {
 	}
 	beginDisabled(added == 0);
 	if (ImGui::Button(added == 0 ? "It's in your plan" : "Add to my plan")) {
-		host.menuSetPlans(plans, current);
+		rememberPlans();
+		sendPlans(host, plans, current);
 	}
 	endDisabled();
 	tooltip(added == 0 ? "Or the plan is full. See the Training tab." :
@@ -2340,6 +2341,7 @@ void SettingsMenu::quickSection(SettingsMenuHost& host) {
 	};
 	if (!quickReady || !std::all_of(quick.packs.begin(), quick.packs.end(), exists)) { // Renamed or deleted packs too.
 		quickReady = true;
+		quickNone = false;
 		quick = state.quick;
 		quickTags = ShotTags::Split(quick.tags);
 		quickTags.erase(std::remove_if(quickTags.begin(), quickTags.end(), TagShots::IsDifficulty), quickTags.end()); // There is a limit for those.
@@ -2378,7 +2380,7 @@ void SettingsMenu::quickSection(SettingsMenuHost& host) {
 		chosen.type = QuickTraining::Suggested(counts);
 		chosen.then.clear();
 	}
-	const auto types = QuickTraining::Types(chosen);
+	const auto types = quickNone ? std::vector<int>() : QuickTraining::Types(chosen);
 	const bool full = QuickTraining::Has(types, QuickTraining::Full);
 
 	const float gap = ImGui::GetStyle().ItemSpacing.x;
@@ -2405,18 +2407,19 @@ void SettingsMenu::quickSection(SettingsMenuHost& host) {
 		const std::string label = std::string(QuickTraining::Name(i)) + "\n" + std::to_string(shown[i]) + (i == QuickTraining::Full ? ", " : " ") + about[i] + "###type" + std::to_string(i);
 		if (ImGui::Button(label.c_str(), ImVec2(-1.0f, font * 3.2f))) {
 			auto next = types;
-			if (quick.type < 0) {
-				next = {i}; // The suggestion wasn't a choice yet.
-			} else if (!on) {
-				next.push_back(i);
-			} else if (next.size() > 1) {
+			if (on) {
 				next.erase(next.begin() + (at - types.begin()));
+			} else if (quick.type < 0) {
+				next = {i}; // The suggestion wasn't a choice yet.
+			} else {
+				next.push_back(i);
 			}
 			if (!QuickTraining::Fits(next, quick.minutes)) {
 				next = {i};
 			}
-			quick.type = next.front();
-			quick.then.assign(next.begin() + 1, next.end());
+			quickNone = next.empty();
+			quick.type = quickNone ? -1 : next.front();
+			quick.then.assign(next.begin() + (quickNone ? 0 : 1), next.end());
 		}
 		ImGui::PopStyleColor();
 		if (on) { // Its place in the order.
@@ -2471,12 +2474,12 @@ void SettingsMenu::quickSection(SettingsMenuHost& host) {
 	quick.tags = ShotTags::Join(quickTags);
 	chosen = quick; // With what was just clicked.
 	if (chosen.type < 0) {
-		chosen.type = types.front();
+		chosen.type = QuickTraining::Suggested(counts);
 	}
 	const auto plan = QuickTraining::Make(chosen, counts);
 	const auto parts = QuickTraining::Types(chosen);
 	const auto minutes = QuickTraining::Share(parts, chosen.minutes);
-	const bool ready = state.listed && QuickTraining::CanStart(chosen, counts);
+	const bool ready = state.listed && !quickNone && QuickTraining::CanStart(chosen, counts);
 	bool usualVary = false; // The setting for every try.
 	for (const char* cvar : {"cpt_variance_ball_dir", "cpt_variance_ball_spd", "cpt_variance_car_dir", "cpt_variance_car_spd"}) {
 		usualVary = usualVary || toInt(host.menuGet(cvar)) != 0;
@@ -2488,6 +2491,10 @@ void SettingsMenu::quickSection(SettingsMenuHost& host) {
 	ImGui::BeginChild("what", ImVec2(0, std::max(bottom - switches - font * 0.5f - ImGui::GetCursorPosY(), font * 6.0f)), false);
 	if (!state.listed) {
 		ImGui::TextDisabled("Counting your shots...");
+	} else if (quickNone) {
+		ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
+		ImGui::TextWrapped("Pick what to train in step 1.");
+		ImGui::PopStyleColor();
 	} else if (!ready) {
 		ImGui::PushStyleColor(ImGuiCol_Text, WARN);
 		ImGui::TextWrapped("%s", counts.all() > 0 ? "No inconsistent shots here. Train new shots first: the ones you often miss show up by themselves." :
@@ -2546,6 +2553,7 @@ void SettingsMenu::quickSection(SettingsMenuHost& host) {
 
 // A new plan that only exists here until it's saved.
 void SettingsMenu::setDraft(const Trainer::Plan& plan, const std::string& name) {
+	rememberPlans();
 	draft = plan;
 	draft.program.clear();
 	draft.done = 0;
@@ -2820,6 +2828,7 @@ void SettingsMenu::sharePlansPopup(SettingsMenuHost& host) {
 		sharePlans[up] = sharePlans[up - 1];
 		sharePlans[up - 1] = ticked;
 		const size_t moved = static_cast<size_t>(up);
+		rememberPlans();
 		sendPlans(host, plans, state.plan == moved ? moved - 1 : state.plan == moved - 1 ? moved : state.plan);
 	}
 	std::vector<size_t> picked;
@@ -2852,8 +2861,113 @@ void SettingsMenu::sharePlansPopup(SettingsMenuHost& host) {
 
 // ---- My plans: the steps of one plan, in four columns like Quick training.
 
+// What the player made, without how it went.
+std::string SettingsMenu::plansKey(std::vector<Trainer::Plan> plans) {
+	for (auto& plan : plans) {
+		plan.done = 0;
+		plan.score = -1;
+	}
+	return Trainer::Encode({plans, 0});
+}
+
+// Before every change on My plans, so it can be undone.
+void SettingsMenu::rememberPlans() {
+	if (planUndo.empty()) {
+		planKey = plansKey(state.plans);
+	}
+	if (planUndo.size() >= 30) {
+		planUndo.erase(planUndo.begin());
+	}
+	planUndo.push_back({state.plans, state.plan, draft, drafting, onDraft, stepAt});
+}
+
+void SettingsMenu::undoPlans(SettingsMenuHost& host) {
+	auto last = planUndo.back();
+	planUndo.pop_back();
+	for (auto& plan : last.plans) { // What was trained since then stays.
+		for (const auto& now : state.plans) {
+			if (now.name == plan.name) {
+				plan.done = now.done;
+				plan.score = now.score;
+			}
+		}
+	}
+	const bool other = last.plan != state.plan || plansKey(last.plans) != plansKey(state.plans);
+	draft = last.draft;
+	drafting = last.drafting;
+	onDraft = last.onDraft;
+	std::snprintf(planName, sizeof(planName), "%s", draft.name.c_str());
+	convertCode.clear();
+	minutesRow = -1;
+	loadedStep = -1;
+	if (other) {
+		sendPlans(host, last.plans, last.plan);
+	}
+	knownPlans = state.plans.size();
+	stepsOf = onDraft && drafting ? -1 : static_cast<int>(state.plan);
+	const size_t count = stepsOf < 0 ? draft.steps.size() : state.plan < state.plans.size() ? state.plans[state.plan].steps.size() : 0;
+	selectStep(count == 0 ? 0 : std::min(last.step, count - 1), count);
+}
+
+// On the right of the row with the plans.
+void SettingsMenu::undoButton(SettingsMenuHost& host) {
+	const float width = ImGui::CalcTextSize("Undo").x + ImGui::GetStyle().FramePadding.x * 2.0f;
+	ImGui::SameLine();
+	ImGui::SetCursorPosX(std::max(ImGui::GetCursorPosX(), ImGui::GetWindowContentRegionMax().x - width));
+	const bool none = planUndo.empty();
+	beginDisabled(none);
+	const bool clicked = ImGui::Button("Undo##plans") && !none;
+	endDisabled();
+	if (clicked) {
+		undoPlans(host);
+	}
+}
+
+// A training pack became a shot pack: the step that asked for it uses it now.
+void SettingsMenu::finishConvert(SettingsMenuHost& host) {
+	if (convertCode.empty() || state.importedTraining.number == convertAfter) {
+		return;
+	}
+	const auto made = state.importedTraining;
+	const std::string code = convertCode;
+	convertCode.clear();
+	if (made.code != code || !hasPack(made.preset)) {
+		return;
+	}
+	const auto change = [&](std::vector<Trainer::Step>& steps) {
+		const auto fits = [&code](const Trainer::Step& s) { return s.code == code; };
+		auto at = convertStep < steps.size() && fits(steps[convertStep]) ? steps.begin() + static_cast<std::ptrdiff_t>(convertStep) :
+			std::find_if(steps.begin(), steps.end(), fits);
+		if (at == steps.end()) {
+			return false;
+		}
+		Trainer::Step next;
+		next.preset = made.preset;
+		next.minutes = at->minutes;
+		*at = next;
+		return true;
+	};
+	if (convertDraft) {
+		auto next = draft;
+		if (drafting && change(next.steps)) {
+			rememberPlans();
+			draft = next;
+		}
+		return;
+	}
+	auto plans = state.plans;
+	for (auto& plan : plans) {
+		if (plan.name == convertPlan && change(plan.steps)) {
+			rememberPlans();
+			sendPlans(host, plans, state.plan);
+			return;
+		}
+	}
+}
+
 // Sends the plans to the game. Until it answers, the menu goes on with these, so quick clicks don't get lost.
 void SettingsMenu::sendPlans(SettingsMenuHost& host, const std::vector<Trainer::Plan>& plans, size_t current) {
+	planKey = plansKey(plans);
 	host.menuSetPlans(plans, current);
 	sentPlans.plans = plans;
 	sentPlans.plan = current;
@@ -2895,7 +3009,7 @@ void SettingsMenu::planPicker(SettingsMenuHost& host) {
 	const float font = ImGui::GetFontSize();
 	const bool onPlan = state.plan < state.plans.size();
 	const std::string shown = drafting && onDraft ? "New plan, not saved yet" : onPlan ? state.plans[state.plan].name : "No plans yet";
-	const float width = std::min(font * 24.0f, ImGui::GetContentRegionAvail().x - font * 25.0f);
+	const float width = std::min(font * 24.0f, ImGui::GetContentRegionAvail().x - font * 28.5f);
 	ImGui::SetNextItemWidth(width);
 	if (ImGui::BeginCombo("##plan", shown.c_str(), ImGuiComboFlags_HeightLarge)) {
 		const auto line = [&](size_t i, float indent) {
@@ -2957,7 +3071,7 @@ void SettingsMenu::planPicker(SettingsMenuHost& host) {
 	tooltip(drafting ? "Save or discard the new plan first." : "It's only added to your plans when you save it.");
 	if (ImGui::BeginPopup("new plan")) {
 		ImGui::TextDisabled("Start from");
-		if (quickReady && quickCounts.all() > 0 && ImGui::MenuItem("My quick training")) {
+		if (quickReady && !quickNone && quickCounts.all() > 0 && ImGui::MenuItem("My quick training")) {
 			auto chosen = quick;
 			chosen.type = quick.type >= 0 ? quick.type : QuickTraining::Suggested(quickCounts);
 			const auto plan = QuickTraining::Make(chosen, quickCounts);
@@ -2974,6 +3088,7 @@ void SettingsMenu::planPicker(SettingsMenuHost& host) {
 	ImGui::SameLine();
 	importButton(host, "Import...");
 	if ((drafting && onDraft) || state.plan >= state.plans.size()) {
+		undoButton(host);
 		return;
 	}
 	const size_t current = state.plan;
@@ -2998,8 +3113,10 @@ void SettingsMenu::planPicker(SettingsMenuHost& host) {
 		auto plans = state.plans;
 		plans.erase(plans.begin() + static_cast<std::ptrdiff_t>(state.plan));
 		stepsOf = -2; // Another plan, even if it has the same place in the list.
+		rememberPlans();
 		sendPlans(host, plans, 0);
 	}
+	undoButton(host);
 }
 
 void SettingsMenu::selectStep(size_t step, size_t count) {
@@ -3166,6 +3283,19 @@ bool SettingsMenu::stepShots(SettingsMenuHost& host, Trainer::Step& step) {
 			step.title = pack.name;
 			return true;
 		}
+		ImGui::Spacing();
+		if (ImGui::Button("Make it a shot pack")) {
+			convertCode = step.code;
+			convertStep = stepAt;
+			convertDraft = drafting && onDraft;
+			convertPlan = convertDraft ? "" : state.plans[state.plan].name;
+			convertAfter = state.importedTraining.number;
+			host.menuImportTraining(step.code, "");
+		}
+		ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
+		ImGui::TextWrapped("Copies its shots, so you get scores, variation and mirroring. This step uses the copy.");
+		ImGui::PopStyleColor();
+		ImGui::Spacing();
 		return useShots();
 	}
 	if (step.finisher()) {
@@ -3408,6 +3538,19 @@ bool SettingsMenu::stepHow(SettingsMenuHost& host, std::vector<Trainer::Step>& s
 	ImGui::SameLine(0, gap);
 	const bool remove = ImGui::Button("Remove##step", ImVec2(third, 0));
 	ImGui::PopStyleVar();
+	if (on.size() == 1 && !steps[stepAt].pack()) {
+		if (ImGui::Button("Use a training pack...", ImVec2(-1.0f, 0))) {
+			trainingSearch[0] = 0;
+			host.menuListTraining();
+			ImGui::OpenPopup("Use a training pack");
+		}
+		SettingsMenuTraining pack;
+		if (pickTraining("Use a training pack", "This step opens the training pack for you.", false, pack)) {
+			const int length = steps[stepAt].minutes;
+			steps[stepAt] = {"", Practice::InOrder, length, pack.code, pack.name};
+			changed = true;
+		}
+	}
 	ImGui::PopID();
 	if (up || down) {
 		if (down) {
@@ -3498,6 +3641,7 @@ bool SettingsMenu::planOverview(SettingsMenuHost& host, Trainer::Plan& plan, boo
 		const bool ready = !plan.steps.empty();
 		beginDisabled(!ready || full || trimmed(planName, " \t").empty());
 		if (ImGui::Button("Save##draft", ImVec2(half, 0))) {
+			rememberPlans();
 			auto plans = state.plans;
 			plans.push_back(plan);
 			knownPlans = plans.size();
@@ -3509,6 +3653,7 @@ bool SettingsMenu::planOverview(SettingsMenuHost& host, Trainer::Plan& plan, boo
 		tooltip(full ? "You have too many plans. Delete one first." : ready ? "Adds it to your plans." : "Add a step first.");
 		ImGui::SameLine();
 		if (ImGui::Button("Discard", ImVec2(half, 0))) {
+			rememberPlans();
 			drafting = onDraft = false;
 		}
 		return false;
@@ -3619,6 +3764,7 @@ void SettingsMenu::planColumns(SettingsMenuHost& host) {
 	if (!changed) {
 		return;
 	}
+	rememberPlans();
 	if (unsaved) {
 		draft = plan;
 	} else {
@@ -3699,6 +3845,10 @@ void SettingsMenu::planSection(SettingsMenuHost& host) {
 			sentAt = -1.0;
 		}
 	}
+	if (!planUndo.empty() && sentAt < 0 && plansKey(state.plans) != planKey) { // Changed somewhere else, for example by an import.
+		planUndo.clear();
+	}
+	finishConvert(host);
 	if (customTab < 0) { // What was played last. A plan from a coach is there right away.
 		customTab = !state.plans.empty() && !state.quick.last ? 1 : 0;
 	} else if (state.plans.size() > knownPlans) { // One was just imported.
