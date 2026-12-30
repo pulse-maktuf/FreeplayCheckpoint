@@ -225,6 +225,7 @@ bool CheckpointPlugin::resumePlan() {
 	}
 	planRun.resume(steadySeconds());
 	readyStepShots();
+	findMoreKeys();
 	planNotice.clear();
 	hasQuickCheckpoint = false;
 	travelTo(step);
@@ -243,7 +244,7 @@ void CheckpointPlugin::packRound() {
 	packTried = false;
 	const auto time = planRun.next(now, planSteps()[planRun.step()].minutes);
 	if (time == Trainer::Run::Time::LastTry) {
-		showPlanNotice("Last try of this step");
+		showPlanNotice("Last try of this step" + (moreButton().empty() ? "" : ". Hold " + moreButton() + " for " + std::to_string(MORE_MINUTES) + " more minutes"));
 	} else if (time == Trainer::Run::Time::Up) {
 		planPacks++;
 		nextStep();
@@ -261,6 +262,84 @@ void CheckpointPlugin::packTry(bool goal) {
 	planGoals += goal != packSaves ? 1 : 0;
 	stepTries++;
 	stepGoals += goal != packSaves ? 1 : 0;
+	result.add(goal != packSaves);
+}
+
+// The buttons that switch the camera in the settings of the game, or the one the player picked.
+// Only looked up when a training starts.
+void CheckpointPlugin::findMoreKeys() {
+	moreKeys.clear();
+	morePad.clear();
+	morePc.clear();
+	moreHold.reset();
+	if (moreKeySetting == "off") {
+		return;
+	}
+	const auto use = [this](const std::string& key, bool pad) {
+		const int index = gameWrapper->GetFNameIndexByString(key);
+		if (index <= 0) {
+			return;
+		}
+		moreKeys.push_back(index);
+		auto& name = pad ? morePad : morePc;
+		name = name.empty() ? plainKey(key) : name;
+	};
+	if (moreKeySetting != "camera" && !moreKeySetting.empty()) {
+		use(moreKeySetting, true);
+		return;
+	}
+	auto settings = gameWrapper->GetSettings();
+	for (const bool pad : {true, false}) {
+		for (const auto& binding : pad ? settings.GetAllGamepadBindings() : settings.GetAllPCBindings()) {
+			if (binding.first == "SecondaryCamera" || binding.second == "SecondaryCamera") {
+				use(binding.first == "SecondaryCamera" ? binding.second : binding.first, pad);
+			}
+		}
+		if ((pad ? morePad : morePc).empty()) { // What the game starts with.
+			use(pad ? "XboxTypeS_Y" : "SpaceBar", pad);
+		}
+	}
+}
+
+// The one for what the player is holding. "" if this is off.
+std::string CheckpointPlugin::moreButton() const {
+	if (morePad.empty() || morePc.empty()) {
+		return morePad + morePc;
+	}
+	auto player = gameWrapper->GetPlayerController();
+	return !player || player.GetbUsingGamepad() ? morePad : morePc;
+}
+
+// Looks at the button only while there is something to say yes to.
+void CheckpointPlugin::updateMore(CanvasWrapper& canvas, double now, bool& drawn) {
+	const bool lastTry = planRun.running() && planRun.isLastTry() && !planTrip.active();
+	const bool offer = !planRun.running() && !planRun.paused() && !moreOffer.empty() && planNotice == moreOffer;
+	if ((!lastTry && !offer) || moreKeys.empty() || quickMenu.open || gamePaused) {
+		moreAsking = false;
+		return;
+	}
+	if (!moreAsking) {
+		moreAsking = true;
+		moreHold.reset();
+	}
+	const bool held = std::any_of(moreKeys.begin(), moreKeys.end(), [this](int key) { return gameWrapper->IsKeyPressed(key); });
+	if (moreHold.update(held, now)) {
+		moreAsking = false;
+		if (lastTry) {
+			planRun.extend(now, planSteps()[planRun.step()].minutes, MORE_MINUTES * 60.0);
+			panel.next = 0;
+			showPlanNotice(std::to_string(MORE_MINUTES) + " more minutes", 3.0);
+		} else {
+			moreOffer.clear();
+			startMissed();
+		}
+		return;
+	}
+	const float progress = moreHold.progress(now);
+	if (progress >= 0.0f) {
+		showMessage(canvas, lastTry ? "Keep holding for " + std::to_string(MORE_MINUTES) + " more minutes" : "Keep holding to train the shots you missed", progress);
+		drawn = true;
+	}
 }
 
 void CheckpointPlugin::menuResumePlan() {

@@ -26,6 +26,7 @@
 #include "Variation.h"
 #include "BallNudge.h"
 #include "RoundTracker.h"
+#include "HoldButton.h"
 #include "PlanTrip.h"
 #include "TrainingFiles.h"
 #include "SharedKeys.h"
@@ -340,6 +341,22 @@ private:
 	int stepTries = 0; // In the current step.
 	int stepGoals = 0;
 	std::string planSummary; // Of the last finished plan.
+	Trainer::Result result; // Of the training that is on.
+	std::shared_ptr<const Trainer::Result> lastResult; // Of the last one that was finished.
+	std::string resultSummary() const;
+	void finishTraining();
+	// One button to say yes while driving: 5 more minutes on the last try, or to train the missed shots afterwards.
+	static constexpr int MORE_MINUTES = 5;
+	std::string moreKeySetting = "camera";
+	std::vector<int> moreKeys; // What the game calls them.
+	std::string morePad, morePc; // For the player to read.
+	HoldButton moreHold;
+	std::string moreOffer; // The message that asks to train the missed shots.
+	bool moreAsking = false;
+	void findMoreKeys();
+	std::string moreButton() const;
+	void updateMore(CanvasWrapper& canvas, double now, bool& drawn);
+	void startMissed();
 	std::vector<ShotInfoStore::ScoreBackup> resetUndo;
 	std::vector<Trainer::Day> resetDays;
 	const std::vector<Trainer::Step>& planSteps() const;

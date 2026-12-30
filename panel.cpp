@@ -31,7 +31,6 @@ void CheckpointPlugin::registerPanelCVars() {
 }
 
 void CheckpointPlugin::refreshPanel(CanvasWrapper& canvas, double now) {
-	static const char* modes[] = {"Same shot again", "Next one in the pack", "Random", "Ones I miss more often"};
 	const auto& steps = planSteps();
 	const auto& step = steps[planRun.step()];
 	const Vector2 screen = canvas.GetSize();
@@ -46,7 +45,7 @@ void CheckpointPlugin::refreshPanel(CanvasWrapper& canvas, double now) {
 	std::string name = step.listed() && step.which != 0 ? QuickTraining::WhichName(step.which) : QuickTraining::Source(step);
 	const std::string shorter = ShotInfoStore::CleanName(name, 28);
 	name = shorter.size() < name.size() ? shorter + "..." : name;
-	const double total = step.minutes * 60.0;
+	const double total = planRun.length(step.minutes);
 	const double played = planRun.playedAt(now);
 	const int seconds = static_cast<int>(std::ceil(std::max(0.0, total - played)));
 	const std::string rest = std::to_string(seconds % 60);
@@ -68,7 +67,7 @@ void CheckpointPlugin::refreshPanel(CanvasWrapper& canvas, double now) {
 		panel.width = width(text, scale) + 2 * panel.pad;
 		panel.height = panel.line + panel.pad;
 	} else {
-		const std::string how = step.pack() ? "Training pack" : step.finisher() ? "Until each is fixed" : step.which != 0 ? ShotInfoStore::CleanName(QuickTraining::Source(step), 40) : step.listed() && step.mode == Practice::InOrder ? "In order, every pack" : modes[step.mode];
+		const std::string how = step.pack() ? "Training pack" : step.finisher() ? "Until each is fixed" : step.which != 0 ? ShotInfoStore::CleanName(QuickTraining::Source(step), 40) : QuickTraining::HowName(step);
 		const std::string score = stepTries > 0 ? std::to_string(stepGoals) + " of " + std::to_string(stepTries) + ", " + percent : "No tries yet";
 		std::string learned;
 		if (step.finisher()) {

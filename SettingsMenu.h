@@ -22,6 +22,7 @@
 
 // Name of a key as players know it, for example "D-pad Down".
 std::string friendlyKey(const std::string& key);
+std::string plainKey(const std::string& key);
 
 struct SettingsMenuBinding {
 	std::string key;      // Key configured for the command, "" for none.
@@ -134,6 +135,8 @@ struct SettingsMenuListed {
 	std::string preset;
 	std::vector<std::string> tags;
 	Practice::Which kind = Practice::NewShots;
+	int recent = 0; // Goals or saves in the last 10 tries.
+	bool rested = false; // Not played in a while.
 };
 
 // Copied from the game thread, so the menu never touches game state directly.
@@ -164,9 +167,11 @@ struct SettingsMenuState {
 	bool planTravelling = false; // The game is loading the place of the step.
 	size_t planStep = 0;
 	int planSeconds = 0; // Played in this step.
+	int planLength = 0; // Seconds that the player added to it.
 	int planTries = 0;
 	int planGoals = 0;
 	std::string planSummary; // Of the last finished plan.
+	std::shared_ptr<const Trainer::Result> result; // The details of it.
 	int missed = 0; // Shots a finisher would play now.
 	bool canUndoReset = false;
 	std::vector<Trainer::Day> days; // The last ones, oldest first.
@@ -255,24 +260,27 @@ private:
 	void planRunning(SettingsMenuHost& host);
 	void refreshShots(SettingsMenuHost& host);
 	void quickSection(SettingsMenuHost& host);
-	void shotPicker(SettingsMenuHost& host, std::vector<std::string>& packs, std::vector<std::string>& tags, float height);
+	void shotPicker(SettingsMenuHost& host, std::vector<std::string>& packs, std::vector<std::string>& tags, float height, bool* all = nullptr);
 	void capPicker(int& cap, float width);
 	bool tagChips(std::vector<std::string>& picked, float right, const std::vector<std::string>* within = nullptr);
-	bool packsStepPopup(SettingsMenuHost& host, std::vector<Trainer::Step>& steps);
 	void setDraft(const Trainer::Plan& plan, const std::string& name);
-	void draftSection(SettingsMenuHost& host);
-	void planList(SettingsMenuHost& host);
+	void sendPlans(SettingsMenuHost& host, const std::vector<Trainer::Plan>& plans, size_t current);
+	void planPicker(SettingsMenuHost& host);
+	void planColumns(SettingsMenuHost& host);
+	bool stepList(SettingsMenuHost& host, std::vector<Trainer::Step>& steps);
+	bool stepShots(SettingsMenuHost& host, Trainer::Step& step);
+	bool stepHow(SettingsMenuHost& host, std::vector<Trainer::Step>& steps);
+	bool planOverview(SettingsMenuHost& host, Trainer::Plan& plan, bool unsaved);
+	void resultPopup(SettingsMenuHost& host);
+	std::string firstPack();
+	void moreTimeButton(SettingsMenuHost& host);
 	void startButton(const char* label, bool ready, const std::function<void()>& start, float width = 0);
-	bool planSteps(SettingsMenuHost& host, std::vector<Trainer::Step>& steps);
-	bool trainingPopup(std::vector<Trainer::Step>& steps);
-	bool tagsPopup(std::vector<Trainer::Step>& steps);
 	bool pickTraining(const char* popup, const char* text, bool import, SettingsMenuTraining& picked);
 	void resetButton(SettingsMenuHost& host);
 	void resetPopup(SettingsMenuHost& host);
 	void importPopup(SettingsMenuHost& host);
 	void importButton(SettingsMenuHost& host, const char* label);
 	void sharePlansPopup(SettingsMenuHost& host);
-	void programSection(SettingsMenuHost& host);
 	void progressSection(SettingsMenuHost& host);
 	void packsPopup(SettingsMenuHost& host);
 	void addToPlanButton(SettingsMenuHost& host);
@@ -326,9 +334,17 @@ private:
 	char importPath[8192] = "";
 	char presetSearch[64] = "";
 	char trainingSearch[64] = "";
-	size_t tagsRow = 0; // Step whose tags are being picked, or the number of steps for a new one.
-	std::vector<std::string> pickedTags;
-	bool allTags = false;
+	size_t stepAt = 0; // The step that is being edited.
+	int stepsOf = -2; // Its plan, -1 for the new one.
+	int pickedPlan = -1; // In the list of plans.
+	int loadedStep = -1, loadedPlan = -2; // What the shots below were read from.
+	std::string loadedSource;
+	bool stepAll = false; // They need all of the tags.
+	Trainer::Data sentPlans; // Our own last change, until the game has it.
+	double sentAt = -1.0;
+	const void* learnedList = nullptr; // For the learned shots of each shot pack, counted again when this changes:
+	int learnedGoals = -1;
+	std::map<std::string, std::pair<int, int>> learnedOf;
 	int minutesRow = -1; // Step whose minutes are being changed; applied when done.
 	int minutesValue = 0;
 	int customTab = -1; // On the Training tab: 0 = quick training, 1 = custom training.
@@ -341,14 +357,13 @@ private:
 	std::vector<std::string> countedPacks, countedTags;
 	int countedCap = 2;
 	std::set<std::string> openBlocks; // In the list of shot packs to train.
-	int stepCap = 2; // While choosing the shots of a step.
 	int listFrame = -10; // When the Training tab was last on screen.
 	std::vector<std::string> listPresets;
 	bool listUndo = false;
 	Trainer::Plan draft; // A new plan, until it's saved.
 	bool drafting = false;
 	bool onDraft = false; // Whether it's the one on screen.
-	std::vector<std::string> stepPacks, stepTags; // While choosing the shots of a step.
+	std::vector<std::string> stepPacks, stepTags; // Picked for the step that is being edited.
 	bool goToTraining = false; // Switch to the Training tab.
 	char planName[41] = "";
 	char planAbout[201] = "";

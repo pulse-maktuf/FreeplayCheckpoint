@@ -198,6 +198,7 @@ void CheckpointPlugin::menuSharePlans(const std::vector<size_t>& plans, const st
 			}
 			auto plan = trainer.plans[i];
 			plan.done = 0;
+			plan.score = -1;
 			plan.program = plans.size() > 1 ? ShotInfoStore::CleanName(program, Trainer::MaxPlanName) : "";
 			for (const auto& step : plan.steps) {
 				if (!step.preset.empty() && packed.insert(step.preset).second) {

@@ -44,6 +44,7 @@ struct Plan {
     std::string program; // Plans with the same program are done in order. "" for none.
     int times = 0;       // How often to do it before the next one, 0 for as often as you like.
     int done = 0;
+    int score = -1;      // Percent that went well the last time, -1 if it was never finished.
     bool finished() const { return times > 0 && done >= times; }
 };
 
@@ -126,7 +127,7 @@ public:
         held = false;
         lastTry = false;
         index = step;
-        total = 0.0;
+        total = more = 0.0;
         last = now;
     }
     void stop() { active = false; }
@@ -149,7 +150,15 @@ public:
         if (!running()) return false;
         total += gap(now);
         last = now;
-        return total >= minutes * 60.0;
+        return total >= length(minutes);
+    }
+    // Seconds of the step, with what the player added.
+    double length(int minutes) const { return minutes * 60.0 + more; }
+    // On the last try: goes on for this long from now.
+    void extend(double now, int minutes, double seconds) {
+        if (!running() || !lastTry) return;
+        lastTry = false;
+        more = playedAt(now) + seconds - minutes * 60.0;
     }
     // The same, but with one more try after the time is up, so the end is no surprise.
     Time next(double now, int minutes) {
@@ -167,7 +176,48 @@ private:
     bool lastTry = false;
     std::size_t index = 0;
     double total = 0.0;
+    double more = 0.0;
     double last = 0.0;
+};
+
+// How a training went, for the Training tab.
+struct Result {
+    struct Part { std::string name; int tries = 0; int goals = 0; };
+    struct Miss { std::string preset; std::uint64_t shot = 0; std::string name; int misses = 0; };
+    std::string name;
+    std::vector<Part> parts;
+    std::vector<Miss> misses; // Most missed first, once it is over.
+    int learned = 0;
+    int before = -1; // Percent of the same plan the time before.
+    int tries() const { int n = 0; for (const auto& p : parts) n += p.tries; return n; }
+    int goals() const { int n = 0; for (const auto& p : parts) n += p.goals; return n; }
+    static int Percent(int goals, int tries) { return tries > 0 ? goals * 100 / tries : 0; }
+    int percent() const { return Percent(goals(), tries()); }
+
+    void add(bool success) {
+        if (parts.empty()) return;
+        ++parts.back().tries;
+        parts.back().goals += success ? 1 : 0;
+    }
+    void miss(const std::string& preset, std::uint64_t shot, const std::string& called) {
+        for (auto& m : misses) if (m.shot == shot && m.preset == preset) { ++m.misses; return; }
+        misses.push_back({preset, shot, called, 1});
+    }
+    // The part that went best, if there are several to compare. Null without one.
+    const Part* best() const {
+        const Part* top = nullptr;
+        int compared = 0;
+        for (const auto& p : parts) {
+            if (p.tries < 3) continue;
+            ++compared;
+            if (!top || Percent(p.goals, p.tries) > Percent(top->goals, top->tries)) top = &p;
+        }
+        return compared > 1 ? top : nullptr;
+    }
+    void finish(std::size_t most) {
+        std::stable_sort(misses.begin(), misses.end(), [](const Miss& a, const Miss& b) { return a.misses > b.misses; });
+        if (misses.size() > most) misses.resize(most);
+    }
 };
 
 // What went wrong since the game was opened. A shot is fixed after two in a row.
@@ -228,6 +278,7 @@ inline std::size_t AddPlans(std::vector<Plan>& plans, const std::vector<Plan>& a
         auto it = std::find_if(plans.begin(), plans.end(), [&](const Plan& p) { return p.name == plan.name && p.program == plan.program; });
         std::size_t at = static_cast<std::size_t>(it - plans.begin());
         plan.done = it == plans.end() ? 0 : it->done;
+        plan.score = it == plans.end() ? -1 : it->score;
         if (it != plans.end()) *it = plan;
         else if (plans.size() < MaxPlans) plans.push_back(plan);
         else continue;
@@ -254,6 +305,7 @@ inline std::string Encode(const Data& data) {
         if (!p.about.empty()) out << "about " << p.about << '\n';
         if (!p.program.empty()) out << "program " << p.program << '\n';
         if (p.times > 0 || p.done > 0) out << "times " << p.times << ' ' << p.done << '\n';
+        if (p.score >= 0) out << "score " << p.score << '\n';
         for (const auto& s : p.steps) {
             if (s.pack()) out << "pack " << s.minutes << ' ' << s.code << ' ' << s.title << '\n';
             else if (!s.packs.empty()) {
@@ -306,7 +358,7 @@ inline Data Decode(const std::string& text) {
             added = afterStep;
         } else if (kind == "which") {
             int which = 0;
-            if (afterStep && fields >> which && which >= 0 && which <= 4) data.plans.back().steps.back().which = which;
+            if (afterStep && fields >> which && which >= 0 && which <= 5) data.plans.back().steps.back().which = which;
             added = afterStep;
         } else if (kind == "vary") {
             int vary = 0;
@@ -359,6 +411,9 @@ inline Data Decode(const std::string& text) {
             if (!(fields >> times >> done)) continue;
             data.plans.back().times = std::min(std::max(times, 0), MaxTimes);
             data.plans.back().done = std::max(done, 0);
+        } else if (kind == "score" && !full && !data.plans.empty()) {
+            int score = -1;
+            if (fields >> score && score >= 0 && score <= 100) data.plans.back().score = score;
         } else if (kind == "use") {
             fields >> data.plan;
         } else if (kind == "step" || kind == "missed" || kind == "pack" || kind == "tags" || kind == "pool") {

@@ -118,9 +118,11 @@ void CheckpointPlugin::refreshMenuState() {
 	next.planTravelling = planTrip.active();
 	next.planStep = planRun.step();
 	next.planSeconds = static_cast<int>(planRun.played());
+	next.planLength = planRun.running() || planRun.paused() ? static_cast<int>(planRun.length(0)) : 0;
 	next.planTries = planTries;
 	next.planGoals = planGoals;
 	next.planSummary = planSummary;
+	next.result = lastResult;
 	next.missed = static_cast<int>(missed.size());
 	next.canUndoReset = !resetUndo.empty() || !resetDays.empty();
 	next.session = session;

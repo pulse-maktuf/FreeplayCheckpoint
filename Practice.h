@@ -59,7 +59,13 @@ private:
 };
 
 // Which shots a step of a plan is about. Every shot is new, inconsistent or known.
-enum Which { EveryShot = 0, NewShots = 1, InconsistentShots = 2, KnownShots = 3, EasyShots = 4 };
+enum Which { EveryShot = 0, NewShots = 1, InconsistentShots = 2, KnownShots = 3, EasyShots = 4, RestedShots = 5 };
+
+// Trained before, but not for two weeks or more.
+inline constexpr int RestedAfter = 14;
+inline bool Rested(const ShotInfo& info, int today = ShotInfo::Today()) {
+    return info.tries > 0 && info.played > 0 && today - info.played >= RestedAfter;
+}
 
 // Known: at least 6 of the last 10 tries went well, or as many of the first ones.
 inline Which KindOf(int tries, int recentGoals) {

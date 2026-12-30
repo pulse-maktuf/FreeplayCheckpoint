@@ -45,6 +45,15 @@ void CheckpointPlugin::registerPracticeCVars() {
 	boolvar("cpt_track_goals", "Count tries and goals for each saved checkpoint in Freeplay", &trackGoals, true);
 	boolvar("cpt_show_ghost", "Show the path of your fastest goal for each checkpoint", &showGhost);
 	intvar("cpt_mastery", "Goals in the last 10 tries to count a checkpoint as learned, 0 = off", &masteryGoals, 6, 0, 10);
+	{
+		auto cv = cvarManager->registerCvar("cpt_more_time_key", moreKeySetting,
+			"Button to hold for 5 more minutes on the last try of a step: camera = the one that switches your camera, off = none, or the name of a button", true);
+		moreKeySetting = cv.getStringValue();
+		cv.addOnValueChanged([this](std::string, CVarWrapper now) {
+			moreKeySetting = now.getStringValue();
+			findMoreKeys();
+		});
+	}
 	intvar("cpt_corner", "Text in the corner while frozen: 0 = everything, 1 = only the shot number, 2 = nothing", &cornerShow, 0, 0, 2);
 	intvar("cpt_corner_size", "Size of the corner text in percent", &cornerSize, 100, 50, 150);
 	intvar("cpt_corner_x", "Position of the corner text from the left, in percent of the screen", &cornerX, 80, 0, 95);
@@ -250,6 +259,7 @@ void CheckpointPlugin::finishAttempt() {
 				if (!learned && Practice::Learned(info, needed)) {
 					session.learned++;
 					if (planRun.running()) {
+						this->result.learned++;
 						learnedShot = true;
 						shotMessage = "You learned " + (info.name.empty() ? "shot " + shotNumber(static_cast<size_t>(&info - shotInfo.data())) : info.name) + ": " +
 							std::to_string(info.recentGoals()) + " of your last " + std::to_string(std::min(info.tries, 10)) +
@@ -259,6 +269,10 @@ void CheckpointPlugin::finishAttempt() {
 				const auto index = static_cast<size_t>(&info - shotInfo.data());
 				if (index < checkpoints.size()) {
 					Trainer::AddTry(missed, loadedPreset.filename().string(), ShotInfoStore::Fingerprint(checkpoints[index]), success);
+					if (planRun.running() && !success) {
+						this->result.miss(loadedPreset.filename().string(), ShotInfoStore::Fingerprint(checkpoints[index]),
+							info.name.empty() ? QuickTraining::PackName(loadedPreset.filename().string()) + ", shot " + shotNumber(index) : info.name);
+					}
 					if (playingList()) {
 						tagShots.played(loadedPreset.filename().string(), ShotInfoStore::Fingerprint(checkpoints[index]), success);
 					}
@@ -271,6 +285,7 @@ void CheckpointPlugin::finishAttempt() {
 					planGoals += success ? 1 : 0;
 					stepTries++;
 					stepGoals += success ? 1 : 0;
+					this->result.add(success);
 				}
 				session.tries++;
 				session.goals += success ? 1 : 0;

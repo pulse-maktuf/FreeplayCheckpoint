@@ -167,6 +167,7 @@
     <ClInclude Include="Variation.h" />
     <ClInclude Include="BallNudge.h" />
     <ClInclude Include="RoundTracker.h" />
+    <ClInclude Include="HoldButton.h" />
     <ClInclude Include="PlanTrip.h" />
     <ClInclude Include="TrainingFiles.h" />
     <ClInclude Include="SharedKeys.h" />

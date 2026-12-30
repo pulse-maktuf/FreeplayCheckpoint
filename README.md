@@ -132,12 +132,18 @@ Point at the `(?)` next to a setting to see what it does.
     blocks or single shot packs, the minutes and how hard the shots may get. Tags are optional and leave only shots with them. Nothing is saved as a plan. A shot is new until you try it, and
     inconsistent while you make less than 60% of its last 10 tries. **Full session** starts with the easiest shots without
     variation and ends with random shots, more variation and mirroring. **Customize** turns it into your own plan.
-  - **My plans**: your own plans. A plan plays shot packs one after another, each for the minutes you pick. Only time spent
+  - **My plans**: your own plans, also in four columns: the steps, the shots of the selected step, how it is played, and the
+    whole plan. Saved plans are in the list at the top. A plan plays shot packs one after another, each for the minutes you pick. Only time spent
     practicing counts, so the plan waits while the game is paused. Keep up to 20. New plans are
     only saved with **Save**.
-  - A step can use several shot packs, and only the easiest, new, inconsistent or known shots, up to a difficulty.
-  - **Training variance**: the usual setting, or its own amount for that step.
-  - **Random mirroring**: turn it on to randomly mirror the shots of that step only.
+  - A step can use several shot packs, up to a difficulty. It plays all of their shots (in order, random, or missed ones more), or
+    only the easiest, new, inconsistent or known ones, or those not played in the last 2 weeks.
+  - **Variation** and **Mirroring** can be different for every step. Until you choose, they follow **Training settings**.
+  - The list of shot packs shows how many shots you have learned, like 5/12.
+  - **5 more minutes**: on the last try of a step, hold your camera button for a second. Pick another button, or turn it off, on the
+    Controls tab (`cpt_more_time_key`).
+  - At the end you see how it went, and holding the same button trains the shots you missed. **Last training** on the Training
+    tab shows the score of each step, what you missed most and how the same plan went the time before.
   - **Finisher**: a step that brings back the shots you missed since you opened the game, from every shot pack
     you played, until you make each one twice in a row.
   - **Training packs**: a step can also be a training pack of the game. Pick one of your favorites or paste a
@@ -145,9 +151,9 @@ Point at the `(?)` next to a setting to see what it does.
     Goals there count for the plan, not for your saved shots. The quick menu shows the time left, skips the
     step, or takes you back to Freeplay. If you leave by yourself, the plan waits until you continue it.
   - **Program**: several plans to do in order. When a plan was done as often as asked, the next one is picked.
-  - **Plan options**: a name, a message for whoever does the plan, and how often to do it.
-  - **Plan options** > **Share** saves plans as one `.fpc` file (or as text) with every shot they need, without your scores.
-    Others add it with **My plans** > **Import plan**. Sending it again updates it: no copies, and progress stays.
+  - **Name, message**: a name, a message for whoever does the plan, and how often to do it.
+  - **Share** saves plans as one `.fpc` file (or as text) with every shot they need, without your scores.
+    Others add it with **My plans** > **Import**. Sending it again updates it: no copies, and progress stays.
   - **Learn your shots** (`cpt_mastery`, 6 by default): a shot is learned after this many goals or saves in
     the last 10 tries. During a plan you then move on, and learned shots stop coming up until the rest are
     learned too. While this is on, scores show your last 10 tries. Messages about learned shots and new
@@ -162,6 +168,7 @@ Point at the `(?)` next to a setting to see what it does.
   - **Count my goals** (`cpt_track_goals`): tries and goals per shot, in Freeplay. A try that ends
     within a second doesn't count, and neither does one where you go back in time.
   - **Show my best try** (`cpt_show_ghost`): draws the path of your fastest goal on each shot.
+  - **Training settings** has the options below, and how many goals it takes to learn a shot.
   - **Next shot** (`cpt_practice_mode`), without a plan: play the same shot, the next one, a random one, or
     the ones you miss more often. **Tries per shot** sets how often you play a shot before it changes.
   - **Every try**: load the next try after a goal or a save, or when the ball lands, with an optional

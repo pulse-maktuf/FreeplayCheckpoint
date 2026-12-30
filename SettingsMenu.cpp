@@ -39,6 +39,32 @@ std::string friendlyKey(const std::string& key) {
 	return it != names.end() ? it->second : key + " (keyboard)";
 }
 
+// The same, for in a sentence: "Middle mouse button".
+std::string plainKey(const std::string& key) {
+	const auto lower = [](std::string text) {
+		std::transform(text.begin(), text.end(), text.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+		return text;
+	};
+	for (const char* known : {"XboxTypeS_A", "XboxTypeS_B", "XboxTypeS_X", "XboxTypeS_Y", "XboxTypeS_LeftShoulder", "XboxTypeS_RightShoulder", "XboxTypeS_LeftTrigger",
+		"XboxTypeS_RightTrigger", "XboxTypeS_Start", "XboxTypeS_Back", "XboxTypeS_DPad_Up", "XboxTypeS_DPad_Down", "XboxTypeS_DPad_Left", "XboxTypeS_DPad_Right"}) {
+		if (lower(known) == lower(key)) { // The game writes some of them differently.
+			return friendlyKey(known);
+		}
+	}
+	if (lower(key) == "xboxtypes_leftthumbstick") {
+		return "L3";
+	}
+	if (lower(key) == "xboxtypes_rightthumbstick") {
+		return "R3";
+	}
+	std::string text;
+	for (size_t i = 0; i < key.size(); i++) {
+		const bool word = i > 0 && std::isupper(static_cast<unsigned char>(key[i])) && std::islower(static_cast<unsigned char>(key[i - 1]));
+		text += word ? std::string(" ") + static_cast<char>(std::tolower(static_cast<unsigned char>(key[i]))) : std::string(1, key[i]);
+	}
+	return text;
+}
+
 namespace {
 	const ImVec4 GOOD(0.45f, 0.85f, 0.45f, 1.0f);
 	const ImVec4 WARN(1.0f, 0.75f, 0.30f, 1.0f);
@@ -1757,6 +1783,29 @@ void SettingsMenu::bindingRow(SettingsMenuHost& host, const char* command, const
 	ImGui::PopID();
 }
 
+// For 5 more minutes. The one that switches the camera in the game, unless the player picks another.
+void SettingsMenu::moreTimeButton(SettingsMenuHost& host) {
+	static const std::vector<std::string> keys = {"camera", "XboxTypeS_A", "XboxTypeS_B", "XboxTypeS_X", "XboxTypeS_Y", "XboxTypeS_LeftShoulder", "XboxTypeS_RightShoulder",
+		"XboxTypeS_LeftTrigger", "XboxTypeS_RightTrigger", "XboxTypeS_LeftThumbStick", "XboxTypeS_RightThumbStick", "XboxTypeS_DPad_Up", "XboxTypeS_DPad_Down",
+		"XboxTypeS_DPad_Left", "XboxTypeS_DPad_Right", "off"};
+	const std::string now = host.menuGet("cpt_more_time_key");
+	std::vector<std::string> names;
+	std::vector<const char*> options;
+	int current = 0;
+	for (size_t i = 0; i < keys.size(); i++) {
+		names.push_back(keys[i] == "camera" ? "My camera button" : keys[i] == "off" ? "Off" : friendlyKey(keys[i]));
+		current = keys[i] == now ? static_cast<int>(i) : current;
+	}
+	for (const auto& name : names) {
+		options.push_back(name.c_str());
+	}
+	const int picked = combo("Hold for 5 more minutes", options, current,
+		"On the last try of a step, hold this button for a second to go on for 5 more minutes.\nAt the end of a training, it trains the shots you missed.\nMy camera button: whatever switches between ball and car camera in your game settings.");
+	if (picked >= 0) {
+		host.menuSet("cpt_more_time_key", keys[static_cast<size_t>(picked)]);
+	}
+}
+
 void SettingsMenu::controlsTab(SettingsMenuHost& host) {
 	heading("Setup");
 	setupControlsButton(host);
@@ -1768,6 +1817,7 @@ void SettingsMenu::controlsTab(SettingsMenuHost& host) {
 	for (const auto& c : COMMANDS) {
 		bindingRow(host, c.command, c.label, c.help);
 	}
+	moreTimeButton(host);
 	ImGui::Spacing();
 	if (ImGui::Button("Remove all buttons")) {
 		ImGui::OpenPopup("Remove all buttons?");
@@ -1880,7 +1930,7 @@ int SettingsMenu::practiceMode(SettingsMenuHost& host) {
 	return std::min(std::max(mode, 0), 3);
 }
 
-static const char* const FINISHER = "Shots I missed this session";
+static const char* const FINISHER = "Shots I missed";
 
 static std::string stepLabel(const Trainer::Step& step) {
 	return step.finisher() ? FINISHER : QuickTraining::StepName(step);
@@ -1993,7 +2043,18 @@ static std::string fitText(std::string text, float width) {
 
 // One list of shot packs. Blocks are lines that open; without blocks it is just the packs.
 // Below it, a small button for tags. height is for all of it, 0 for the room there is.
-void SettingsMenu::shotPicker(SettingsMenuHost& host, std::vector<std::string>& packs, std::vector<std::string>& tags, float height) {
+void SettingsMenu::shotPicker(SettingsMenuHost& host, std::vector<std::string>& packs, std::vector<std::string>& tags, float height, bool* all) {
+	const int mastery = toInt(host.menuGet("cpt_mastery"));
+	if (learnedList != state.listed.get() || learnedGoals != mastery) {
+		learnedList = state.listed.get();
+		learnedGoals = mastery;
+		learnedOf.clear();
+		for (const auto& shot : state.listed ? *state.listed : std::vector<SettingsMenuListed>()) {
+			auto& count = learnedOf[shot.preset];
+			count.first += mastery > 0 && shot.recent >= mastery ? 1 : 0;
+			count.second++;
+		}
+	}
 	const float font = ImGui::GetFontSize();
 	const auto picked = [&packs](const std::string& preset) { return std::find(packs.begin(), packs.end(), preset) != packs.end(); };
 	const auto pick = [&](const std::string& preset, bool on) {
@@ -2027,6 +2088,28 @@ void SettingsMenu::shotPicker(SettingsMenuHost& host, std::vector<std::string>& 
 	ImGui::SameLine();
 	const std::string total = packs.empty() ? tags.empty() ? "None picked" : "By tag" : std::to_string(packs.size()) + " picked";
 	ImGui::TextDisabled("%s", total.c_str());
+	const bool progress = mastery > 0 && !learnedOf.empty(); // "5/12" instead of "12".
+	const float legend = ImGui::CalcTextSize("learned").x;
+	if (progress) {
+		ImGui::SameLine();
+		const float at = ImGui::GetWindowContentRegionMax().x - legend;
+		if (ImGui::GetCursorPosX() <= at) {
+			ImGui::SetCursorPosX(at);
+			ImGui::TextDisabled("learned");
+			tooltip("How many shots of each shot pack you have learned, and how many there are.");
+		} else {
+			ImGui::NewLine();
+		}
+	}
+	const auto numbers = [&](size_t from, size_t to) {
+		int learned = 0, count = 0;
+		for (size_t i = from; i < to; i++) {
+			const auto known = learnedOf.find(state.presets[i]);
+			learned += progress && known != learnedOf.end() ? known->second.first : 0;
+			count += progress && known != learnedOf.end() ? known->second.second : shots(i);
+		}
+		return progress ? std::to_string(learned) + "/" + std::to_string(count) : std::to_string(count);
+	};
 
 	const bool anyTags = !tags.empty() || (state.listed && std::any_of(state.listed->begin(), state.listed->end(), [](const SettingsMenuListed& shot) {
 		return std::any_of(shot.tags.begin(), shot.tags.end(), [](const std::string& tag) { return !TagShots::IsDifficulty(tag); }); }));
@@ -2059,7 +2142,7 @@ void SettingsMenu::shotPicker(SettingsMenuHost& host, std::vector<std::string>& 
 	const auto packLine = [&](size_t i, float indent) {
 		const bool on = picked(state.presets[i]);
 		beginDisabled(shots(i) == 0 && !on);
-		if (line(presetLabel(state.presets[i]), "pick " + state.presets[i], std::to_string(shots(i)), indent, on, false)) {
+		if (line(presetLabel(state.presets[i]), "pick " + state.presets[i], numbers(i, i + 1), indent, on, false)) {
 			pick(state.presets[i], !on);
 		}
 		endDisabled();
@@ -2099,10 +2182,10 @@ void SettingsMenu::shotPicker(SettingsMenuHost& host, std::vector<std::string>& 
 		ImGui::RenderArrow(ImGui::GetWindowDrawList(), ImVec2(at.x, at.y + (ImGui::GetFrameHeight() - font) * 0.5f),
 			ImGui::GetColorU32(hovered ? ImGuiCol_Text : ImGuiCol_TextDisabled), open ? ImGuiDir_Down : ImGuiDir_Right, 0.7f);
 		ImGui::SameLine(0, 0);
-		const bool all = full > 0 && on >= full;
-		if (line(block, "block " + block, on > 0 && !all ? std::to_string(on) + "/" + std::to_string(full) : std::to_string(full), 0, all, on > 0 && !all)) {
+		const bool whole = full > 0 && on >= full;
+		if (line(block, "block " + block, numbers(i, end), 0, whole, on > 0 && !whole)) {
 			for (size_t j = i; j < end; j++) {
-				pick(state.presets[j], !all && shots(j) > 0);
+				pick(state.presets[j], !whole && shots(j) > 0);
 			}
 		}
 		for (size_t j = i; open && j < end; j++) {
@@ -2128,11 +2211,17 @@ void SettingsMenu::shotPicker(SettingsMenuHost& host, std::vector<std::string>& 
 	ImGui::PopStyleColor(2);
 	tooltip(tags.empty() ? "Optional. Plays only the shots with certain tags, like Wall or Flick." : names.c_str());
 	if (ImGui::BeginPopup("pick tags")) {
-		ImGui::TextUnformatted("Only shots with one of these tags");
+		ImGui::TextUnformatted(all && *all ? "Only shots with all of these tags" : "Only shots with one of these tags");
 		ImGui::TextDisabled("%s", packs.empty() ? "From all your shot packs" : "From the shot packs you picked");
 		ImGui::Spacing();
 		if (state.listed) {
 			tagChips(tags, font * 34.0f, &packs);
+		}
+		if (all && std::count_if(tags.begin(), tags.end(), [](const std::string& t) { return !TagShots::IsDifficulty(t); }) > 1) {
+			ImGui::Spacing();
+			ImGui::Checkbox("Only shots that have all of these tags", all);
+		} else if (all) {
+			*all = false;
 		}
 		ImGui::Spacing();
 		if (ImGui::Button("Done##tags")) {
@@ -2231,6 +2320,7 @@ void SettingsMenu::quickSection(SettingsMenuHost& host) {
 			if (whole && (quickTags.empty() || TagShots::Match(shot.tags, quickTags, false)) &&
 				(quick.cap >= 2 || TagShots::Level(ShotTags::Join(shot.tags), shot.preset) <= quick.cap)) {
 				quickCounts.add(shot.kind);
+				quickCounts.rested += shot.rested ? 1 : 0;
 			}
 		}
 	}
@@ -2327,7 +2417,7 @@ void SettingsMenu::quickSection(SettingsMenuHost& host) {
 		ImGui::PopStyleColor();
 	} else {
 		for (const auto& step : plan.steps) {
-			std::string what = step.which == Practice::EasyShots ? "Easiest shots" : step.which == Practice::EveryShot ? "Random shots" :
+			std::string what = step.which == Practice::EasyShots ? counts.rested > 0 ? "Easiest shots and a few you haven't played lately" : "Easiest shots" : step.which == Practice::EveryShot ? "Random shots" :
 				step.which == Practice::NewShots && counts.fresh == 0 ? "Least trained shots" :
 				step.which == Practice::InconsistentShots && counts.inconsistent == 0 ? "The ones you just missed" : QuickTraining::WhichName(step.which);
 			const bool varies = step.vary > 0 || (step.vary < 0 && usualVary);
@@ -2373,97 +2463,6 @@ void SettingsMenu::setDraft(const Trainer::Plan& plan, const std::string& name) 
 	std::snprintf(planName, sizeof(planName), "%s", draft.name.c_str());
 	drafting = onDraft = true;
 	customTab = 1;
-}
-
-// For a plan. Returns true if one was added.
-bool SettingsMenu::trainingPopup(std::vector<Trainer::Step>& steps) {
-	SettingsMenuTraining pack;
-	if (!pickTraining("Add a training pack", "The plan opens the training pack for you, and goes on by itself when the time is up.", false, pack)) {
-		return false;
-	}
-	steps.push_back({"", 1, 5, pack.code, pack.name});
-	return true;
-}
-
-// Tags for one step. The shots come from every preset, and none are copied.
-bool SettingsMenu::tagsPopup(std::vector<Trainer::Step>& steps) {
-	if (!ImGui::BeginPopupModal("Shots with certain tags", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
-		return false;
-	}
-	const float right = ImGui::GetFontSize() * 40.0f;
-	bool changed = false;
-	ImGui::TextUnformatted("Click the tags to practice. The shots come from all your shot packs.");
-	ImGui::Spacing();
-	const bool listed = state.listed != nullptr;
-	const auto count = [this](const ShotTags::List& tags, bool all) {
-		int shots = 0;
-		for (const auto& shot : *state.listed) {
-			shots += TagShots::Match(shot.tags, tags, all) ? 1 : 0;
-		}
-		return shots;
-	};
-	if (!listed) {
-		ImGui::TextDisabled("Looking for your tags...");
-	} else {
-		tagChips(pickedTags, right);
-		if (std::none_of(state.listed->begin(), state.listed->end(), [](const SettingsMenuListed& shot) { return !shot.tags.empty(); })) {
-			ImGui::PushTextWrapPos(right);
-			ImGui::TextWrapped("None of your shots have tags yet. On the Shots tab, select some shots, open \"Edit this shot\" and click their tags.");
-			ImGui::PopTextWrapPos();
-		}
-		ImGui::Spacing();
-		const auto others = std::count_if(pickedTags.begin(), pickedTags.end(), [](const std::string& t) { return !TagShots::IsDifficulty(t); });
-		if (others > 1) {
-			ImGui::Checkbox("Only shots that have all of these tags", &allTags);
-			tooltip("Off: a shot needs at least one of them.\nEasy, Medium and Hard always narrow it down.");
-		}
-		if (pickedTags.empty()) {
-			ImGui::TextDisabled("Nothing picked yet");
-		} else {
-			std::vector<std::string> from;
-			for (const auto& shot : *state.listed) {
-				if (TagShots::Match(shot.tags, pickedTags, allTags) && std::find(from.begin(), from.end(), shot.preset) == from.end()) {
-					from.push_back(shot.preset);
-				}
-			}
-			const int shots = count(pickedTags, allTags);
-			ImGui::PushTextWrapPos(right);
-			if (shots == 0) {
-				ImGui::TextColored(WARN, "No shot has this combination. Pick fewer tags.");
-			} else {
-				ImGui::Text("%s\n%d %s from %d %s", TagShots::Text(ShotTags::Join(pickedTags), allTags).c_str(), shots, shots == 1 ? "shot" : "shots",
-					static_cast<int>(from.size()), from.size() == 1 ? "shot pack" : "shot packs");
-			}
-			ImGui::PopTextWrapPos();
-		}
-	}
-	ImGui::TextDisabled("Shots you tag later join in by themselves.");
-	ImGui::Spacing();
-	beginDisabled(!listed || pickedTags.empty() || count(pickedTags, allTags) == 0);
-	if (ImGui::Button("Use these shots")) {
-		if (tagsRow >= steps.size()) {
-			steps.push_back({"", Practice::Random, 5});
-			tagsRow = steps.size() - 1;
-		}
-		auto& step = steps[tagsRow];
-		if (step.finisher() || step.pack()) {
-			step.mode = Practice::Random;
-		}
-		step.preset.clear();
-		step.packs.clear();
-		step.code.clear();
-		step.tags = ShotTags::Join(pickedTags);
-		step.all = allTags;
-		changed = true;
-		ImGui::CloseCurrentPopup();
-	}
-	endDisabled();
-	ImGui::SameLine();
-	if (ImGui::Button("Cancel##tags")) {
-		ImGui::CloseCurrentPopup();
-	}
-	ImGui::EndPopup();
-	return changed;
 }
 
 // Picks a training pack of the game: a favorite, one of your own, or any code.
@@ -2544,324 +2543,6 @@ bool SettingsMenu::pickTraining(const char* popup, const char* text, bool import
 	return added;
 }
 
-// Several shot packs, and tags, for one step.
-bool SettingsMenu::packsStepPopup(SettingsMenuHost& host, std::vector<Trainer::Step>& steps) {
-	const float font = ImGui::GetFontSize();
-	ImGui::SetNextWindowSize(ImVec2(font * 36.0f, 0));
-	if (!ImGui::BeginPopupModal("Choose the shots", nullptr, ImGuiWindowFlags_NoResize)) {
-		return false;
-	}
-	bool changed = false;
-	ImGui::TextUnformatted("Pick one or more shot packs for this step.");
-	shotPicker(host, stepPacks, stepTags, font * 20.0f);
-	ImGui::Spacing();
-	ImGui::TextDisabled("Difficulty");
-	capPicker(stepCap, 0);
-	ImGui::Spacing();
-	beginDisabled(stepPacks.empty() && stepTags.empty());
-	if (ImGui::Button("Use these shots")) {
-		if (tagsRow >= steps.size()) {
-			steps.push_back({"", Practice::Random, 5});
-			tagsRow = steps.size() - 1;
-		}
-		auto& step = steps[tagsRow];
-		step.preset.clear();
-		step.code.clear();
-		step.packs = stepPacks;
-		step.tags = ShotTags::Join(stepTags);
-		step.cap = stepCap;
-		step.tidy();
-		changed = true;
-		ImGui::CloseCurrentPopup();
-	}
-	endDisabled();
-	ImGui::SameLine();
-	if (ImGui::Button("Cancel##packs")) {
-		ImGui::CloseCurrentPopup();
-	}
-	ImGui::EndPopup();
-	return changed;
-}
-
-// The steps of the plan in use. Returns true if something changed.
-bool SettingsMenu::planSteps(SettingsMenuHost& host, std::vector<Trainer::Step>& steps) {
-	static const char* modes[] = {"Same shot again", "Next one in the pack", "Random", "Ones I miss more often"};
-	const float font = ImGui::GetFontSize();
-	bool changed = false;
-	static const char* tagModes[] = {"Same shot again", "In order, every pack", "Random", "Ones I miss more often"};
-	bool pickTags = false;
-	const auto openTags = [&](size_t row) {
-		tagsRow = row;
-		pickedTags = row < steps.size() ? ShotTags::Split(steps[row].tags) : std::vector<std::string>();
-		allTags = row < steps.size() && steps[row].all;
-		host.menuListShots();
-		pickTags = true;
-	};
-	bool pickPacks = false;
-	const auto openPacks = [&](size_t row) {
-		tagsRow = row;
-		stepPacks.clear();
-		stepTags.clear();
-		stepCap = 2;
-		if (row < steps.size()) {
-			stepCap = steps[row].cap;
-			stepPacks = steps[row].packs;
-			stepTags = ShotTags::Split(steps[row].tags);
-			if (!steps[row].preset.empty()) {
-				stepPacks = {steps[row].preset};
-			}
-		}
-		pickPacks = true;
-	};
-	int remove = -1, up = -1;
-	const float moveAt = font * 1.6f, whatAt = font * 5.4f, howAt = font * 18.3f, learnAt = font * 30.4f, varyAt = font * 39.0f, mirrorAt = font * 45.8f, minutesAt = font * 50.8f, removeAt = font * 57.6f;
-	const std::string usual = std::to_string(toInt(host.menuGet("cpt_mastery")));
-	const std::string usualText = usual == "0" ? "Usual (never)" : "Usual (" + usual + "/10)";
-	if (!steps.empty()) {
-		const std::pair<float, const char*> titles[] = {{moveAt, "Move"}, {whatAt, "What"}, {howAt, "How"}, {learnAt, "Learned at"}, {varyAt, "Training\nvariance"}, {mirrorAt, "Random\nmirroring"}, {minutesAt, "Minutes"}};
-		for (const auto& title : titles) {
-			ImGui::SameLine(title.first);
-			ImGui::TextDisabled("%s", title.second);
-		}
-	}
-	for (size_t i = 0; i < steps.size(); i++) {
-		auto& step = steps[i];
-		const int row = static_cast<int>(i);
-		ImGui::PushID(row);
-		ImGui::AlignTextToFramePadding();
-		ImGui::Text("%d", row + 1);
-		ImGui::SameLine(moveAt);
-		beginDisabled(i == 0);
-		if (ImGui::ArrowButton("##up", ImGuiDir_Up)) {
-			up = row;
-		}
-		endDisabled();
-		tooltip("Do this step earlier.");
-		ImGui::SameLine(0, font * 0.2f);
-		beginDisabled(i + 1 == steps.size());
-		if (ImGui::ArrowButton("##down", ImGuiDir_Down)) {
-			up = row + 1;
-		}
-		endDisabled();
-		tooltip("Do this step later.");
-		ImGui::SameLine(whatAt);
-		ImGui::SetNextItemWidth(font * 12.5f);
-		if (ImGui::BeginCombo("##preset", (step.finisher() ? FINISHER : QuickTraining::Source(step)).c_str(), ImGuiComboFlags_HeightLarge)) {
-			if (ImGui::Selectable(FINISHER, step.finisher()) && !step.finisher()) {
-				step.preset.clear();
-				step.packs.clear();
-				step.cap = 2;
-				step.which = 0;
-				step.code.clear();
-				step.tags.clear();
-				step.mode = 1;
-				changed = true;
-			}
-			if (ImGui::Selectable("Choose shots...", !step.packs.empty() || step.cap < 2)) {
-				openPacks(i);
-			}
-			if (ImGui::Selectable("Shots with certain tags...", step.tagged() && step.packs.empty())) {
-				openTags(i);
-			}
-			ImGui::Separator();
-			for (const auto& preset : state.presets) {
-				blockTitle(static_cast<size_t>(&preset - state.presets.data()));
-				if (ImGui::Selectable(presetLabel(preset).c_str(), preset == step.preset) && preset != step.preset) {
-					step.preset = preset;
-					step.packs.clear();
-					step.cap = 2;
-					step.code.clear();
-					step.tags.clear();
-					changed = true;
-				}
-			}
-			ImGui::EndCombo();
-		}
-		if (!step.packs.empty()) {
-			std::string names;
-			for (const auto& preset : step.packs) {
-				names += presetLabel(preset) + "\n";
-			}
-			tooltip((names + (step.tagged() ? "Only shots with " + TagShots::Text(step.tags, step.all) + "\n" : "") +
-				"Pick \"Choose shots...\" again to change them.").c_str());
-		} else if (step.tagged()) {
-			tooltip(("Every shot with these tags, from all your shot packs:\n" + stepLabel(step) + "\nPick \"Shots with certain tags...\" again to change them.").c_str());
-		}
-		ImGui::SameLine(howAt);
-		if (step.pack()) {
-			ImGui::AlignTextToFramePadding();
-			ImGui::TextDisabled("Training pack");
-			tooltip(("Opens by itself. Code: " + step.code).c_str());
-		} else if (step.finisher()) {
-			ImGui::AlignTextToFramePadding();
-			ImGui::TextDisabled("Until each is fixed");
-			tooltip("From every shot pack you played. A shot is fixed when you make it twice in a row.\nEnds early when all of them are fixed.");
-		} else {
-			const char* const* names = step.packs.empty() && !step.tagged() ? modes : tagModes;
-			ImGui::SetNextItemWidth(font * 11.7f);
-			if (ImGui::BeginCombo("##how", step.which != 0 ? QuickTraining::WhichName(step.which) : names[step.mode], ImGuiComboFlags_HeightLarge)) {
-				for (int mode = 0; mode < 4; mode++) {
-					if (ImGui::Selectable(names[mode], step.which == 0 && mode == step.mode)) {
-						changed = changed || step.which != 0 || step.mode != mode;
-						step.which = 0;
-						step.mode = mode;
-					}
-				}
-				ImGui::Separator();
-				const std::pair<Practice::Which, const char*> kinds[] = {
-					{Practice::EasyShots, "The easy ones, to warm up. By their tags, or else by the name of the shot pack and your goals."},
-					{Practice::NewShots, "Shots you have never trained, easy ones first. If there are none left, those you trained least."},
-					{Practice::InconsistentShots, "Shots you often miss: less than 6 of the last 10 went well. If there are none, every shot."},
-					{Practice::KnownShots, "Shots you make at least 6 of 10 times. If there are none, every shot."}};
-				for (const auto& kind : kinds) {
-					if (ImGui::Selectable(QuickTraining::WhichName(kind.first), step.which == kind.first) && step.which != kind.first) {
-						step.which = kind.first;
-						step.mode = kind.first == Practice::InconsistentShots ? Practice::WeakShots : kind.first == Practice::KnownShots ? Practice::Random : Practice::InOrder;
-						changed = true;
-					}
-					tooltip(kind.second);
-				}
-				ImGui::EndCombo();
-			}
-		}
-		ImGui::SameLine(learnAt);
-		if (step.pack() || step.finisher()) {
-			ImGui::AlignTextToFramePadding();
-			ImGui::TextDisabled(step.pack() ? "Time only" : "Twice in a row");
-		} else {
-			const auto label = [&usualText](int goals) {
-				return goals < 0 ? usualText : goals == 0 ? std::string("Never") : std::to_string(goals) + " of 10";
-			};
-			ImGui::SetNextItemWidth(font * 8.3f);
-			if (ImGui::BeginCombo("##learn", label(step.learn).c_str(), ImGuiComboFlags_HeightLarge)) {
-				for (int goals = -1; goals <= Trainer::MaxLearn; goals++) {
-					if (ImGui::Selectable(label(goals).c_str(), goals == step.learn) && goals != step.learn) {
-						step.learn = goals;
-						changed = true;
-					}
-				}
-				ImGui::EndCombo();
-			}
-			tooltip("Goals or saves in the last 10 tries to learn a shot in this step. Learned shots make way for the others.\n"
-				"Pick less for hard shots and more for easy ones. \"Usual\" is the setting under Your progress.");
-		}
-		if (!step.pack()) {
-			static const char* amounts[] = {"Usual", "Off", "Small", "Medium", "Large"};
-			ImGui::SameLine(varyAt);
-			ImGui::SetNextItemWidth(font * 6.5f);
-			int vary = step.vary + 1;
-			if (ImGui::Combo("##stepvary", &vary, amounts, 5)) {
-				step.vary = vary - 1;
-				changed = true;
-			}
-			tooltip("How much the ball and the car change on every try of this step.\nOff: exactly as saved. \"Usual\" is the setting under Every try.");
-			ImGui::SameLine(mirrorAt + font * 1.3f);
-			bool mirror = step.mirror < 0 ? host.menuGet("cpt_mirror_loads") == "1" : step.mirror == 1;
-			if (ImGui::Checkbox("##mirror", &mirror)) {
-				step.mirror = mirror ? 1 : 0;
-				changed = true;
-			}
-			tooltip("Randomly mirrors the shots of this step, so you practice both sides.\nOther steps keep their own choice.");
-		}
-		ImGui::SameLine(minutesAt);
-		int minutes = minutesRow == row ? minutesValue : step.minutes;
-		bool touched = false, busy = false;
-		ImGui::PushButtonRepeat(true); // Hold to go faster.
-		const ImVec2 square(ImGui::GetFrameHeight(), 0);
-		if (ImGui::Button("-", square)) {
-			minutes = std::max(minutes - 1, 1);
-			touched = true;
-		}
-		busy |= ImGui::IsItemActive();
-		ImGui::SameLine(0, font * 0.2f);
-		ImGui::SetNextItemWidth(font * 2.4f);
-		touched |= ImGui::InputInt("##minutes", &minutes, 0, 0);
-		busy |= ImGui::IsItemActive();
-		ImGui::SameLine(0, font * 0.2f);
-		if (ImGui::Button("+", square)) {
-			minutes = std::min(minutes + 1, Trainer::MaxMinutes);
-			touched = true;
-		}
-		busy |= ImGui::IsItemActive();
-		ImGui::PopButtonRepeat();
-		if (touched) {
-			minutesRow = row;
-			minutesValue = minutes;
-		}
-		if (minutesRow == row && !busy) { // Saved once, not on every click while holding.
-			step.minutes = std::min(std::max(minutesValue, 1), Trainer::MaxMinutes);
-			changed = true;
-			minutesRow = -1;
-		}
-		ImGui::SameLine(removeAt);
-		if (ImGui::Button("Remove")) {
-			remove = row;
-		}
-		ImGui::PopID();
-	}
-	if (up > 0) {
-		std::swap(steps[up], steps[up - 1]);
-		changed = true;
-	}
-	if (remove >= 0) {
-		steps.erase(steps.begin() + remove);
-		changed = true;
-	}
-	beginDisabled(steps.size() >= Trainer::MaxSteps);
-	if (ImGui::Button("Add step...")) {
-		ImGui::OpenPopup("add step");
-	}
-	endDisabled();
-	tooltip(steps.size() >= Trainer::MaxSteps ? "This plan is full." : nullptr);
-	bool pickPack = false;
-	if (ImGui::BeginPopup("add step")) {
-		if (ImGui::MenuItem("Shot pack")) {
-			steps.push_back({state.currentPreset, 1, 5});
-			changed = true;
-		}
-		tooltip("Plays a shot pack for some minutes. Choose which one in the list.");
-		if (ImGui::MenuItem("Choose shots...")) {
-			openPacks(steps.size());
-		}
-		tooltip("Plays the shots of all the shot packs you pick.");
-		if (ImGui::MenuItem("Shots with certain tags...")) {
-			openTags(steps.size());
-		}
-		tooltip("Practices every shot with the tags you pick, from all your shot packs.");
-		if (ImGui::MenuItem("Training pack...")) {
-			trainingSearch[0] = 0;
-			host.menuListTraining();
-			pickPack = true;
-		}
-		tooltip("Takes you to a training pack of the game for some minutes, then goes on with the plan.");
-		if (ImGui::MenuItem("Finisher (shots I missed)")) {
-			steps.push_back({"", 1, 5});
-			changed = true;
-		}
-		tooltip("Brings back the shots you missed this session, from every shot pack you played.");
-		ImGui::EndPopup();
-	}
-	if (pickPack) {
-		ImGui::OpenPopup("Add a training pack");
-	}
-	if (pickTags) {
-		ImGui::OpenPopup("Shots with certain tags");
-	}
-	changed |= trainingPopup(steps);
-	if (pickPacks) {
-		ImGui::OpenPopup("Choose the shots");
-	}
-	changed |= tagsPopup(steps);
-	changed |= packsStepPopup(host, steps);
-	int total = 0;
-	for (const auto& step : steps) {
-		total += step.minutes;
-	}
-	ImGui::SameLine();
-	ImGui::TextDisabled("%s in total", minutesText(total).c_str());
-	return changed;
-}
-
 void SettingsMenu::planRunning(SettingsMenuHost& host) {
 	const float font = ImGui::GetFontSize();
 	const auto& plan = state.playing;
@@ -2878,8 +2559,9 @@ void SettingsMenu::planRunning(SettingsMenuHost& host) {
 		if (i == state.planStep) {
 			ImGui::TextColored(GOOD, "%s", line.c_str());
 			const int played = state.planSeconds / 60;
-			ImGui::ProgressBar(std::min(1.0f, state.planSeconds / (step.minutes * 60.0f)), ImVec2(font * 24.0f, 0),
-				(std::to_string(played) + " of " + minutesText(step.minutes)).c_str());
+			const int length = step.minutes * 60 + state.planLength; // With what was added on the last try.
+			ImGui::ProgressBar(std::min(1.0f, state.planSeconds / static_cast<float>(length)), ImVec2(font * 24.0f, 0),
+				(std::to_string(played) + " of " + minutesText((length + 30) / 60)).c_str());
 		} else if (i < state.planStep) {
 			ImGui::TextDisabled("%s, done", line.c_str());
 		} else {
@@ -3074,71 +2756,107 @@ void SettingsMenu::sharePlansPopup(SettingsMenuHost& host) {
 	ImGui::EndPopup();
 }
 
-// Your own plans. A program is one line, however many plans it has.
-void SettingsMenu::planList(SettingsMenuHost& host) {
-	const float font = ImGui::GetFontSize();
-	struct Row { std::string name, info; size_t plan; bool selected; };
-	std::vector<Row> rows;
-	std::vector<std::string> programs;
-	for (size_t i = 0; i < state.plans.size(); i++) {
-		const auto& plan = state.plans[i];
-		if (plan.program.empty()) {
-			int minutes = 0;
-			for (const auto& step : plan.steps) {
-				minutes += step.minutes;
-			}
-			rows.push_back({plan.name, std::to_string(plan.steps.size()) + (plan.steps.size() == 1 ? " step, " : " steps, ") + minutesText(minutes), i, i == state.plan});
-			continue;
-		}
-		if (std::find(programs.begin(), programs.end(), plan.program) != programs.end()) {
-			continue;
-		}
-		programs.push_back(plan.program);
-		size_t next = state.plans.size(), count = 0, number = 0;
-		for (size_t j = i; j < state.plans.size(); j++) {
-			if (state.plans[j].program != plan.program) {
-				continue;
-			}
-			count++;
-			if (next == state.plans.size() && !state.plans[j].finished()) {
-				next = j;
-				number = count;
-			}
-		}
-		const bool here = state.plan < state.plans.size() && state.plans[state.plan].program == plan.program;
-		rows.push_back({plan.program, number == 0 ? "All done" : "Plan " + std::to_string(number) + " of " + std::to_string(count), number == 0 ? i : next, here});
+// ---- My plans: the steps of one plan, in four columns like Quick training.
+
+// Sends the plans to the game. Until it answers, the menu goes on with these, so quick clicks don't get lost.
+void SettingsMenu::sendPlans(SettingsMenuHost& host, const std::vector<Trainer::Plan>& plans, size_t current) {
+	host.menuSetPlans(plans, current);
+	sentPlans.plans = plans;
+	sentPlans.plan = current;
+	sentAt = ImGui::GetTime();
+	state.plans = plans;
+	state.plan = current;
+}
+
+// How much every try changes if a step has no choice of its own.
+static int usualVariation(SettingsMenuHost& host) {
+	Variation::Settings now;
+	for (size_t i = 0; i < now.size(); i++) {
+		now[i] = host.menuGet(Variation::NAMES[i]);
 	}
-	if (rows.empty() && !drafting) {
-		ImGui::TextWrapped("No plans yet. Make your own here, or press Customize... on Quick training.");
-	} else {
-		const float line = ImGui::GetTextLineHeightWithSpacing();
-		const size_t lines = rows.size() + (drafting ? 1 : 0);
-		ImGui::BeginChild("planlist", ImVec2(0, line * std::min<size_t>(lines, 7) + ImGui::GetStyle().WindowPadding.y * 2.0f), true);
-		if (drafting) {
-			if (ImGui::Selectable("New plan##draft", onDraft)) {
-				onDraft = true;
-				std::snprintf(planName, sizeof(planName), "%s", draft.name.c_str());
-			}
-			ImGui::SameLine(font * 30.0f);
-			ImGui::TextColored(WARN, "Not saved yet");
-		}
-		for (const auto& row : rows) {
-			ImGui::PushID(static_cast<int>(row.plan));
-			const bool selected = row.selected && !onDraft;
-			if (ImGui::Selectable((row.name + "##planrow").c_str(), selected) && !selected) {
+	return Variation::Find(now);
+}
+
+// The small line under a step: "Random, small variation, mirrored".
+static std::string stepDetails(const Trainer::Step& step, int usualVary, bool usualMirror) {
+	if (step.pack()) {
+		return "Training pack of the game";
+	}
+	static const char* amounts[] = {"", ", small variation", ", medium variation", ", large variation", ", with variation"};
+	const int vary = step.vary < 0 ? usualVary : step.vary;
+	return std::string(step.finisher() ? "Until each is fixed" : QuickTraining::HowName(step)) + amounts[vary] +
+		(step.mirror == 1 || (step.mirror < 0 && usualMirror) ? ", mirrored" : "");
+}
+
+static int planMinutes(const Trainer::Plan& plan) {
+	int minutes = 0;
+	for (const auto& step : plan.steps) {
+		minutes += step.minutes;
+	}
+	return minutes;
+}
+
+// One small list with every saved plan, and the buttons to get more.
+void SettingsMenu::planPicker(SettingsMenuHost& host) {
+	const float font = ImGui::GetFontSize();
+	const bool onPlan = state.plan < state.plans.size();
+	const std::string shown = drafting && onDraft ? "New plan, not saved yet" : onPlan ? state.plans[state.plan].name : "No plans yet";
+	const float width = std::min(font * 24.0f, ImGui::GetContentRegionAvail().x - font * 13.0f);
+	ImGui::SetNextItemWidth(width);
+	if (ImGui::BeginCombo("##plan", shown.c_str(), ImGuiComboFlags_HeightLarge)) {
+		const auto line = [&](size_t i, float indent) {
+			const auto& plan = state.plans[i];
+			const bool selected = i == state.plan && !(drafting && onDraft);
+			ImGui::PushID(static_cast<int>(i));
+			ImGui::SetCursorPosX(ImGui::GetCursorPosX() + indent);
+			const std::string info = plan.program.empty() ? std::to_string(plan.steps.size()) + (plan.steps.size() == 1 ? " step, " : " steps, ") + minutesText(planMinutes(plan)) :
+				plan.finished() ? "Done" : plan.times > 0 ? std::to_string(plan.done) + " of " + std::to_string(plan.times) + " times" : "Done " + std::to_string(plan.done) + " times";
+			const float wide = ImGui::CalcTextSize(info.c_str()).x;
+			const float right = ImGui::GetWindowContentRegionMax().x;
+			const std::string name = fitText(plan.name, right - ImGui::GetCursorPosX() - wide - font);
+			if (ImGui::Selectable((name + "##planrow").c_str(), selected) && !selected) {
 				onDraft = false;
-				if (!row.selected) {
-					host.menuSetPlans(state.plans, row.plan);
+				if (i != state.plan) {
+					pickedPlan = static_cast<int>(i);
 				}
 			}
-			ImGui::SameLine(font * 30.0f);
-			ImGui::TextDisabled("%s", row.info.c_str());
+			ImGui::SameLine(right - wide);
+			ImGui::TextDisabled("%s", info.c_str());
 			ImGui::PopID();
+		};
+		if (drafting && ImGui::Selectable("New plan, not saved yet##draft", onDraft)) {
+			onDraft = true;
+			std::snprintf(planName, sizeof(planName), "%s", draft.name.c_str());
 		}
-		ImGui::EndChild();
+		std::vector<std::string> programs;
+		for (size_t i = 0; i < state.plans.size(); i++) {
+			const std::string program = state.plans[i].program;
+			if (program.empty()) {
+				line(i, 0);
+				continue;
+			}
+			if (std::find(programs.begin(), programs.end(), program) != programs.end()) {
+				continue;
+			}
+			programs.push_back(program);
+			ImGui::TextColored(HEADING, "%s", program.c_str());
+			for (size_t j = i; j < state.plans.size(); j++) {
+				if (state.plans[j].program == program) {
+					line(j, font);
+				}
+			}
+		}
+		ImGui::EndCombo();
 	}
+	tooltip("Your saved plans. Pick one to train with it or change it.");
+	if (pickedPlan >= 0) { // Not while the list is being drawn.
+		const auto plans = state.plans;
+		sendPlans(host, plans, static_cast<size_t>(pickedPlan));
+		pickedPlan = -1;
+	}
+	ImGui::SameLine();
 	beginDisabled(drafting);
-	if (ImGui::Button("New plan...")) {
+	if (ImGui::Button("New...")) {
 		ImGui::OpenPopup("new plan");
 	}
 	endDisabled();
@@ -3160,79 +2878,610 @@ void SettingsMenu::planList(SettingsMenuHost& host) {
 		ImGui::EndPopup();
 	}
 	ImGui::SameLine();
-	importButton(host, "Import plan...");
+	importButton(host, "Import...");
 }
 
-// The new plan. Everything can be changed and even played before it's saved.
-void SettingsMenu::draftSection(SettingsMenuHost& host) {
+// 1: the steps. Returns whether the plan changed.
+bool SettingsMenu::stepList(SettingsMenuHost& host, std::vector<Trainer::Step>& steps) {
 	const float font = ImGui::GetFontSize();
-	heading("New plan, not saved yet");
-	ImGui::AlignTextToFramePadding();
-	ImGui::TextUnformatted("Name");
-	ImGui::SameLine();
-	ImGui::SetNextItemWidth(font * 20.0f);
-	if (ImGui::InputText("##draftname", planName, sizeof(planName))) {
-		draft.name = planName;
+	const int usualVary = usualVariation(host);
+	const bool usualMirror = host.menuGet("cpt_mirror_loads") == "1";
+	bool changed = false;
+	for (size_t i = 0; i < steps.size(); i++) {
+		const auto& step = steps[i];
+		ImGui::PushID(static_cast<int>(i));
+		const ImVec2 at = ImGui::GetCursorScreenPos();
+		const float wide = ImGui::GetContentRegionAvail().x;
+		if (ImGui::Selectable("##step", i == stepAt, 0, ImVec2(0, font * 2.5f))) {
+			stepAt = i;
+		}
+		const bool pointed = ImGui::IsItemHovered();
+		const std::string number = std::to_string(i + 1), minutes = std::to_string(step.minutes) + " min";
+		const std::string name = step.finisher() ? FINISHER : QuickTraining::Source(step);
+		const std::string details = stepDetails(step, usualVary, usualMirror);
+		const float left = font * 1.7f, end = ImGui::CalcTextSize(minutes.c_str()).x + font * 0.3f;
+		const std::string shownName = fitText(name, wide - left - end - font * 0.5f), shownDetails = fitText(details, wide - left);
+		if (shownName != name || shownDetails != details) {
+			tooltip((name + "\n" + details).c_str());
+		}
+		auto* draw = ImGui::GetWindowDrawList();
+		const ImU32 bright = ImGui::GetColorU32(ImGuiCol_Text), quiet = ImGui::GetColorU32(pointed ? ImGuiCol_Text : ImGuiCol_TextDisabled);
+		draw->AddText(ImVec2(at.x + font * 0.3f, at.y + font * 0.1f), pointed ? bright : ImGui::GetColorU32(HEADING), number.c_str());
+		draw->AddText(ImVec2(at.x + left, at.y + font * 0.1f), bright, shownName.c_str());
+		draw->AddText(ImVec2(at.x + wide - end, at.y + font * 0.1f), quiet, minutes.c_str());
+		draw->AddText(ImVec2(at.x + left, at.y + font * 1.25f), quiet, shownDetails.c_str());
+		ImGui::PopID();
 	}
-	const bool full = state.plans.size() >= Trainer::MaxPlans;
-	const bool ready = !draft.steps.empty();
-	ImGui::SameLine();
-	beginDisabled(!ready || full || trimmed(planName, " \t").empty());
-	if (ImGui::Button("Save##draft")) {
-		auto plans = state.plans;
-		plans.push_back(draft);
-		knownPlans = plans.size();
-		drafting = onDraft = false;
-		host.menuSetPlans(plans, plans.size() - 1);
+	if (steps.empty()) {
+		ImGui::TextWrapped("A plan is a list of steps. Add the first one.");
+	}
+	const bool full = steps.size() >= Trainer::MaxSteps;
+	beginDisabled(full);
+	if (ImGui::Button("+ Add step", ImVec2(-1.0f, 0))) {
+		ImGui::OpenPopup("add step");
 	}
 	endDisabled();
-	tooltip(full ? "You have too many plans. Delete one first." : ready ? "Adds it to your plans." : "Add a step first.");
-	ImGui::SameLine();
-	if (ImGui::Button("Discard")) {
-		drafting = onDraft = false;
+	tooltip(full ? "This plan is full." : nullptr);
+	bool pickPack = false;
+	const auto add = [&](const Trainer::Step& step) {
+		steps.push_back(step);
+		stepAt = steps.size() - 1;
+		changed = true;
+	};
+	if (ImGui::BeginPopup("add step")) {
+		if (ImGui::MenuItem("Shot packs")) {
+			add({firstPack(), Practice::InOrder, 5});
+		}
+		tooltip("Your own shots. Choose which ones in column 2.");
+		if (ImGui::MenuItem("Training pack...")) {
+			trainingSearch[0] = 0;
+			host.menuListTraining();
+			pickPack = true;
+		}
+		tooltip("Takes you to a training pack of the game for some minutes, then goes on with the plan.");
+		if (ImGui::MenuItem(FINISHER)) {
+			add({"", Practice::InOrder, 5});
+		}
+		tooltip("Brings back the shots you missed this session, from every shot pack you played.");
+		ImGui::EndPopup();
 	}
-	ImGui::Spacing();
-	planSteps(host, draft.steps);
-	ImGui::Spacing();
-	startButton("START WITHOUT SAVING", !draft.steps.empty(), [&] { host.menuStartQuick({}, draft); });
+	if (pickPack) {
+		ImGui::OpenPopup("Add a training pack");
+	}
+	SettingsMenuTraining pack;
+	if (pickTraining("Add a training pack", "The plan opens the training pack for you, and goes on by itself when the time is up.", false, pack)) {
+		add({"", Practice::InOrder, 5, pack.code, pack.name});
+	}
+	return changed;
 }
 
-// The way through a program: which plan is done, and which is next.
-void SettingsMenu::programSection(SettingsMenuHost& host) {
-	const std::string program = state.plans[state.plan].program;
-	if (program.empty()) {
+// The shot pack in use, or the first one with shots.
+std::string SettingsMenu::firstPack() {
+	std::string first = state.currentPreset;
+	for (size_t i = 0; i < state.presets.size() && i < state.presetShots.size(); i++) {
+		if (state.presetShots[i] > 0) {
+			if (state.presets[i] == state.currentPreset) {
+				return state.currentPreset;
+			}
+			first = first.empty() || first == state.currentPreset ? state.presets[i] : first;
+		}
+	}
+	return first;
+}
+
+// 2: the shots of the step that is selected.
+bool SettingsMenu::stepShots(SettingsMenuHost& host, Trainer::Step& step) {
+	const float font = ImGui::GetFontSize();
+	const auto useShots = [&] {
+		if (!ImGui::Button("Use shot packs instead")) {
+			return false;
+		}
+		Trainer::Step next;
+		next.preset = firstPack();
+		next.minutes = step.minutes;
+		step = next;
+		return true;
+	};
+	if (step.pack()) {
+		ImGui::TextWrapped("%s", step.title.c_str());
+		ImGui::TextDisabled("%s", step.code.c_str());
+		ImGui::Spacing();
+		ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
+		ImGui::TextWrapped("A training pack of the game. It opens by itself.");
+		ImGui::PopStyleColor();
+		ImGui::Spacing();
+		if (ImGui::Button("Change...")) {
+			trainingSearch[0] = 0;
+			host.menuListTraining();
+			ImGui::OpenPopup("Choose a training pack");
+		}
+		SettingsMenuTraining pack;
+		if (pickTraining("Choose a training pack", "This step opens the training pack for you.", false, pack)) {
+			step.code = pack.code;
+			step.title = pack.name;
+			return true;
+		}
+		return useShots();
+	}
+	if (step.finisher()) {
+		ImGui::TextWrapped("The shots you missed since you opened the game, from every shot pack you played.");
+		ImGui::Spacing();
+		ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
+		ImGui::TextWrapped("A shot is done when you make it twice in a row. The step ends early when all of them are.");
+		ImGui::PopStyleColor();
+		ImGui::Spacing();
+		return useShots();
+	}
+	const auto source = [&step] {
+		std::string all = step.preset + "|" + step.tags + "|" + (step.all ? "1" : "0");
+		for (const auto& preset : step.packs) {
+			all += "|" + preset;
+		}
+		return all;
+	};
+	if (loadedStep != static_cast<int>(stepAt) || loadedPlan != stepsOf || loadedSource != source()) {
+		loadedStep = static_cast<int>(stepAt);
+		loadedPlan = stepsOf;
+		loadedSource = source();
+		stepPacks = step.preset.empty() ? step.packs : std::vector<std::string>{step.preset};
+		stepTags = ShotTags::Split(step.tags);
+		stepAll = step.all;
+	}
+	bool changed = false;
+	const bool nothing = stepPacks.empty() && stepTags.empty();
+	const char* const missing = "Pick some shots. Until then this step keeps the ones it had.";
+	const float below = ImGui::GetFrameHeightWithSpacing() + (nothing ?
+		ImGui::CalcTextSize(missing, nullptr, false, ImGui::GetContentRegionAvail().x).y + ImGui::GetStyle().ItemSpacing.y : 0.0f);
+	const auto packs = stepPacks;
+	const auto tags = stepTags;
+	const bool all = stepAll;
+	shotPicker(host, stepPacks, stepTags, ImGui::GetContentRegionAvail().y - below, &stepAll);
+	if ((packs != stepPacks || tags != stepTags || all != stepAll) && !(stepPacks.empty() && stepTags.empty())) {
+		step.preset.clear();
+		step.packs = stepPacks;
+		step.tags = ShotTags::Join(stepTags);
+		step.all = stepAll;
+		step.tidy();
+		loadedSource = source();
+		changed = true;
+	}
+	if (nothing) {
+		ImGui::PushStyleColor(ImGuiCol_Text, WARN);
+		ImGui::TextWrapped("%s", missing);
+		ImGui::PopStyleColor();
+	}
+	static const char* caps[] = {"Easy only", "Up to medium", "Up to hard"};
+	ImGui::SetNextItemWidth(-1.0f);
+	if (ImGui::BeginCombo("##cap", caps[step.cap])) {
+		for (int i = 0; i < 3; i++) {
+			if (ImGui::Selectable(caps[i], i == step.cap) && i != step.cap) {
+				step.cap = i;
+				changed = true;
+			}
+		}
+		ImGui::EndCombo();
+	}
+	tooltip("The hardest shots that join in. This comes from the Easy, Medium and Hard tags.\nShots without one count as medium, unless the name of the shot pack says otherwise.");
+	return changed;
+}
+
+// 3: how the selected step is played.
+bool SettingsMenu::stepHow(SettingsMenuHost& host, std::vector<Trainer::Step>& steps) {
+	const float font = ImGui::GetFontSize();
+	const int row = static_cast<int>(stepAt);
+	auto& step = steps[stepAt];
+	bool changed = false;
+	const auto label = [font](const char* text) {
+		ImGui::Dummy(ImVec2(0, font * 0.15f));
+		ImGui::TextDisabled("%s", text);
+	};
+	ImGui::PushID(row);
+	ImGui::TextDisabled("Minutes");
+	int minutes = minutesRow == row ? minutesValue : step.minutes;
+	bool touched = false, busy = false;
+	ImGui::PushButtonRepeat(true); // Hold to go faster.
+	const ImVec2 square(ImGui::GetFrameHeight(), 0);
+	if (ImGui::Button("-", square)) {
+		minutes = std::max(minutes - 1, 1);
+		touched = true;
+	}
+	busy |= ImGui::IsItemActive();
+	ImGui::SameLine(0, font * 0.2f);
+	ImGui::SetNextItemWidth(font * 2.8f);
+	touched |= ImGui::InputInt("##minutes", &minutes, 0, 0);
+	busy |= ImGui::IsItemActive();
+	ImGui::SameLine(0, font * 0.2f);
+	if (ImGui::Button("+", square)) {
+		minutes = std::min(minutes + 1, Trainer::MaxMinutes);
+		touched = true;
+	}
+	busy |= ImGui::IsItemActive();
+	ImGui::PopButtonRepeat();
+	if (touched) {
+		minutesRow = row;
+		minutesValue = minutes;
+	}
+	if (minutesRow == row && !busy) { // Saved once, not on every click while holding.
+		step.minutes = std::min(std::max(minutesValue, 1), Trainer::MaxMinutes);
+		changed = true;
+		minutesRow = -1;
+	}
+
+	if (!step.pack() && !step.finisher()) {
+		label("Which shots");
+		ImGui::SetNextItemWidth(-1.0f);
+		if (ImGui::BeginCombo("##how", QuickTraining::HowName(step), ImGuiComboFlags_HeightLarge)) {
+			static const std::pair<int, const char*> modes[] = {
+				{Practice::InOrder, "One after another."},
+				{Practice::Random, "Any of them, never the same one twice in a row."},
+				{Practice::WeakShots, "Every shot can come up, but the ones you miss come back more often."},
+				{Practice::SameShot, "Stays on one shot until you learn it."}};
+			ImGui::TextDisabled("All shots");
+			for (const auto& mode : modes) {
+				if (ImGui::Selectable(QuickTraining::ModeName(mode.first), step.which == 0 && mode.first == step.mode)) {
+					changed = changed || step.which != 0 || step.mode != mode.first;
+					step.which = 0;
+					step.mode = mode.first;
+				}
+				tooltip(mode.second);
+			}
+			ImGui::Spacing();
+			ImGui::TextDisabled("Only some");
+			static const std::pair<int, const char*> kinds[] = {
+				{Practice::EasyShots, "The easy ones, to warm up. By their tags, or else by the name of the shot pack and your goals."},
+				{Practice::NewShots, "Shots you have never trained, easy ones first. If there are none left, those you trained least."},
+				{Practice::InconsistentShots, "Only shots you often miss: less than 6 of the last 10 went well. If there are none, every shot."},
+				{Practice::KnownShots, "Shots you make at least 6 of 10 times. If there are none, every shot."},
+				{Practice::RestedShots, "Shots you trained before, but not in the last 2 weeks. If there are none, every shot.\nThis is counted since the update that added it, so it needs 2 weeks to find the first ones."}};
+			for (const auto& kind : kinds) {
+				if (ImGui::Selectable(QuickTraining::OnlyName(kind.first), step.which == kind.first) && step.which != kind.first) {
+					step.which = kind.first;
+					step.mode = kind.first == Practice::InconsistentShots ? Practice::WeakShots :
+						kind.first == Practice::KnownShots || kind.first == Practice::RestedShots ? Practice::Random : Practice::InOrder;
+					changed = true;
+				}
+				tooltip(kind.second);
+			}
+			ImGui::EndCombo();
+		}
+		label("Learned at");
+		const auto goals = [](int count) { return count == 0 ? std::string("Never") : std::to_string(count) + "/10"; };
+		const int now = step.learn < 0 ? std::min(std::max(toInt(host.menuGet("cpt_mastery")), 0), Trainer::MaxLearn) : step.learn;
+		ImGui::SetNextItemWidth(-1.0f);
+		if (ImGui::BeginCombo("##learn", goals(now).c_str(), ImGuiComboFlags_HeightLarge)) {
+			for (int count = 0; count <= Trainer::MaxLearn; count++) {
+				if (ImGui::Selectable(goals(count).c_str(), count == now) && count != now) {
+					step.learn = count;
+					changed = true;
+				}
+			}
+			ImGui::EndCombo();
+		}
+		tooltip("Goals or saves in the last 10 tries to learn a shot. Learned shots make way for the others.\nPick less for hard shots and more for easy ones.");
+	}
+	if (!step.pack()) {
+		label("Variation");
+		const int usual = usualVariation(host);
+		const int now = step.vary < 0 ? usual : step.vary;
+		static const char* names[] = {"Off", "S", "M", "L", "Own"};
+		static const char* help[] = {"Exactly as saved.", "Small: the ball and the car change a little on every try.", "Medium: a bit more.", "Large: every try is quite different.",
+			"Your own amounts, from Training settings."};
+		const int count = usual == Variation::Custom ? 5 : 4;
+		const float gap = font * 0.2f;
+		const float each = std::floor((ImGui::GetContentRegionAvail().x - gap * (count - 1)) / count);
+		for (int i = 0; i < count; i++) {
+			if (i > 0) {
+				ImGui::SameLine(0, gap);
+			}
+			ImGui::PushStyleColor(ImGuiCol_Button, ImGui::GetStyleColorVec4(i == now ? ImGuiCol_ButtonActive : ImGuiCol_FrameBg));
+			ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(0, ImGui::GetStyle().FramePadding.y));
+			if (ImGui::Button((std::string(names[i]) + "##stepvary").c_str(), ImVec2(each, 0)) && i != now) {
+				step.vary = i == Variation::Custom ? -1 : i;
+				changed = true;
+			}
+			ImGui::PopStyleVar();
+			ImGui::PopStyleColor();
+			tooltip(help[i]);
+		}
+		ImGui::Dummy(ImVec2(0, font * 0.15f));
+		bool mirror = step.mirror < 0 ? host.menuGet("cpt_mirror_loads") == "1" : step.mirror == 1;
+		if (ImGui::Checkbox("Mirroring##step", &mirror)) {
+			step.mirror = mirror ? 1 : 0;
+			changed = true;
+		}
+		tooltip("Sometimes plays the shot from the other side, so you practice both.");
+	}
+
+	label("This step");
+	const float gap = font * 0.3f;
+	const float third = std::floor((ImGui::GetContentRegionAvail().x - gap * 2.0f) / 3.0f);
+	ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(0, ImGui::GetStyle().FramePadding.y));
+	const bool first = stepAt == 0, last = stepAt + 1 >= steps.size();
+	int move = 0;
+	bool remove = false;
+	beginDisabled(first);
+	move -= ImGui::Button("Up##step", ImVec2(third, 0)) && !first ? 1 : 0;
+	endDisabled();
+	tooltip("Do this step earlier.");
+	ImGui::SameLine(0, gap);
+	beginDisabled(last);
+	move += ImGui::Button("Down##step", ImVec2(third, 0)) && !last ? 1 : 0;
+	endDisabled();
+	tooltip("Do this step later.");
+	ImGui::SameLine(0, gap);
+	remove = ImGui::Button("Remove##step", ImVec2(third, 0));
+	ImGui::PopStyleVar();
+	ImGui::PopID();
+	if (move != 0) {
+		const size_t to = move < 0 ? stepAt - 1 : stepAt + 1;
+		std::swap(steps[stepAt], steps[to]);
+		stepAt = to;
+		changed = true;
+	}
+	if (remove) {
+		steps.erase(steps.begin() + row);
+		stepAt = stepAt > 0 && stepAt >= steps.size() ? stepAt - 1 : stepAt;
+		changed = true;
+	}
+	return changed;
+}
+
+// 4: the whole plan, and what to do with it. Returns whether it changed.
+bool SettingsMenu::planOverview(SettingsMenuHost& host, Trainer::Plan& plan, bool unsaved) {
+	const float font = ImGui::GetFontSize();
+	const float line = ImGui::GetFrameHeightWithSpacing();
+	const float half = std::floor((ImGui::GetContentRegionAvail().x - ImGui::GetStyle().ItemSpacing.x) / 2.0f);
+	bool changed = false;
+	const float bottom = ImGui::GetWindowContentRegionMax().y - font * 2.0f - ImGui::GetStyle().ItemSpacing.y - line * 2.0f;
+	if (unsaved) {
+		ImGui::TextDisabled("Name");
+		ImGui::SetNextItemWidth(-1.0f);
+		if (ImGui::InputText("##draftname", planName, sizeof(planName))) {
+			draft.name = plan.name = planName;
+		}
+	}
+	ImGui::BeginChild("overview", ImVec2(0, std::max(bottom - ImGui::GetCursorPosY(), font * 4.0f)), false);
+	if (!unsaved) {
+		ImGui::TextWrapped("%s", plan.name.c_str());
+	}
+	ImGui::TextDisabled("%d %s, %s", static_cast<int>(plan.steps.size()), plan.steps.size() == 1 ? "step" : "steps", minutesText(planMinutes(plan)).c_str());
+	if (!plan.program.empty()) {
+		int number = 0, count = 0;
+		bool allDone = true;
+		for (size_t i = 0; i < state.plans.size(); i++) {
+			if (state.plans[i].program == plan.program) {
+				count++;
+				number = i == state.plan ? count : number;
+				allDone = allDone && state.plans[i].finished();
+			}
+		}
+		ImGui::Spacing();
+		ImGui::TextWrapped("Plan %d of %d in %s", number, count, plan.program.c_str());
+		if (allDone) {
+			ImGui::PushStyleColor(ImGuiCol_Text, GOOD);
+			ImGui::TextWrapped("You finished the whole program. Well done!");
+			ImGui::PopStyleColor();
+		}
+	}
+	if (plan.times > 0) {
+		ImGui::TextDisabled("Done %d of %d times", std::min(plan.done, plan.times), plan.times);
+	}
+	if (plan.score >= 0) {
+		ImGui::TextDisabled("Last time: %d%%", plan.score);
+	}
+	if (!plan.about.empty()) {
+		ImGui::Spacing();
+		ImGui::TextWrapped("%s", plan.about.c_str());
+	}
+	ImGui::EndChild();
+	ImGui::SetCursorPosY(std::max(ImGui::GetCursorPosY(), bottom));
+	if (unsaved) {
+		startButton("START WITHOUT SAVING", !plan.steps.empty(), [&] { host.menuStartQuick({}, plan); }, -1.0f);
+		const bool full = state.plans.size() >= Trainer::MaxPlans;
+		const bool ready = !plan.steps.empty();
+		beginDisabled(!ready || full || trimmed(planName, " \t").empty());
+		if (ImGui::Button("Save##draft", ImVec2(half, 0))) {
+			auto plans = state.plans;
+			plans.push_back(plan);
+			knownPlans = plans.size();
+			drafting = onDraft = false;
+			stepsOf = static_cast<int>(plans.size()) - 1; // Stays on the same step.
+			sendPlans(host, plans, plans.size() - 1);
+		}
+		endDisabled();
+		tooltip(full ? "You have too many plans. Delete one first." : ready ? "Adds it to your plans." : "Add a step first.");
+		ImGui::SameLine();
+		if (ImGui::Button("Discard", ImVec2(half, 0))) {
+			drafting = onDraft = false;
+		}
+		return false;
+	}
+	startButton("START THE PLAN", !plan.steps.empty(), [&] { host.menuStartPlan(true); }, -1.0f);
+	const size_t current = state.plan;
+	if (ImGui::Button("Share...##plan", ImVec2(half, 0))) {
+		sharePlans.assign(state.plans.size(), false);
+		for (size_t i = 0; i < state.plans.size(); i++) { // The whole program, or just this one.
+			sharePlans[i] = i == current || (!plan.program.empty() && state.plans[i].program == plan.program);
+		}
+		std::snprintf(programName, sizeof(programName), "%s", plan.program.c_str());
+		ImGui::OpenPopup("Share plans");
+	}
+	tooltip("Sends this plan with all its shots to a friend or student.");
+	ImGui::SameLine();
+	if (ImGui::Button("Delete...##plan", ImVec2(half, 0))) {
+		ImGui::OpenPopup("Delete plan?");
+	}
+	if (ImGui::Button("Name, message...", ImVec2(-1.0f, 0))) {
+		std::snprintf(planName, sizeof(planName), "%s", plan.name.c_str());
+		std::snprintf(planAbout, sizeof(planAbout), "%s", plan.about.c_str());
+		planTimes = plan.times;
+		ImGui::OpenPopup("Plan details");
+	}
+	tooltip("Its name, a message for whoever plays it, and how often to do it.");
+	if (ImGui::BeginPopupModal("Plan details", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
+		const float width = font * 32.0f;
+		ImGui::TextUnformatted("Name");
+		ImGui::SetNextItemWidth(width);
+		ImGui::InputText("##planname", planName, sizeof(planName));
+		ImGui::TextUnformatted("Message");
+		ImGui::SetNextItemWidth(width);
+		ImGui::InputTextWithHint("##planabout", "Take your time. Clean touches first, speed later.", planAbout, sizeof(planAbout));
+		ImGui::TextDisabled("Shows next to the plan. Good for telling a student what to focus on.");
+		ImGui::TextUnformatted("Do it");
+		ImGui::SetNextItemWidth(width);
+		ImGui::SliderInt("##plantimes", &planTimes, 0, Trainer::MaxTimes, planTimes == 0 ? "as often as you like" : planTimes == 1 ? "%d time" : "%d times");
+		planTimes = std::min(std::max(planTimes, 0), Trainer::MaxTimes);
+		ImGui::Spacing();
+		beginDisabled(trimmed(planName, " \t").empty());
+		if (ImGui::Button("Save##plan")) {
+			plan.name = planName;
+			plan.about = planAbout;
+			plan.times = planTimes;
+			changed = true;
+			ImGui::CloseCurrentPopup();
+		}
+		endDisabled();
+		ImGui::SameLine();
+		if (ImGui::Button("Cancel")) {
+			ImGui::CloseCurrentPopup();
+		}
+		ImGui::EndPopup();
+	}
+	sharePlansPopup(host);
+	if (confirmPopup("Delete plan?", "Delete the plan \"" + plan.name + "\"? Your shot packs and shots stay.", "Delete it")) {
+		auto plans = state.plans;
+		plans.erase(plans.begin() + static_cast<std::ptrdiff_t>(current));
+		sendPlans(host, plans, 0);
+		return false;
+	}
+	return changed;
+}
+
+void SettingsMenu::planColumns(SettingsMenuHost& host) {
+	const float font = ImGui::GetFontSize();
+	const bool unsaved = drafting && onDraft;
+	if (!unsaved && state.plan >= state.plans.size()) {
+		ImGui::Spacing();
+		ImGui::TextWrapped("No plans yet. Press New... to make one, or Customize... on Quick training.");
+		return;
+	}
+	const size_t current = state.plan;
+	auto plan = unsaved ? draft : state.plans[current];
+	auto& steps = plan.steps;
+	const int which = unsaved ? -1 : static_cast<int>(current);
+	if (stepsOf != which) {
+		stepsOf = which;
+		stepAt = 0;
+		minutesRow = -1;
+	}
+	stepAt = steps.empty() ? 0 : std::min(stepAt, steps.size() - 1);
+
+	const float gap = ImGui::GetStyle().ItemSpacing.x;
+	const float avail = ImGui::GetContentRegionAvail().x;
+	const bool wide = avail >= font * 50.0f; // Otherwise two rows of two.
+	const float tall = wide ? std::min(std::max(ImGui::GetContentRegionAvail().y - font * 6.0f, font * 25.0f), font * 38.0f) : font * 23.0f;
+	const float shares[] = {1.25f, 1.3f, 1.15f, 1.1f};
+	const auto column = [&](int i, const char* title) {
+		const float width = wide ? std::floor((avail - gap * 3.0f) * shares[i] / 4.8f) : std::floor((avail - gap) / 2.0f);
+		if (wide ? i > 0 : i % 2 == 1) {
+			ImGui::SameLine();
+		}
+		ImGui::BeginChild(("plan" + std::to_string(i)).c_str(), ImVec2(width, tall), true);
+		columnTitle(std::to_string(i + 1).c_str(), title);
+	};
+	bool changed = false;
+	column(0, "Steps");
+	changed |= stepList(host, steps);
+	ImGui::EndChild();
+	if (minutesRow >= 0 && minutesRow != static_cast<int>(stepAt)) { // Typed, and then went to another step.
+		if (minutesRow < static_cast<int>(steps.size())) {
+			steps[static_cast<size_t>(minutesRow)].minutes = std::min(std::max(minutesValue, 1), Trainer::MaxMinutes);
+			changed = true;
+		}
+		minutesRow = -1;
+	}
+	const std::string of = steps.empty() ? "" : " of step " + std::to_string(stepAt + 1);
+	column(1, ("Shots" + of).c_str());
+	if (steps.empty()) {
+		ImGui::TextDisabled("Add a step first");
+	} else {
+		changed |= stepShots(host, steps[stepAt]);
+	}
+	ImGui::EndChild();
+	column(2, "How");
+	if (steps.empty()) {
+		ImGui::TextDisabled("Add a step first");
+	} else {
+		changed |= stepHow(host, steps);
+	}
+	ImGui::EndChild();
+	column(3, "Your plan");
+	changed |= planOverview(host, plan, unsaved);
+	ImGui::EndChild();
+	if (!changed) {
+		return;
+	}
+	if (unsaved) {
+		draft = plan;
+	} else {
+		auto plans = state.plans;
+		if (current < plans.size()) {
+			plans[current] = plan;
+			sendPlans(host, plans, current);
+		}
+	}
+}
+
+// How the last training went, behind one small button.
+void SettingsMenu::resultPopup(SettingsMenuHost& host) {
+	if (!ImGui::BeginPopup("last training")) {
 		return;
 	}
 	const float font = ImGui::GetFontSize();
-	heading(program.c_str());
-	bool allDone = true;
-	for (size_t i = 0; i < state.plans.size(); i++) {
-		const auto& plan = state.plans[i];
-		if (plan.program != program) {
-			continue;
-		}
-		ImGui::PushID(static_cast<int>(i));
-		allDone = allDone && plan.finished();
-		if (ImGui::Selectable("##program", i == state.plan, 0, ImVec2(font * 34.0f, 0)) && i != state.plan) {
-			host.menuSetPlans(state.plans, i);
-		}
-		ImGui::SameLine(font * 0.5f);
-		ImGui::TextUnformatted(plan.name.c_str());
-		ImGui::SameLine(font * 22.0f);
-		if (plan.finished()) {
-			ImGui::TextColored(GOOD, "Done");
-		} else if (plan.times > 0) {
-			ImGui::TextDisabled("%d of %d times", plan.done, plan.times);
-		} else {
-			ImGui::TextDisabled("Done %d times", plan.done);
-		}
-		ImGui::PopID();
+	const auto& result = *state.result;
+	const float scoreAt = font * 24.0f;
+	const auto row = [&](const std::string& name, const std::string& score) {
+		ImGui::TextUnformatted(fitText(name, scoreAt - font * 1.5f).c_str());
+		ImGui::SameLine(scoreAt);
+		ImGui::TextDisabled("%s", score.c_str());
+	};
+	ImGui::TextColored(HEADING, "%s", result.name.c_str());
+	ImGui::Text("%d of %d tries went well, %d%%", result.goals(), result.tries(), result.percent());
+	if (result.before >= 0) {
+		const int more = result.percent() - result.before;
+		ImGui::TextColored(more >= 0 ? GOOD : ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled), more == 0 ? "The same as last time" : "Last time: %d%%", result.before);
 	}
-	if (allDone) {
-		ImGui::TextColored(GOOD, "You finished the whole program. Well done!");
-	} else {
-		ImGui::TextDisabled("Do them in order. The next one is picked for you when one is done.");
+	if (result.learned > 0) {
+		ImGui::TextColored(GOOD, result.learned == 1 ? "You learned %d shot" : "You learned %d shots", result.learned);
 	}
+	ImGui::Separator();
+	for (const auto& part : result.parts) {
+		row(part.name, part.tries == 0 ? "No tries" : std::to_string(part.goals) + " of " + std::to_string(part.tries) + ", " +
+			std::to_string(Trainer::Result::Percent(part.goals, part.tries)) + "%");
+	}
+	if (!result.misses.empty()) {
+		ImGui::Spacing();
+		ImGui::TextColored(HEADING, "Most missed");
+		for (const auto& miss : result.misses) {
+			row(miss.name, std::to_string(miss.misses) + (miss.misses == 1 ? " miss" : " misses"));
+		}
+	}
+	ImGui::Spacing();
+	beginDisabled(state.missed == 0);
+	if (ImGui::Button("Train the shots you missed")) {
+		Trainer::Plan plan;
+		plan.name = "Shots you missed";
+		plan.steps.push_back({"", Practice::InOrder, 5});
+		host.menuStartQuick({}, plan);
+		ImGui::CloseCurrentPopup();
+	}
+	endDisabled();
+	tooltip(state.missed == 0 ? "You made all of them twice in a row since then." : "5 minutes with only the shots you missed since you opened the game.");
+	ImGui::SameLine();
+	if (ImGui::Button("Close##result")) {
+		ImGui::CloseCurrentPopup();
+	}
+	ImGui::EndPopup();
 }
 
 void SettingsMenu::planSection(SettingsMenuHost& host) {
@@ -3244,6 +3493,14 @@ void SettingsMenu::planSection(SettingsMenuHost& host) {
 		return;
 	}
 	refreshShots(host);
+	if (sentAt >= 0) { // The game hasn't taken over the last change yet.
+		if (ImGui::GetTime() - sentAt < 1.0 && Trainer::Encode({state.plans, state.plan}) != Trainer::Encode({sentPlans.plans, sentPlans.plan})) {
+			state.plans = sentPlans.plans;
+			state.plan = sentPlans.plan;
+		} else {
+			sentAt = -1.0;
+		}
+	}
 	if (customTab < 0) { // What was played last. A plan from a coach is there right away.
 		customTab = !state.plans.empty() && !state.quick.last ? 1 : 0;
 	} else if (state.plans.size() > knownPlans) { // One was just imported.
@@ -3272,7 +3529,18 @@ void SettingsMenu::planSection(SettingsMenuHost& host) {
 		}
 		ImGui::SameLine(0, 0);
 	}
-	if (!state.planSummary.empty()) {
+	if (state.result) {
+		ImGui::SameLine(0, font);
+		ImGui::SetCursorPosY(ImGui::GetCursorPosY() + font * 0.3f);
+		ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0, 0, 0, 0));
+		ImGui::PushStyleColor(ImGuiCol_Text, GOOD);
+		if (ImGui::Button(("Last training: " + state.planSummary + "###lasttraining").c_str())) {
+			ImGui::OpenPopup("last training");
+		}
+		ImGui::PopStyleColor(2);
+		tooltip("Shows how each part went, and the shots you missed most.");
+		resultPopup(host);
+	} else if (!state.planSummary.empty()) {
 		ImGui::SameLine(0, font);
 		ImGui::SetCursorPosY(ImGui::GetCursorPosY() + font * 0.5f);
 		ImGui::TextColored(GOOD, "Last time: %s", state.planSummary.c_str());
@@ -3285,104 +3553,9 @@ void SettingsMenu::planSection(SettingsMenuHost& host) {
 		quickSection(host);
 		return;
 	}
-	planList(host);
-	if (drafting && onDraft) {
-		draftSection(host);
-		return;
-	}
-	if (state.plan >= state.plans.size()) {
-		return;
-	}
-	programSection(host);
-	auto plans = state.plans;
-	const size_t current = state.plan;
-	bool changed = false;
-	heading(plans[current].name.c_str());
-	if (ImGui::Button("Plan options...")) {
-		ImGui::OpenPopup("plan options");
-	}
-	tooltip("Share it, change its name and message, or delete it.");
-	const char* open = nullptr;
-	if (ImGui::BeginPopup("plan options")) {
-		if (ImGui::MenuItem("Share...##plan")) {
-			sharePlans.assign(plans.size(), false);
-			for (size_t i = 0; i < plans.size(); i++) { // The whole program, or just this one.
-				sharePlans[i] = i == current || (!plans[current].program.empty() && plans[i].program == plans[current].program);
-			}
-			std::snprintf(programName, sizeof(programName), "%s", plans[current].program.c_str());
-			open = "Share plans";
-		}
-		tooltip("Sends this plan with all its shots to a friend or student.");
-		if (ImGui::MenuItem("Name, message and how often...")) {
-			open = "Plan details";
-		}
-		ImGui::Separator();
-		if (ImGui::MenuItem("Delete plan...")) {
-			open = "Delete plan?";
-		}
-		ImGui::EndPopup();
-	}
-	if (open != nullptr && open == std::string("Plan details")) {
-		std::snprintf(planName, sizeof(planName), "%s", plans[current].name.c_str());
-		std::snprintf(planAbout, sizeof(planAbout), "%s", plans[current].about.c_str());
-		planTimes = plans[current].times;
-	}
-	if (open != nullptr) {
-		ImGui::OpenPopup(open);
-	}
-	if (ImGui::BeginPopupModal("Plan details", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
-		const float width = font * 32.0f;
-		ImGui::TextUnformatted("Name");
-		ImGui::SetNextItemWidth(width);
-		ImGui::InputText("##planname", planName, sizeof(planName));
-		ImGui::TextUnformatted("Message");
-		ImGui::SetNextItemWidth(width);
-		ImGui::InputTextWithHint("##planabout", "Take your time. Clean touches first, speed later.", planAbout, sizeof(planAbout));
-		ImGui::TextDisabled("Shows above the plan. Good for telling a student what to focus on.");
-		ImGui::TextUnformatted("Do it");
-		ImGui::SetNextItemWidth(width);
-		ImGui::SliderInt("##plantimes", &planTimes, 0, Trainer::MaxTimes, planTimes == 0 ? "as often as you like" : planTimes == 1 ? "%d time" : "%d times");
-		planTimes = std::min(std::max(planTimes, 0), Trainer::MaxTimes);
-		ImGui::Spacing();
-		beginDisabled(trimmed(planName, " \t").empty());
-		if (ImGui::Button("Save##plan")) {
-			plans[current].name = planName;
-			plans[current].about = planAbout;
-			plans[current].times = planTimes;
-			changed = true;
-			ImGui::CloseCurrentPopup();
-		}
-		endDisabled();
-		ImGui::SameLine();
-		if (ImGui::Button("Cancel")) {
-			ImGui::CloseCurrentPopup();
-		}
-		ImGui::EndPopup();
-	}
-	sharePlansPopup(host);
-	if (confirmPopup("Delete plan?", "Delete the plan \"" + plans[current].name + "\"? Your shot packs and shots stay.", "Delete it")) {
-		plans.erase(plans.begin() + static_cast<std::ptrdiff_t>(current));
-		host.menuSetPlans(plans, 0);
-		return;
-	}
-	const auto& plan = state.plans[state.plan];
-	if (!plan.about.empty()) {
-		ImGui::PushTextWrapPos(0.0f);
-		ImGui::TextUnformatted(plan.about.c_str());
-		ImGui::PopTextWrapPos();
-	}
-	if (plan.program.empty() && plan.times > 0) {
-		ImGui::TextDisabled("Done %d of %d times", std::min(plan.done, plan.times), plan.times);
-	}
-	ImGui::Spacing();
-	if (!changed) {
-		changed = planSteps(host, plans[current].steps);
-	}
-	ImGui::Spacing();
-	startButton("START THE PLAN", !plans[current].steps.empty(), [&] { host.menuStartPlan(true); });
-	if (changed) {
-		host.menuSetPlans(plans, current);
-	}
+	planPicker(host);
+	ImGui::Dummy(ImVec2(0, font * 0.2f));
+	planColumns(host);
 }
 
 // Asks which presets to reset. Used on the Shots and Training tabs.
@@ -3534,38 +3707,7 @@ void SettingsMenu::trainingTab(SettingsMenuHost& host) {
 	const int mode = practiceMode(host);
 	const int mastery = toInt(host.menuGet("cpt_mastery"));
 
-	if (section("Practice without a plan", false)) {
-		if (state.planRunning) {
-			ImGui::TextColored(GOOD, "Your training picks the shots now. This is for when it ends.");
-		}
-		const int picked = combo("Next shot", {"Same shot again", "Next one in the pack", "Random", "Ones I miss more often"}, mode,
-			"Which shot you get after a try.\n\"Ones I miss more often\" counts your goals and brings back the shots you struggle with.");
-		if (picked >= 0) {
-			host.menuSet("cpt_practice_mode", std::to_string(picked));
-			host.menuSet("cpt_randomize_loads", "0"); // Replaced by the practice mode.
-			host.menuSet("cpt_next_instead_of_reset", "0");
-		}
-		const bool oldInOrder = mode == 1 && toInt(host.menuGet("cpt_practice_mode")) == 0; // Has no tries per shot.
-		if (mode != 0 && !oldInOrder) {
-			slider(host, "Tries per shot", "cpt_tries_per_shot", 1, 20, "%d", "How many times you play a shot before you get another one.");
-		}
-	}
-
-	if (section("Every try", false)) {
-		ImGui::TextDisabled("To end a try, %s. Or let these do it for you:", load.c_str());
-		checkbox(host, "After a goal or a save", "cpt_reset_on_goal",
-			"Loads the next try when you score. For shots marked as Save, 2 seconds after your first touch,\nor right away if the ball goes in. Without a touch it doesn't count. Freeplay only.");
-		checkbox(host, "When the ball touches the ground", "cpt_reset_on_ball_ground",
-			"Loads the next try when the ball lands. Good for air dribbles. Freeplay only.");
-		slider(host, "Countdown", "cpt_countdown", 0, 5, "%d seconds",
-			("Counts down before each try and then starts it by itself.\nTo stop it and stay on the shot, " + load + ".").c_str(), true);
-		variationSection(host);
-		checkbox(host, "Random mirroring", "cpt_mirror_loads", "Sometimes flips the shot to the other side, so you practice both.\nIn a plan, each step can have its own choice.");
-	}
-
 	if (section("Your progress", false)) {
-		slider(host, "Goals or saves to learn a shot", "cpt_mastery", 0, 10, "%d of the last 10 tries",
-			"During a practice plan, you move on when you learn a shot, and it stops coming up until the rest are learned too.\nOutside a plan nothing changes, and you get no messages about it.\nEach step of a plan can also have its own number.", true);
 		if (mastery > 0 && state.shots && !state.shots->empty()) {
 			int learned = 0, count = 0; // Without varied copies, like everywhere else.
 			for (const auto& shot : *state.shots) {
@@ -3582,6 +3724,38 @@ void SettingsMenu::trainingTab(SettingsMenuHost& host) {
 		checkbox(host, "Show my best try", "cpt_show_ghost",
 			"Draws the path of your fastest goal on each shot, until you close the game.\nTurn it off if your game runs slower with it.");
 		resetButton(host);
+	}
+	if (section("Training settings", false)) {
+		heading("Learning a shot");
+		slider(host, "Goals or saves to learn a shot", "cpt_mastery", 0, 10, "%d of the last 10 tries",
+			"During a practice plan, you move on when you learn a shot, and it stops coming up until the rest are learned too.\nOutside a plan nothing changes, and you get no messages about it.\nEach step of a plan can also have its own number.", true);
+
+		heading("Practice without a plan");
+		if (state.planRunning) {
+			ImGui::TextColored(GOOD, "Your training picks the shots now. This is for when it ends.");
+		}
+		const int picked = combo("Next shot", {"Same shot again", "Next one in the pack", "Random", "Ones I miss more often"}, mode,
+			"Which shot you get after a try.\n\"Ones I miss more often\" counts your goals and brings back the shots you struggle with.");
+		if (picked >= 0) {
+			host.menuSet("cpt_practice_mode", std::to_string(picked));
+			host.menuSet("cpt_randomize_loads", "0"); // Replaced by the practice mode.
+			host.menuSet("cpt_next_instead_of_reset", "0");
+		}
+		const bool oldInOrder = mode == 1 && toInt(host.menuGet("cpt_practice_mode")) == 0; // Has no tries per shot.
+		if (mode != 0 && !oldInOrder) {
+			slider(host, "Tries per shot", "cpt_tries_per_shot", 1, 20, "%d", "How many times you play a shot before you get another one.");
+		}
+
+		heading("Every try");
+		ImGui::TextDisabled("To end a try, %s. Or let these do it for you:", load.c_str());
+		checkbox(host, "After a goal or a save", "cpt_reset_on_goal",
+			"Loads the next try when you score. For shots marked as Save, 2 seconds after your first touch,\nor right away if the ball goes in. Without a touch it doesn't count. Freeplay only.");
+		checkbox(host, "When the ball touches the ground", "cpt_reset_on_ball_ground",
+			"Loads the next try when the ball lands. Good for air dribbles. Freeplay only.");
+		slider(host, "Countdown", "cpt_countdown", 0, 5, "%d seconds",
+			("Counts down before each try and then starts it by itself.\nTo stop it and stay on the shot, " + load + ".").c_str(), true);
+		variationSection(host);
+		checkbox(host, "Random mirroring", "cpt_mirror_loads", "Sometimes flips the shot to the other side, so you practice both.\nIn a plan, each step can have its own choice.");
 	}
 }
 

@@ -184,7 +184,7 @@ std::string CheckpointPlugin::stepMessage() const {
 }
 
 std::string CheckpointPlugin::planTimeLeft() const {
-	const int left = static_cast<int>(std::ceil(std::max(0.0, planSteps()[planRun.step()].minutes - planRun.played() / 60.0)));
+	const int left = static_cast<int>(std::ceil(std::max(0.0, (planRun.length(planSteps()[planRun.step()].minutes) - planRun.played()) / 60.0)));
 	return left <= 1 ? "last minute" : std::to_string(left) + " minutes left";
 }
 
@@ -200,7 +200,9 @@ bool CheckpointPlugin::beginStep(size_t from) {
 			}
 		} else if (step.listed()) {
 			tagShots = i < stepShots.size() ? stepShots[i] : findShots(step);
+			const auto every = playQuick && step.which == Practice::EasyShots ? tagShots : TagShots::List{};
 			tagShots.keep(static_cast<Practice::Which>(step.which), rand() / (RAND_MAX + 1.0));
+			tagShots.addRested(every, 3); // The warm-up of a full session brings some back.
 			if (tagShots.empty()) {
 				continue;
 			}
@@ -225,6 +227,7 @@ bool CheckpointPlugin::beginStep(size_t from) {
 		}
 		planRun.begin(i, steadySeconds());
 		stepTries = stepGoals = 0;
+		result.parts.push_back({QuickTraining::StepName(step)});
 		hasQuickCheckpoint = false;
 		triesAtShot = 0;
 		shotMessage = stepMessage();
@@ -240,9 +243,7 @@ void CheckpointPlugin::nextStep() {
 	}
 	planRun.stop();
 	saveReadyShots();
-	planSummary = planTries == 0 ? "" : std::to_string(planGoals) + " of " + std::to_string(planTries) + " tries, " +
-		std::to_string(planGoals * 100 / planTries) + "%";
-	shotMessage = std::string(playQuick ? "Training" : "Plan") + " finished. Well done!" + (planSummary.empty() ? "" : " You made " + planSummary);
+	finishTraining();
 	if (!playQuick && (planTries > 0 || planPacks > 0)) {
 		const size_t next = Trainer::Finish(trainer.plans, trainer.plan);
 		if (next != trainer.plan) {
@@ -251,6 +252,35 @@ void CheckpointPlugin::nextStep() {
 		trainer.plan = next;
 		saveTrainer();
 	}
+	if (!missed.empty() && !moreButton().empty()) {
+		shotMessage += ". Hold " + moreButton() + (missed.size() == 1 ? " to train the shot you missed" : " to train the " + std::to_string(missed.size()) + " shots you missed");
+		moreOffer = shotMessage;
+	}
+}
+
+std::string CheckpointPlugin::resultSummary() const {
+	return planTries == 0 ? "" : std::to_string(planGoals) + " of " + std::to_string(planTries) + ", " + std::to_string(planGoals * 100 / planTries) + "%";
+}
+
+// How it went: one message now, and the details on the Training tab.
+void CheckpointPlugin::finishTraining() {
+	planSummary = resultSummary();
+	shotMessage = "Done!" + (planSummary.empty() ? " Well played" : " You made " + planSummary);
+	moreOffer.clear();
+	if (planTries == 0) {
+		return;
+	}
+	result.name = playedPlan() ? playedPlan()->name : "";
+	if (const auto* best = result.best()) {
+		shotMessage += ". Best: " + ShotInfoStore::CleanName(best->name, 40) + ", " + std::to_string(Trainer::Result::Percent(best->goals, best->tries)) + "%";
+	}
+	if (!playQuick && trainer.plan < trainer.plans.size()) {
+		auto& score = trainer.plans[trainer.plan].score; // Saved together with how often it was done.
+		result.before = score;
+		score = result.percent();
+	}
+	result.finish(5);
+	lastResult = std::make_shared<Trainer::Result>(result);
 }
 
 // Moves the plan on when the current step has taken long enough.
@@ -263,7 +293,8 @@ void CheckpointPlugin::updatePlan() {
 	if (step < planSteps().size() && !fixed) {
 		const auto time = planRun.next(steadySeconds(), planSteps()[step].minutes);
 		if (time == Trainer::Run::Time::LastTry) {
-			shotMessage += std::string(shotMessage.empty() ? "" : " ") + "Last try of this step";
+			shotMessage += std::string(shotMessage.empty() ? "" : " ") + "Last try of this step" +
+				(moreButton().empty() ? "" : ". Hold " + moreButton() + " for " + std::to_string(MORE_MINUTES) + " more minutes");
 		}
 		if (time != Trainer::Run::Time::Up) {
 			return;
@@ -485,6 +516,9 @@ bool CheckpointPlugin::startPlan() {
 	}
 	finishAttempt();
 	planTries = planGoals = planPacks = 0;
+	result = {};
+	moreOffer.clear();
+	findMoreKeys();
 	planNotice.clear();
 	preparing = true;
 	prepareShots();
@@ -560,6 +594,14 @@ void CheckpointPlugin::menuStartQuick(const Trainer::Quick& quick, const Trainer
 			report(planTrip.active() ? "your training is on. Taking you there now" : "your training is on. Close this menu and drive");
 		}
 	});
+}
+
+// Only the shots that were missed since the game was opened. Isn't saved, like a quick training.
+void CheckpointPlugin::startMissed() {
+	Trainer::Plan plan;
+	plan.name = "Shots you missed";
+	plan.steps.push_back({"", Practice::InOrder, MORE_MINUTES});
+	menuStartQuick({}, plan);
 }
 
 // How many shots of each kind the choices give.
@@ -729,6 +771,7 @@ void CheckpointPlugin::menuResetPresets(const std::vector<std::string>& presets,
 			trainer.days.clear();
 			session = {};
 			planSummary.clear();
+			lastResult.reset();
 			saveTrainer();
 		}
 		const size_t done = resetUndo.size();
@@ -793,7 +836,8 @@ void CheckpointPlugin::menuListShots() {
 				for (const auto& shot : shots) {
 					const auto& info = shot.second;
 					if (!info.skip && (info.vary == 0 || exact.count(shot.first) == 0)) { // Without varied copies, like everywhere else.
-						known.shots.push_back({preset, ShotTags::Split(info.tags), Practice::KindOf(info.tries, info.recentGoals())});
+						known.shots.push_back({preset, ShotTags::Split(info.tags), Practice::KindOf(info.tries, info.recentGoals()),
+							info.recentGoals(), Practice::Rested(info)});
 					}
 				}
 				const int count = countShotsInFile(path);

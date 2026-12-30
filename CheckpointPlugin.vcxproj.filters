@@ -149,6 +149,9 @@
     <ClInclude Include="BallNudge.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="HoldButton.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="PlanTrip.h">
       <Filter>Header Files</Filter>
     </ClInclude>

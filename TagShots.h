@@ -94,6 +94,17 @@ struct List {
         for (std::size_t i = first; i < first + count; ++i) kept.add(shots[order[i]], info[order[i]]);
         *this = kept;
     }
+    // Adds a few that weren't played in a while, the longest ago first.
+    void addRested(const List& from, std::size_t most) {
+        std::vector<std::size_t> order;
+        for (std::size_t i = 0; i < from.shots.size(); ++i) {
+            const Shot& shot = from.shots[i];
+            if (Practice::Rested(from.info[i]) && std::none_of(shots.begin(), shots.end(), [&shot](const Shot& s) {
+                    return s.key == shot.key && s.preset == shot.preset; })) order.push_back(i);
+        }
+        std::stable_sort(order.begin(), order.end(), [&from](std::size_t a, std::size_t b) { return from.info[a].played < from.info[b].played; });
+        for (std::size_t i = 0; i < order.size() && i < most; ++i) add(from.shots[order[i]], from.info[order[i]]);
+    }
     // New shots come from easy to hard.
     void easyFirst() {
         List sorted;
@@ -111,7 +122,7 @@ struct List {
         std::vector<bool> on(shots.size());
         bool any = false;
         for (std::size_t i = 0; i < shots.size(); ++i) {
-            on[i] = Practice::KindOf(info[i].tries, info[i].recentGoals()) == which;
+            on[i] = which == Practice::RestedShots ? Practice::Rested(info[i]) : Practice::KindOf(info[i].tries, info[i].recentGoals()) == which;
             any = any || on[i];
         }
         if (!any && which == Practice::NewShots) {

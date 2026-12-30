@@ -1,3 +1,4 @@
+#include "HoldButton.h"
 #include "QuickTraining.h"
 #include <cassert>
 #include <iostream>
@@ -104,6 +105,75 @@ int main() {
     quick.vary = 1;
     quick.mirror = -1;
     assert(Make(quick, {5, 5, 5}).steps[0].vary == 1 && Make(quick, {5, 5, 5}).steps[0].mirror == -1);
+
+    // Shots that weren't played in a while.
+    const int today = ShotInfo::Today();
+    ShotInfo old, recent, unknown;
+    old.add(true);
+    recent.add(true);
+    unknown.add(true);
+    assert(old.played == today && !Rested(old));
+    old.played = today - RestedAfter;
+    recent.played = today - RestedAfter + 1;
+    unknown.played = 0; // From before this was written down.
+    assert(Rested(old) && !Rested(recent) && !Rested(unknown) && !Rested(ShotInfo{}));
+    TagShots::List some, warm;
+    some.add({"a", 1, 0}, recent);
+    some.add({"a", 2, 1}, old);
+    old.played -= 5;
+    some.add({"a", 3, 2}, old);
+    warm.add({"a", 1, 0}, recent);
+    warm.addRested(some, 1);
+    assert(warm.shots.size() == 2 && warm.shots[1].key == 3); // The longest ago.
+    warm.addRested(some, 5);
+    assert(warm.shots.size() == 3);
+    some.keep(RestedShots, 0.5);
+    assert(some.shots.size() == 2);
+    const std::string noDates = "FPCINFO1\n5 3 2 1 Name\nx 0 0 1 2 1 1\tFlick\tNote\nv 2\nd 20000\n6 1 1 1 Other\nd 20001\n";
+    assert(ShotInfoStore::WithoutScores(noDates) == "FPCINFO1\n5 0 0 0 Name\nx 0 0 0 0 0 0\tFlick\tNote\nv 2\n6 0 0 0 Other\n");
+
+    // The score of a plan, and which=5.
+    Trainer::Data scored;
+    scored.plans = {{"P", {{"a.data", 1, 5}}}};
+    assert(Trainer::Encode(scored).find("score") == std::string::npos);
+    scored.plans[0].score = 57;
+    scored.plans[0].steps[0].which = RestedShots;
+    const auto kept = Trainer::Decode(Trainer::Encode(scored));
+    assert(kept.plans[0].score == 57 && kept.plans[0].steps.size() == 1 && kept.plans[0].steps[0].which == RestedShots);
+
+    // 5 more minutes on the last try, also twice.
+    Trainer::Run run;
+    run.begin(0, 0);
+    run.extend(10, 1, 300);
+    assert(run.length(1) == 60); // Only on the last try.
+    assert(run.next(50, 1) == Trainer::Run::Time::Left && run.next(70, 1) == Trainer::Run::Time::LastTry);
+    run.extend(80, 1, 300);
+    assert(!run.isLastTry() && run.length(1) == 380);
+    for (int now = 120; now < 380; now += 40) assert(run.next(now, 1) == Trainer::Run::Time::Left);
+    assert(run.next(385, 1) == Trainer::Run::Time::LastTry);
+    run.extend(390, 1, 300);
+    assert(run.length(1) == 690 && run.next(400, 1) == Trainer::Run::Time::Left);
+    run.begin(1, 500);
+    assert(run.length(1) == 60);
+
+    HoldButton hold;
+    assert(!hold.update(true, 0) && !hold.update(true, 0.4) && hold.progress(0.4) < 0); // It was down already.
+    hold.update(false, 0.5);
+    assert(!hold.update(true, 0.6) && hold.progress(0.7) < 0 && !hold.update(true, 1.0) && hold.progress(1.0) > 0.3f);
+    assert(!hold.update(true, 1.4) && hold.update(true, 1.7) && !hold.update(true, 2.0));
+    hold.update(false, 2.1);
+    hold.update(true, 2.2);
+    assert(!hold.update(true, 9.0)); // The game was stuck.
+
+    Trainer::Result result;
+    result.add(true);
+    assert(result.tries() == 0 && !result.best());
+    result.parts = {{"One", 10, 5}, {"Two", 4, 3}, {"Three", 1, 1}};
+    result.miss("a", 1, "x");
+    result.miss("a", 2, "y");
+    result.miss("a", 2, "y");
+    result.finish(1);
+    assert(result.best()->name == "Two" && result.percent() == 60 && result.misses.size() == 1 && result.misses[0].name == "y");
 
     std::cout << "quick training tests passed\n";
 }

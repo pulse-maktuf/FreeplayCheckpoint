@@ -21,12 +21,24 @@ inline const char* About(int type) {
     return texts[type < 0 || type >= TYPES ? Full : type];
 }
 inline const char* WhichName(int which) {
-    constexpr const char* names[] = {"Every shot", "New shots", "Inconsistent shots", "Shots you know", "Easiest shots"};
-    return names[which < 0 || which > 4 ? 0 : which];
+    constexpr const char* names[] = {"Every shot", "New shots", "Inconsistent shots", "Shots you know", "Easiest shots", "Not played lately"};
+    return names[which < 0 || which > 5 ? 0 : which];
 }
+
+// How a step goes through its shots: all of them, or only some.
+inline const char* ModeName(int mode) {
+    constexpr const char* names[] = {"Same shot again", "In order", "Random", "All, missed ones more"};
+    return names[mode < 0 || mode > 3 ? 1 : mode];
+}
+inline const char* OnlyName(int which) {
+    constexpr const char* names[] = {"Every shot", "Only new", "Only inconsistent", "Only ones I know", "Only easiest", "Not played lately"};
+    return names[which < 0 || which > 5 ? 0 : which];
+}
+inline const char* HowName(const Trainer::Step& step) { return step.which != 0 ? OnlyName(step.which) : ModeName(step.mode); }
 
 struct Counts {
     int fresh = 0, inconsistent = 0, known = 0;
+    int rested = 0; // Not played lately. Those are in one of the others too.
     int all() const { return fresh + inconsistent + known; }
     void add(Practice::Which kind) {
         ++(kind == Practice::NewShots ? fresh : kind == Practice::KnownShots ? known : inconsistent);

@@ -1716,13 +1716,17 @@ void CheckpointPlugin::Render(CanvasWrapper canvas) {
 	if (!planNotice.empty() && now >= planNoticeUntil) {
 		planNotice.clear();
 	}
+	bool asked = false;
+	updateMore(canvas, now, asked);
 	if (!rewindMode) {
-		if (!planNotice.empty()) {
+		if (!planNotice.empty() && !asked) {
 			showMessage(canvas, planNotice);
 		}
 		return;
 	}
-	if (countdownEnd > 0) {
+	if (asked) {
+		// The message about the button is there already.
+	} else if (countdownEnd > 0) {
 		const std::string left = std::to_string(std::max(1, static_cast<int>(std::ceil(countdownLeft))));
 		showMessage(canvas, !planNotice.empty() ? planNotice + "   " + left : !notice.empty() && now < noticeUntil ? notice + "   " + left : left);
 	} else if (rewindState.deletion.holding()) {

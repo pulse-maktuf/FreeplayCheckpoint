@@ -1,9 +1,11 @@
 #pragma once
 // Names and scores of saved shots, in an optional text file next to the preset.
 // The original .data file stays unchanged, so other versions can still read it.
+#include <algorithm>
 #include <atomic>
 #include <cstdint>
 #include <cstdlib>
+#include <ctime>
 #include <filesystem>
 #include <fstream>
 #include <sstream>
@@ -27,9 +29,12 @@ struct ShotInfo {
     int bestSpeed = 0;     // Hardest shot in km/h, 0 for none.
     int streak = 0;        // Goals in a row, up to now.
     int bestStreak = 0;
+    int played = 0;        // Day of the last try, counted from 1970. 0 if it was never written down.
 
+    static int Today() { return static_cast<int>(std::time(nullptr) / 86400); }
     void add(bool goal) {
         ++tries;
+        played = Today();
         if (goal) ++goals;
         recent = (recent << 1) | (goal ? 1u : 0u);
         streak = goal ? streak + 1 : 0;
@@ -54,7 +59,7 @@ struct ShotInfo {
     }
     const char* word() const { return save ? " saves" : " goals"; }
     void clearScores() {
-        tries = goals = bestSpeed = streak = bestStreak = 0;
+        tries = goals = bestSpeed = streak = bestStreak = played = 0;
         recent = 0;
         bestSeconds = 0;
     }
@@ -68,6 +73,7 @@ struct ShotInfo {
         bestSpeed = from.bestSpeed;
         streak = from.streak;
         bestStreak = from.bestStreak;
+        played = from.played;
     }
     bool extra() const {
         return skip || save || !note.empty() || !tags.empty() || bestSeconds > 0 || bestSpeed > 0 || bestStreak > 0;
@@ -136,7 +142,8 @@ bool Save(const std::filesystem::path& preset, const std::vector<State>& shots, 
             if (s.extra())
                 out << "x " << s.skip << ' ' << s.save << ' ' << s.bestSeconds << ' ' << s.bestSpeed << ' ' << s.streak << ' '
                     << s.bestStreak << '\t' << CleanName(s.tags, MaxNote) << '\t' << CleanName(s.note, MaxNote) << '\n';
-            if (s.vary > 0) out << "v " << s.vary << '\n'; // Always last. Skipped by older versions too.
+            if (s.vary > 0) out << "v " << s.vary << '\n'; // Skipped by older versions too.
+            if (s.played > 0) out << "d " << s.played << '\n'; // Always last, for the same reason.
         }
         out.close();
         if (!out) {
@@ -159,6 +166,7 @@ inline std::string WithoutScores(const std::string& bytes) {
         std::string key;
         fields >> key;
         const auto text = line.find('\t');
+        if (key == "d") continue;
         if (key == "v") {
             result += line + '\n';
             continue;
@@ -186,8 +194,14 @@ inline std::vector<std::pair<std::uint64_t, ShotInfo>> ReadAll(const std::filesy
     if (!in || !std::getline(in, line) || line != Header) return saved;
     ShotInfo* last = nullptr;
     ShotInfo* shot = nullptr;
+    ShotInfo* dated = nullptr;
     for (std::size_t count = 0; count < 200000 && std::getline(in, line); ++count) {
         std::istringstream fields(line);
+        if (line.rfind("d ", 0) == 0) {
+            if (dated) dated->played = std::max(std::atoi(line.c_str() + 2), 0);
+            last = shot = dated = nullptr;
+            continue;
+        }
         if (line.rfind("v ", 0) == 0) {
             const int vary = std::atoi(line.c_str() + 2);
             if (shot && vary > 0 && vary <= 3) shot->vary = vary;
@@ -214,7 +228,7 @@ inline std::vector<std::pair<std::uint64_t, ShotInfo>> ReadAll(const std::filesy
             last = nullptr;
             continue;
         }
-        last = shot = nullptr;
+        last = shot = dated = nullptr;
         std::uint64_t key = 0;
         ShotInfo info;
         if (!(fields >> key >> info.tries >> info.goals >> info.recent)) continue;
@@ -223,7 +237,7 @@ inline std::vector<std::pair<std::uint64_t, ShotInfo>> ReadAll(const std::filesy
         std::getline(fields, info.name);
         info.name = CleanName(info.name);
         saved.emplace_back(key, info);
-        last = shot = &saved.back().second;
+        last = shot = dated = &saved.back().second;
     }
     return saved;
 }
