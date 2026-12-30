@@ -80,6 +80,20 @@ int main() {
     meta[1]=makeDodge(1);
     meta[1].torque.Z=std::nanf("");
     assert(!DodgeCheckpointStore::Save(file, states, meta));
+    // The flip in the text of a copied shot.
+    {
+        const auto flip = makeDodge(.35f);
+        const std::string text = "QUJD" + DodgeCheckpointStore::ToText(flip);
+        const auto got = DodgeCheckpointStore::FromText(text);
+        assert(got.valid && got.active && got.activityTime==.35f && got.direction.Y==-0.5f && got.torque.Z==-3.0f);
+        assert(got.airControlValid && got.flipComponentActive && got.flipComponentActivityTime==flip.flipComponentActivityTime);
+        assert(text.find_first_not_of("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/") == 4);
+        assert(DodgeCheckpointStore::ToText({}).empty() && !DodgeCheckpointStore::FromText("QUJD").valid);
+        for (std::size_t cut = 0; cut < text.size(); ++cut) assert(!DodgeCheckpointStore::FromText(text.substr(0, cut)).valid);
+        assert(!DodgeCheckpointStore::FromText(text + "00").valid && !DodgeCheckpointStore::FromText("QUJD-2" + text.substr(6)).valid);
+        auto bad = text; bad[20] = 'x';
+        assert(!DodgeCheckpointStore::FromText(bad).valid);
+    }
     // No metadata after deletion must remove stale sidecar.
     meta.assign(3,{});
     assert(DodgeCheckpointStore::Save(file, states, meta));

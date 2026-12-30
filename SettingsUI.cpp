@@ -514,12 +514,12 @@ void CheckpointPlugin::menuEditShots(const ShotSelection& selection, const ShotE
 			for (size_t i : shots) {
 				change(checkpoints[i]);
 				if (edit.mirror) {
-					checkpointDodge[i] = {}; // A flip in progress can't be mirrored.
+					checkpointDodge[i] = DodgeHistory::Mirror(checkpointDodge[i]);
 				}
 				if (rewindMode && rewindState.atCheckpoint && i == curCheckpoint) { // Show it right away.
 					change(latest);
 					if (edit.mirror) {
-						selectedCheckpointDodge = {};
+						selectedCheckpointDodge = DodgeHistory::Mirror(selectedCheckpointDodge);
 					}
 				}
 			}

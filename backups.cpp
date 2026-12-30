@@ -280,6 +280,19 @@ bool CheckpointPlugin::updateSharedPreset(const std::filesystem::path& source, s
 		} else {
 			ShotInfoStore::Save(path, mine.shots, info);
 		}
+		// Flips the player's copy doesn't have yet, from before they were always shared.
+		auto& dodge = current ? checkpointDodge : mine.dodge;
+		bool newFlips = false;
+		for (size_t i = 0; i < dodge.size() && i < from.dodge.size(); i++) {
+			if (!dodge[i].valid && from.dodge[i].valid) {
+				dodge[i] = from.dodge[i];
+				newFlips = true;
+			}
+		}
+		if (newFlips) {
+			DodgeCheckpointStore::Save(path, current ? checkpoints : mine.shots, dodge);
+			readyShots.erase(candidate);
+		}
 		if (PresetBlocks::Read(path).name.empty()) { // The player's own sorting stays.
 			PresetBlocks::Write(path, PresetBlocks::Read(source));
 		}

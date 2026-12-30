@@ -4163,7 +4163,7 @@ void SettingsMenu::settingsTab(SettingsMenuHost& host) {
 		checkbox(host, "Forget what came after the point I resume from", "cpt_clean_history",
 			"When you resume from an earlier moment, you can no longer go forward to what happened after it.");
 		checkbox(host, "Keep flips when resuming (experimental)", "cpt_restore_active_dodge",
-			"If you freeze in the middle of a flip, the flip carries on when you resume.\nAlso saves an extra .dodge file next to your shot packs.");
+			"If you freeze in the middle of a flip, the flip carries on when you resume.\nShots always remember their flip. This only decides if it is used.");
 		checkbox(host, "Show debug information", "cpt_debug", "For reporting bugs.");
 		checkbox(host, "Log recording performance", "cpt_history_profile", "Writes timings to the BakkesMod console (F6). For developers.");
 	}

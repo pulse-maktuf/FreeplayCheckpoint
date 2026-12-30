@@ -420,6 +420,7 @@ bool CheckpointPlugin::quickMenuEnabled() {
 
 void CheckpointPlugin::copyShot(std::vector<std::string> command) {
 	std::string output = "";
+	DodgeHistoryState dodge{};
 	if (gameWrapper->IsInReplay()) {
 		std::unique_ptr<GameState> gs = getReplayGameState();
 		if (gs == nullptr) {
@@ -428,18 +429,20 @@ void CheckpointPlugin::copyShot(std::vector<std::string> command) {
 		output = gs->toString();
 	} else if (rewindMode) {
 		cvarManager->log("Copying current position");
-		output = latest.toString();
+		output = stateToSave(dodge).toString();
 	} else if (hasQuickCheckpoint) {
 		cvarManager->log("Copying quick checkpoint");
 		output = quickCheckpoint.toString();
+		dodge = quickCheckpointDodge;
 	} else if (checkpoints.size() > 0) {
 		cvarManager->log("Copying checkpoint " + std::to_string(curCheckpoint + 1));
 		output = checkpoints.at(curCheckpoint).toString();
+		dodge = curCheckpoint < checkpointDodge.size() ? checkpointDodge[curCheckpoint] : DodgeHistoryState{};
 	} else {
 		cvarManager->log("No checkpoint to copy!");
 		return;
 	}
-	output = "cpv1" + output + ".";
+	output = "cpv1" + output + DodgeCheckpointStore::ToText(dodge) + ".";
 	if (!writeClipboard(output)) {
 		cvarManager->log("Error copying to clipboard!");
 		return;
@@ -473,9 +476,10 @@ void CheckpointPlugin::pasteShot(std::vector<std::string> command) {
 		cvarManager->log("Malformed checkpoint in clipboard: " + input);
 		return;
 	}
-	quickCheckpoint = GameState(input.substr(4, input.size() - 5));
-    quickCheckpointDodge = {}; // cpv1 clipboard has no component metadata.
-	loadCheckpointState(quickCheckpoint);
+	input = input.substr(4, input.size() - 5);
+	quickCheckpoint = GameState(input);
+	quickCheckpointDodge = DodgeCheckpointStore::FromText(input); // Older copies have none.
+	loadCheckpointState(quickCheckpoint, quickCheckpointDodge.valid ? &quickCheckpointDodge : nullptr);
 	hasQuickCheckpoint = true;
 	rewindState.justLoadedQuickCheckpoint = true;
 }
@@ -493,7 +497,7 @@ void CheckpointPlugin::freezeBallUnfreezeCar(std::vector<std::string> command) {
 		latest.car = history.back().state.car;
 		latest.apply(gameWrapper, showBoost);
 		quickCheckpoint = latest;
-        quickCheckpointDodge = {}; // Combined frozen-ball frame is not one recorded physics sample.
+		quickCheckpointDodge = history.back().dodge; // It belongs to the car, which is from that moment.
 		hasQuickCheckpoint = true;
 		return;
 	}
@@ -525,10 +529,11 @@ void CheckpointPlugin::mirrorState(std::vector<std::string> command) {
 		triesAtShot = tries;
 		return;
 	}
+	DodgeHistoryState dodge{};
+	quickCheckpoint = stateToSave(dodge).mirror();
+	quickCheckpointDodge = DodgeHistory::Mirror(dodge);
 	rewindState.atCheckpoint = false;
 	hasQuickCheckpoint = true;
-	quickCheckpoint = latest.mirror();
-    quickCheckpointDodge = {}; // Mirroring a dodge needs a validated direction/torque transform.
 	loadLatestCheckpoint();
 }
 
@@ -774,17 +779,20 @@ void CheckpointPlugin::updateDelete() {
 	}
 }
 
-// The frozen moment as it should be saved, with its flip in progress if there is one.
+// The frozen moment as it should be saved, with its flip. That is always kept, also if the
+// player doesn't use it: the setting only decides what happens when resuming.
 GameState CheckpointPlugin::stateToSave(DodgeHistoryState& dodge) {
     GameState saved = latest;
     // A persisted dodge must correspond to the EXACT stored physics state,
     // not the interpolated rewind preview (which may blend velocities).
-    if (restoreActiveDodge && rewindState.justLoadedQuickCheckpoint &&
+    if (rewindState.justLoadedQuickCheckpoint &&
         quickCheckpointDodge.valid) {
         // Saving a quick checkpoint preserves its already matched dodge state.
         saved = quickCheckpoint;
         dodge = quickCheckpointDodge;
-    } else if (restoreActiveDodge && !history.empty() &&
+    } else if (rewindState.atCheckpoint || rewindState.justDeletedCheckpoint) {
+        dodge = selectedCheckpointDodge; // Matches the shot on screen.
+    } else if (!history.empty() &&
         ResumeFrameSelection::Eligible(rewindState.atCheckpoint,
             rewindState.justLoadedQuickCheckpoint,
             rewindState.justDeletedCheckpoint, rewindState.deletion.active())) {
@@ -1006,17 +1014,18 @@ void CheckpointPlugin::loadShot(bool mirrored) {
     deletedGap = CheckpointCursor::NO_GAP;
     auto checkpoint = checkpoints.at(curCheckpoint);
     if (mirrored) checkpoint = checkpoint.mirror();
-    // Never apply unmirrored dodge direction/torque to a mirrored checkpoint.
-    const DodgeHistoryState* dodge = !mirrored && curCheckpoint < checkpointDodge.size() &&
-        checkpointDodge[curCheckpoint].valid ? &checkpointDodge[curCheckpoint] : nullptr;
+	DodgeHistoryState dodge = curCheckpoint < checkpointDodge.size() ? checkpointDodge[curCheckpoint] : DodgeHistoryState{};
+	if (mirrored && dodge.valid) {
+		dodge = DodgeHistory::Mirror(dodge);
+	}
 	const int vary = playsVaried() && curCheckpoint < shotInfo.size() ? shotInfo[curCheckpoint].vary : 0;
-	const bool varied = vary > 0 && !dodge; // A flip in progress has to match its shot exactly.
+	const bool varied = vary > 0 && !(dodge.valid && dodge.active); // A flip in progress has to match its shot exactly.
 	if (varied) {
 		const auto any = [] { return rand() * 2.0f / RAND_MAX - 1.0f; };
 		Variation::VaryStart(checkpoint.car.actorState, vary, any(), any(), any(),
 			Variation::Carries(checkpoint.car.actorState, checkpoint.ball));
 	}
-    loadCheckpointState(checkpoint, dodge);
+	loadCheckpointState(checkpoint, dodge.valid ? &dodge : nullptr);
 	rewindState.atCheckpoint = true;
 	shotVaried = varied;
 	shotLoaded = true;
@@ -1395,8 +1404,11 @@ bool CheckpointPlugin::rewind(ServerWrapper sw) {
             } else {
                 log("quick checkpoint taken");
                 hasQuickCheckpoint = true;
+                if (!enhanced) {
+                    latest = stateToSave(resumeDodge); // Keeps the flip, for saving it later.
+                }
                 quickCheckpoint = latest;
-                quickCheckpointDodge = enhanced ? resumeDodge : DodgeHistoryState{};
+                quickCheckpointDodge = resumeDodge;
                 if (deleteFutureHistory) {
                     // Enhanced mode can select the next sample when closer;
                     // retain its exact physics state if used for resume.

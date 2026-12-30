@@ -57,6 +57,22 @@ int main() {
     auto basic = DodgeHistory::Capture(noOptional);
     assert(basic.valid && !basic.airControlValid && !basic.flipComponentValid);
     assert(DodgeHistory::Restore(noOptional,saved));
+    // Real flips, as the game gave them: forward and right, and forward and left.
+    DodgeHistoryState right{}, left{};
+    right.valid = left.valid = right.active = left.active = true;
+    right.activityTime = left.activityTime = 0.3f;
+    right.direction = {0.70710677f, 0.70710677f, 0}; right.torque = {-184, 158, 0};
+    left.direction = {0.70710677f, -0.70710677f, 0}; left.torque = {184, 158, 0};
+    const auto same = [](const DodgeHistoryState& a, const DodgeHistoryState& b) {
+        return a.valid==b.valid && a.active==b.active && a.activityTime==b.activityTime &&
+            a.direction.X==b.direction.X && a.direction.Y==b.direction.Y && a.direction.Z==b.direction.Z &&
+            a.torque.X==b.torque.X && a.torque.Y==b.torque.Y && a.torque.Z==b.torque.Z;
+    };
+    assert(same(DodgeHistory::Mirror(right), left) && same(DodgeHistory::Mirror(left), right));
+    // Straight ahead is the same on both sides, and nothing stays nothing.
+    DodgeHistoryState ahead{}; ahead.valid = true; ahead.direction = {1,0,0}; ahead.torque = {0,224,0};
+    assert(same(DodgeHistory::Mirror(ahead), ahead) && !std::signbit(DodgeHistory::Mirror(ahead).torque.X));
+    assert(!DodgeHistory::Mirror(DodgeHistoryState{}).valid);
     // Missing dodge component must not be 'restored' from stale history.
     d.exists=false;
     assert(!DodgeHistory::Capture(car).valid);

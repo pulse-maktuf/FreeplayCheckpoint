@@ -116,7 +116,7 @@ void CheckpointPlugin::changeShotCar(int boost, bool flip) {
 void CheckpointPlugin::mirrorShotEdit() {
 	beginShotEdit();
 	latest = latest.mirror();
-	quickCheckpointDodge = {}; // A flip in progress can't be mirrored.
+	quickCheckpointDodge = DodgeHistory::Mirror(quickCheckpointDodge);
 	shotChange.mirrored = !shotChange.mirrored;
 	shotChange.forwardX *= -1;
 	shotChange.direction.X *= -1;
@@ -160,7 +160,7 @@ void CheckpointPlugin::saveShotEdit() {
 	checkpoints[i] = shotChange.mirroredLoad ? latest.mirror() : latest;
 	checkpointDodge.resize(checkpoints.size());
 	if (shotChange.mirrored) {
-		checkpointDodge[i] = {};
+		checkpointDodge[i] = DodgeHistory::Mirror(checkpointDodge[i]);
 	}
 	for (size_t k : copies) {
 		checkpoints[k] = checkpoints[i];

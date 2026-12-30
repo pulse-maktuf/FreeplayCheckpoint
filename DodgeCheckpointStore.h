@@ -109,6 +109,36 @@ inline bool GetDodge(std::istream& in, DodgeHistoryState& d) {
         GetU8(in, d.flipComponentValid) && GetU8(in, d.flipComponentActive) &&
         GetFloat(in, d.flipComponentActivityTime);
 }
+
+// The flip as text, to go after a copied shot. Versions that don't know it stop reading at
+// the '-', and still get the shot. Without a flip there is no text.
+inline std::string ToText(const DodgeHistoryState& d) {
+    if (!d.valid || !ValidNumbers(d)) return "";
+    std::ostringstream out(std::ios::out | std::ios::binary);
+    PutDodge(out, d);
+    std::string text = "-1";
+    for (unsigned char c : out.str()) {
+        text += "0123456789abcdef"[c >> 4];
+        text += "0123456789abcdef"[c & 15];
+    }
+    return text;
+}
+// Reads it from a copied shot. No flip if there is none, or if anything is wrong with it.
+inline DodgeHistoryState FromText(const std::string& copied) {
+    const auto start = copied.find('-');
+    if (start == std::string::npos || copied.compare(start, 2, "-1") != 0) return {};
+    std::string bytes;
+    const std::string digits = "0123456789abcdef";
+    for (std::size_t i = start + 2; i < copied.size(); i += 2) {
+        const auto high = digits.find(copied[i]);
+        const auto low = i + 1 < copied.size() ? digits.find(copied[i + 1]) : std::string::npos;
+        if (high == std::string::npos || low == std::string::npos) return {};
+        bytes += static_cast<char>(high * 16 + low);
+    }
+    std::istringstream in(bytes, std::ios::in | std::ios::binary);
+    DodgeHistoryState d{};
+    return GetDodge(in, d) && in.peek() == EOF ? d : DodgeHistoryState{};
+}
 inline constexpr char Magic[8] = {'F','P','C','D','O','D','G','1'};
 inline constexpr std::uint32_t Version = 1;
 inline constexpr std::size_t MaxEntries = 100000;

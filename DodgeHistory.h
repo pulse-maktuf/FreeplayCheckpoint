@@ -44,6 +44,16 @@ DodgeHistoryState Capture(Car car) {
     return result;
 }
 
+// The same flip seen from the other side of the field. The game keeps both values relative
+// to the car: X is ahead, Y is to the right and Z is up. So a direction swaps its Y, and
+// a torque, which is an axis to turn around, swaps the other two.
+inline DodgeHistoryState Mirror(DodgeHistoryState state) {
+    state.direction.Y = 0.0f - state.direction.Y; // Never -0, so twice gives the same bytes.
+    state.torque.X = 0.0f - state.torque.X;
+    state.torque.Z = 0.0f - state.torque.Z;
+    return state;
+}
+
 // Field-only restoration: avoids SetActive/Activate2 because those may run
 // new gameplay activation code (e.g., initiating an extra dodge impulse).
 // The SDK may not expose every piece of engine-internal dodge state.
