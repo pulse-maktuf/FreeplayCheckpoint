@@ -7,6 +7,7 @@
  */
 
 #include "pch.h"
+#include <array>
 #include "CheckpointPlugin.h"
 #include "bakkesmod/wrappers/GameObject/CameraWrapper.h"
 #include <cmath>
@@ -53,6 +54,8 @@ void CheckpointPlugin::registerPracticeCVars() {
 	boolvar("cpt_path_nose", "Show where the nose of the car turns to from the frozen shot", &showNosePath);
 	boolvar("cpt_path_ball", "Show where the ball goes from the frozen shot", &showBallPath);
 	boolvar("cpt_path_car", "Show where the car goes from the frozen shot", &showCarPath);
+	intvar("cpt_path_width", "How thick the paths of the frozen shot are", &pathWidth, 5, 2, 12);
+	boolvar("cpt_path_depth", "Show a faint surface at the paths of the frozen shot, so you see their curve", &pathDepth, true);
 	boolvar("cpt_show_ghost", "Show the path of your fastest goal for each checkpoint", &showGhost);
 	intvar("cpt_mastery", "Goals in the last 10 tries to count a checkpoint as learned, 0 = off", &masteryGoals, 6, 0, 10);
 	{
@@ -390,22 +393,43 @@ void CheckpointPlugin::renderFuture(CanvasWrapper canvas) {
 			}
 		}
 	}
-	if (showCarPath) {
-		drawFuture(canvas, future.carPath, 0, 90, 170, 255);
+	// Every tick the shot is put back and the game moves it a bit before drawing it, together with the camera.
+	// Lines that stay in place would shake, so they go where the game shows the car and the ball.
+	const auto shift = [](ActorWrapper actor, const Vector& at) {
+		if (actor.IsNull()) {
+			return FuturePath::Point{};
+		}
+		const Vector now = actor.GetLocation();
+		const FuturePath::Point moved{now.X - at.X, now.Y - at.Y, now.Z - at.Z};
+		return FuturePath::Length(moved) < 200.0f ? moved : FuturePath::Point{}; // Farther: another shot is on its way.
+	};
+	ServerWrapper sw = gameWrapper->GetGameEventAsServer();
+	if (!sw) {
+		return;
+	}
+	if (showCarPath || showNosePath) {
+		const auto moved = shift(sw.GetGameCar(), car.location);
+		if (showCarPath) {
+			drawFuture(canvas, future.carPath, {0, moved, nullptr, 20.0f, 90, 170, 255});
+		}
+		if (showNosePath) {
+			const FuturePath::Point center{car.location.X, car.location.Y, car.location.Z};
+			drawFuture(canvas, future.nosePath, {0, moved, &center, 0.5f, 255, 180, 70});
+		}
 	}
 	if (showBallPath) {
-		drawFuture(canvas, future.ballPath, FuturePath::BallRadius, 240, 245, 255);
-	}
-	if (showNosePath) {
-		drawFuture(canvas, future.nosePath, 0, 255, 180, 70);
+		drawFuture(canvas, future.ballPath, {FuturePath::BallRadius, shift(sw.GetBall(), ball.location), nullptr, 45.0f, 240, 245, 255});
 	}
 }
 
-// A thin line that fades and gets thinner, with a small arrow at the end. "hidden" is how
-// much of the start is inside the ball.
-void CheckpointPlugin::drawFuture(CanvasWrapper& canvas, const FuturePath::Path& path, float hidden, unsigned char r, unsigned char g, unsigned char b) {
+void CheckpointPlugin::drawFuture(CanvasWrapper& canvas, const FuturePath::Path& path, const FutureLook& look) {
+	using FuturePath::Point;
 	CameraWrapper camera = gameWrapper->GetCamera();
-	if (path.size() < 2 || !camera) {
+	size_t first = 0;
+	while (first < path.size() && FuturePath::Length({path[first].x - path[0].x, path[first].y - path[0].y, path[first].z - path[0].z}) < look.hidden) {
+		first++;
+	}
+	if (!camera || path.size() < first + 2 || path.size() > 64) {
 		return;
 	}
 	const Vector eye = camera.GetLocation();
@@ -414,45 +438,88 @@ void CheckpointPlugin::drawFuture(CanvasWrapper& canvas, const FuturePath::Path&
 	const float yaw = rotation.Yaw * CONST_UnrRotToRad;
 	const Vector ahead{std::cos(pitch) * std::cos(yaw), std::cos(pitch) * std::sin(yaw), std::sin(pitch)};
 	const float scale = std::max(0.7f, canvas.GetSize().Y / 1080.0f);
-	const auto color = [&](float alpha) {
-		canvas.SetColor(static_cast<char>(r), static_cast<char>(g), static_cast<char>(b), static_cast<char>(static_cast<unsigned char>(alpha)));
+	const auto color = [&](float light, float alpha) {
+		const auto part = [light](unsigned char c) { return static_cast<char>(static_cast<unsigned char>(std::min(c * light, 255.0f))); };
+		canvas.SetColor(part(look.r), part(look.g), part(look.b), static_cast<char>(static_cast<unsigned char>(alpha)));
 	};
-	bool started = hidden <= 0, visible = false;
+	const auto moved = [&](const Point& p) { return Point{p.x + look.shift.x, p.y + look.shift.y, p.z + look.shift.z}; };
+	const auto depth = [&](const Point& p) { return (p.x - eye.X) * ahead.X + (p.y - eye.Y) * ahead.Y + (p.z - eye.Z) * ahead.Z; };
+	const auto project = [&](const Point& p) { return canvas.ProjectF(Vector{p.x, p.y, p.z}); };
+	constexpr float NEAREST = 50.0f; // Closer or behind the camera would be drawn in the wrong place.
+
+	struct Seen {
+		Vector2F at{0, 0};
+		float depth = 0, width = 0;
+	};
+	std::array<Seen, 64> seen;
+	const size_t last = path.size() - 1;
+	const float start = std::max(depth(moved(path[first])), NEAREST);
 	float length = 0;
-	Vector2F last{0, 0}, before{0, 0};
-	for (size_t i = 0; i < path.size(); i++) {
-		const auto& p = path[i];
-		if (!started) {
-			started = FuturePath::Length({p.x - path[0].x, p.y - path[0].y, p.z - path[0].z}) >= hidden;
-			if (!started) {
+	for (size_t i = first; i <= last; i++) {
+		const Point p = moved(path[i]);
+		seen[i].depth = depth(p);
+		if (seen[i].depth <= NEAREST) {
+			continue;
+		}
+		seen[i].at = project(p);
+		// Thicker towards you and thinner away from you, like something solid.
+		seen[i].width = pathWidth * scale * std::min(std::max(start / seen[i].depth, 0.5f), 2.2f);
+		if (i > first && seen[i - 1].depth > NEAREST) {
+			length += std::hypot(seen[i].at.X - seen[i - 1].at.X, seen[i].at.Y - seen[i - 1].at.Y);
+		}
+	}
+	const float all = static_cast<float>(last - first);
+	if (pathDepth && FuturePath::Length({path[last].x - path[first].x, path[last].y - path[first].y, path[last].z - path[first].z}) > 5.0f) {
+		Vector2F lowBefore{0, 0};
+		size_t before = first;
+		bool ready = false;
+		for (size_t i = first; i <= last; i = i < last ? std::min(i + 2, last) : last + 1) {
+			const Point& p = path[i];
+			const Point low = moved(look.center == nullptr ? Point{p.x, p.y, p.z - look.surface} :
+				Point{p.x + (look.center->x - p.x) * look.surface, p.y + (look.center->y - p.y) * look.surface, p.z + (look.center->z - p.z) * look.surface});
+			const bool visible = seen[i].depth > NEAREST && depth(low) > NEAREST;
+			const Vector2F lowAt = visible ? project(low) : Vector2F{0, 0};
+			if (visible && ready) {
+				color(1.0f, 60.0f - 35.0f * (i - first) / all);
+				canvas.FillTriangle(seen[before].at, seen[i].at, lowAt);
+				canvas.FillTriangle(seen[before].at, lowAt, lowBefore);
+			}
+			ready = visible;
+			before = i;
+			lowBefore = lowAt;
+		}
+	}
+	for (int layer = 0; layer < 2; layer++) { // A thin dark edge first, so it is clear on any background.
+		for (size_t i = first + 1; i <= last; i++) {
+			if (seen[i].depth <= NEAREST || seen[i - 1].depth <= NEAREST) {
 				continue;
 			}
-		}
-		const Vector d{p.x - eye.X, p.y - eye.Y, p.z - eye.Z};
-		// Points behind the camera would be drawn in the wrong place.
-		const bool inFront = d.X * ahead.X + d.Y * ahead.Y + d.Z * ahead.Z > 50.0f;
-		if (inFront) {
-			const Vector2F screen = canvas.ProjectF(Vector{p.x, p.y, p.z});
-			if (visible) {
-				const float done = static_cast<float>(i) / static_cast<float>(path.size() - 1);
-				color(215.0f - 125.0f * done);
-				canvas.DrawLine(last, screen, (3.2f - 1.4f * done) * scale);
-				length += std::hypot(screen.X - last.X, screen.Y - last.Y);
-				before = last;
+			if (layer == 0) {
+				canvas.SetColor(8, 12, 20, 100);
+			} else {
+				color(std::min(std::max(0.6f + 0.4f * start / seen[i].depth, 0.65f), 1.1f), 235.0f - 70.0f * (i - first) / all);
 			}
-			last = screen;
+			canvas.DrawLine(seen[i - 1].at, seen[i].at, seen[i].width + (layer == 0 ? 2.4f * scale : 0));
 		}
-		visible = inFront;
 	}
-	const float x = last.X - before.X, y = last.Y - before.Y;
-	const float size = std::hypot(x, y);
-	if (!visible || length < 16.0f * scale || size < 0.5f) {
+	if (seen[last].depth <= NEAREST || length < 16.0f * scale) {
 		return; // Too short for an arrow, or it ends behind the camera.
 	}
-	const float ux = x / size, uy = y / size, tip = 9.0f * scale, side = 4.5f * scale;
-	color(170.0f);
-	canvas.FillTriangle(Vector2F{last.X + ux * tip, last.Y + uy * tip}, Vector2F{last.X - uy * side, last.Y + ux * side},
-		Vector2F{last.X + uy * side, last.Y - ux * side});
+	// How many pixels one unit is there, to give the arrowhead its size.
+	const Point end = moved(path[last]);
+	const Vector2F beside = project({end.x - std::sin(yaw) * 10.0f, end.y + std::cos(yaw) * 10.0f, end.z});
+	const float pixels = std::hypot(beside.X - seen[last].at.X, beside.Y - seen[last].at.Y) / 10.0f;
+	const float size = std::max(18.0f * scale, seen[last].width * 5.0f) / std::max(pixels, 0.01f);
+	const Point& a = path[last - 1];
+	if (seen[last].depth - size <= NEAREST) {
+		return;
+	}
+	const auto head = FuturePath::Cone(end, {path[last].x - a.x, path[last].y - a.y, path[last].z - a.z}, size, {eye.X, eye.Y, eye.Z});
+	for (int i = 0; i < head.count; i++) {
+		const auto& side = head.sides[i];
+		color(side.light, 245.0f);
+		canvas.FillTriangle(project(side.a), project(side.b), project(side.c));
+	}
 }
 
 void CheckpointPlugin::renderGhost(CanvasWrapper canvas) {

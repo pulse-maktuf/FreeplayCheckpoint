@@ -38,6 +38,19 @@ int main() {
     n = Nose({0, 0, 0}, {1, 0, 0}, {0, 0, 1}, 80, 0, 1);
     assert(n.back() == n.front());
 
+    // The arrowhead: from the front only its sides, from behind the base and maybe some sides, never too many.
+    auto head = Cone({0, 0, 0}, {5, 0, 0}, 20, {500, 0, 0});
+    assert(head.count == 10 && head.sides[0].c == (Point{20, 0, 0}));
+    head = Cone({0, 0, 0}, {5, 0, 0}, 20, {-500, 0, 0});
+    assert(head.count == 8 && head.sides[0].light == 0.6f);
+    assert(Cone({0, 0, 0}, {0, 0, 0}, 20, {500, 0, 0}).count == 0);
+    for (int i = 0; i < 5000; ++i) {
+        const float t = i * 0.37f, k = i * 0.011f;
+        head = Cone({1, 2, 3}, {std::sin(t), std::cos(t), std::sin(k)}, 20, {300 * std::cos(k), 300 * std::sin(k), 200 * std::sin(t)});
+        assert(head.count > 0 && head.count <= 18);
+        for (int j = 0; j < head.count; ++j) assert(head.sides[j].light >= 0.43f && head.sides[j].light <= 1.0f);
+    }
+
     const auto start = std::chrono::steady_clock::now();
     float sum = 0;
     for (int i = 0; i < 1000; ++i) {

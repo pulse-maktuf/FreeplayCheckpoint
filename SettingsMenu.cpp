@@ -4527,6 +4527,9 @@ void SettingsMenu::trainingTab(SettingsMenuHost& host) {
 		checkbox(host, "Ball", "cpt_path_ball", "White. Where the ball goes in the next second.");
 		ImGui::SameLine(0, font * 1.5f);
 		checkbox(host, "Car", "cpt_path_car", "Blue. Where the middle of your car goes in the next second.");
+		slider(host, "Thickness##paths", "cpt_path_width", 2, 12, "%d", "For all three paths. A line gets thicker towards you and thinner away from you.");
+		ImGui::SameLine(0, font * 1.5f);
+		checkbox(host, "Show their curve", "cpt_path_depth", "A faint surface along each path, so you see how it curves without moving the camera.");
 	}
 }
 

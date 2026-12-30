@@ -2,6 +2,7 @@
 // Where the car, its nose and the ball go from a frozen shot if nobody touches anything.
 // Worked out once per shot, so drawing it costs next to nothing.
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <vector>
 
@@ -84,5 +85,44 @@ inline Path Nose(Point spin, Point forward, Point up, float ahead, float above, 
         if (i % Every == 0) path.push_back(tip());
     }
     return path;
+}
+
+// The arrowhead is a small cone, so it shows whether it points at you or away from you.
+struct Side {
+    Point a, b, c;
+    float light = 1;
+};
+struct Head {
+    std::array<Side, 18> sides; // Only the ones you can see, so they never cover each other.
+    int count = 0;
+};
+inline Head Cone(const Point& at, const Point& direction, float length, const Point& eye) {
+    constexpr int Corners = 10;
+    Head head;
+    const float size = Length(direction);
+    if (size < 0.0001f) return head;
+    const Point d{direction.x / size, direction.y / size, direction.z / size};
+    Point u = Cross(d, std::fabs(d.z) < 0.9f ? Point{0, 0, 1} : Point{1, 0, 0});
+    const float wide = Length(u);
+    u = {u.x / wide, u.y / wide, u.z / wide};
+    const Point v = Cross(d, u);
+    std::array<Point, Corners> ring;
+    for (int i = 0; i < Corners; ++i) {
+        const float turn = 6.2831853f * i / Corners;
+        const float c = std::cos(turn) * length * 0.42f, s = std::sin(turn) * length * 0.42f;
+        ring[i] = {at.x + u.x * c + v.x * s, at.y + u.y * c + v.y * s, at.z + u.z * c + v.z * s};
+    }
+    const Point tip{at.x + d.x * length, at.y + d.y * length, at.z + d.z * length};
+    const auto facing = [&](const Point& normal, const Point& on) {
+        return Dot(normal, {eye.x - on.x, eye.y - on.y, eye.z - on.z}) > 0;
+    };
+    if (facing({-d.x, -d.y, -d.z}, at))
+        for (int i = 1; i + 1 < Corners; ++i) head.sides[head.count++] = {ring[0], ring[i], ring[i + 1], 0.6f};
+    for (int i = 0; i < Corners; ++i) {
+        const Point &p = ring[i], &q = ring[(i + 1) % Corners];
+        const Point n = Cross({q.x - p.x, q.y - p.y, q.z - p.z}, {tip.x - p.x, tip.y - p.y, tip.z - p.z});
+        if (facing(n, p)) head.sides[head.count++] = {p, q, tip, 0.72f + 0.28f * n.z / std::max(Length(n), 0.0001f)};
+    }
+    return head;
 }
 } // namespace FuturePath
