@@ -8,6 +8,7 @@
 
 #include "pch.h"
 #include "CheckpointPlugin.h"
+#include "DefaultKeys.h"
 #include "ShotTwins.h"
 #include <cctype>
 #include <cmath>
@@ -164,8 +165,8 @@ void CheckpointPlugin::refreshMenuState() {
 		}
 		next.presetShots.push_back(known.second);
 	}
-	for (const char* command : {"cpt_freeze", "cpt_do_checkpoint", "cpt_prev_checkpoint", "cpt_next_checkpoint",
-		"cpt_mirror_state", "cpt_copy", "cpt_paste", "cpt_freeze_ball"}) {
+	for (const auto& row : DefaultKeys::ROWS) {
+		const char* command = row.command;
 		SettingsMenuBinding binding;
 		binding.key = cvarManager->getCvar(std::string(command) + "_key").getStringValue();
 		binding.applied = isBound(binding.key, command);
@@ -716,14 +717,8 @@ void CheckpointPlugin::menuListFolder(const std::string& place) {
 	});
 }
 
-void CheckpointPlugin::menuUseRecommendedControls() {
-	runMenuAction([this] {
-		unshareKeys(); // Done again on the next frame if needed.
-		removeBindKeys({});
-		resetDefaultBindKeys({});
-		applyBindKeys({});
-		report("the recommended controls are on");
-	});
+void CheckpointPlugin::menuUseRecommendedControls(bool keyboard) {
+	runMenuAction([this, keyboard] { useDefaultKeys(keyboard); });
 }
 
 void CheckpointPlugin::menuApplyControls() {

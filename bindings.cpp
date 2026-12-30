@@ -8,31 +8,22 @@
 
 #include "pch.h"
 #include "CheckpointPlugin.h"
+#include "DefaultKeys.h"
 #include "utils/parser.h"
 #include <functional>
 
 using namespace std::placeholders;
 
 void CheckpointPlugin::removeBindKeys(std::vector<std::string> params) {
-	removeBind(cvarManager->getCvar("cpt_freeze_key").getStringValue(), "cpt_freeze");
-	removeBind(cvarManager->getCvar("cpt_do_checkpoint_key").getStringValue(), "cpt_do_checkpoint");
-	removeBind(cvarManager->getCvar("cpt_prev_checkpoint_key").getStringValue(), "cpt_prev_checkpoint");
-	removeBind(cvarManager->getCvar("cpt_next_checkpoint_key").getStringValue(), "cpt_next_checkpoint");
-	removeBind(cvarManager->getCvar("cpt_freeze_ball_key").getStringValue(), "cpt_freeze_ball");
-	removeBind(cvarManager->getCvar("cpt_mirror_state_key").getStringValue(), "cpt_mirror_state");
-	removeBind(cvarManager->getCvar("cpt_copy_key").getStringValue(), "cpt_copy");
-	removeBind(cvarManager->getCvar("cpt_paste_key").getStringValue(), "cpt_paste");
+	for (const auto& row : DefaultKeys::ROWS) {
+		removeBind(cvarManager->getCvar(std::string(row.command) + "_key").getStringValue(), row.command);
+	}
 }
 
 void CheckpointPlugin::applyBindKeys(std::vector<std::string> params) {
-	addBind(cvarManager->getCvar("cpt_freeze_key").getStringValue(), "cpt_freeze");
-	addBind(cvarManager->getCvar("cpt_do_checkpoint_key").getStringValue(), "cpt_do_checkpoint");
-	addBind(cvarManager->getCvar("cpt_prev_checkpoint_key").getStringValue(), "cpt_prev_checkpoint");
-	addBind(cvarManager->getCvar("cpt_next_checkpoint_key").getStringValue(), "cpt_next_checkpoint");
-	addBind(cvarManager->getCvar("cpt_freeze_ball_key").getStringValue(), "cpt_freeze_ball");
-	addBind(cvarManager->getCvar("cpt_mirror_state_key").getStringValue(), "cpt_mirror_state");
-	addBind(cvarManager->getCvar("cpt_copy_key").getStringValue(), "cpt_copy");
-	addBind(cvarManager->getCvar("cpt_paste_key").getStringValue(), "cpt_paste");
+	for (const auto& row : DefaultKeys::ROWS) {
+		addBind(cvarManager->getCvar(std::string(row.command) + "_key").getStringValue(), row.command);
+	}
 }
 
 // On a new install, so it works without opening the menu. Never touches a button that does something else.
@@ -56,30 +47,42 @@ void CheckpointPlugin::setUpFirstButtons() {
 }
 
 void CheckpointPlugin::resetDefaultBindKeys(std::vector<std::string> params) {
-	cvarManager->getCvar("cpt_freeze_key").setValue("XboxTypeS_RightThumbStick");
-	cvarManager->getCvar("cpt_do_checkpoint_key").setValue("XboxTypeS_DPad_Down");
-	cvarManager->getCvar("cpt_prev_checkpoint_key").setValue("XboxTypeS_DPad_Left");
-	cvarManager->getCvar("cpt_next_checkpoint_key").setValue("XboxTypeS_DPad_Right");
-	cvarManager->getCvar("cpt_freeze_ball_key").setValue("");
-	cvarManager->getCvar("cpt_mirror_state_key").setValue("XboxTypeS_DPad_Up");
-	cvarManager->getCvar("cpt_copy_key").setValue("C");
-	cvarManager->getCvar("cpt_paste_key").setValue("V");
+	for (const auto& row : DefaultKeys::ROWS) {
+		cvarManager->getCvar(std::string(row.command) + "_key").setValue(row.pad);
+	}
+}
+
+// Takes our commands off the old buttons and puts them on these.
+void CheckpointPlugin::useDefaultKeys(bool keyboard) {
+	unshareKeys(); // Done again on the next frame if needed.
+	removeBindKeys({});
+	resetDefaultBindKeys({});
+	std::string busy;
+	for (const auto& row : DefaultKeys::ROWS) {
+		const std::string key = keyboard ? row.keyboard : row.pad;
+		if (keyboard) {
+			cvarManager->getCvar(std::string(row.command) + "_key").setValue(key);
+		}
+		if (keyboard && !key.empty() && !SharedKeys::Free(cvarManager->getBindStringForKey(key))) {
+			busy += (busy.empty() ? "" : ", ") + friendlyKey(key);
+		}
+	}
+	applyBindKeys({});
+	report(!keyboard ? "the recommended controls are on" : busy.empty() ? "the keyboard and mouse controls are on" :
+		"the keyboard and mouse controls are on. Already used for something else in BakkesMod too: " + busy);
 }
 
 static const std::vector<std::string> KEY_LIST = {
 	"XboxTypeS_A", "XboxTypeS_B", "XboxTypeS_X", "XboxTypeS_Y", "XboxTypeS_RightShoulder", "XboxTypeS_RightTrigger",
 	"XboxTypeS_RightThumbStick", "XboxTypeS_LeftShoulder", "XboxTypeS_LeftTrigger", "XboxTypeS_LeftThumbStick", "XboxTypeS_Start",
-	"XboxTypeS_Back", "XboxTypeS_DPad_Up", "XboxTypeS_DPad_Left", "XboxTypeS_DPad_Right", "XboxTypeS_DPad_Down" };
+	"XboxTypeS_Back", "XboxTypeS_DPad_Up", "XboxTypeS_DPad_Left", "XboxTypeS_DPad_Right", "XboxTypeS_DPad_Down",
+	"MiddleMouseButton", "ThumbMouseButton", "ThumbMouseButton2" };
 
 void CheckpointPlugin::registerBindingCVars() {
-	cvarManager->registerCvar("cpt_freeze_key", "XboxTypeS_RightThumbStick", "Key to bind cpt_freeze to on cpt_apply_bindings");
-	cvarManager->registerCvar("cpt_do_checkpoint_key", "XboxTypeS_DPad_Down", "Key to bind cpt_do_checkpoint to on cpt_apply_bindings");
-	cvarManager->registerCvar("cpt_prev_checkpoint_key", "XboxTypeS_DPad_Left", "Key to bind cpt_prev_checkpoint to on cpt_apply_bindings");
-	cvarManager->registerCvar("cpt_next_checkpoint_key", "XboxTypeS_DPad_Right", "Key to bind cpt_next_checkpoint to on cpt_apply_bindings");
-	cvarManager->registerCvar("cpt_freeze_ball_key", "", "Key to bind cpt_freeze_ball to on cpt_apply_bindings");
-	cvarManager->registerCvar("cpt_mirror_state_key", "XboxTypeS_DPad_Up", "Key to bind cpt_mirror_state to on cpt_apply_bindings");
-	cvarManager->registerCvar("cpt_copy_key", "C", "Key to bind cpt_copy to on cpt_apply_bindings");
-	cvarManager->registerCvar("cpt_paste_key", "V", "Key to bind cpt_paste to on cpt_apply_bindings");
+	for (const auto& row : DefaultKeys::ROWS) {
+		const std::string command = row.command;
+		cvarManager->registerCvar(command + "_key", row.pad, "Key to bind " + command + " to on cpt_apply_bindings");
+	}
 	cvarManager->registerNotifier("cpt_remove_bindings", bind(&CheckpointPlugin::removeBindKeys, this, _1),
 		"Removes the configured button bindings for the Freeplay Checkpoint Trainer plugin", PERMISSION_ALL);
 	cvarManager->registerNotifier("cpt_apply_bindings", bind(&CheckpointPlugin::applyBindKeys, this, _1),
@@ -217,9 +220,8 @@ void CheckpointPlugin::saveSharedKeys() {
 void CheckpointPlugin::shareKeys() {
 	keysShared = true;
 	std::set<std::string> keys(KEY_LIST.begin(), KEY_LIST.end());
-	for (const char* command : { "cpt_freeze", "cpt_do_checkpoint", "cpt_prev_checkpoint", "cpt_next_checkpoint",
-			"cpt_freeze_ball", "cpt_mirror_state", "cpt_copy", "cpt_paste" }) {
-		keys.insert(cvarManager->getCvar(std::string(command) + "_key").getStringValue());
+	for (const auto& row : DefaultKeys::ROWS) {
+		keys.insert(cvarManager->getCvar(std::string(row.command) + "_key").getStringValue());
 	}
 	std::map<std::string, std::string> binds;
 	for (const auto& key : keys) {

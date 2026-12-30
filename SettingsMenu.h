@@ -279,7 +279,7 @@ public:
 	virtual void menuListShots() = 0;
 	virtual void menuImportTraining(const std::string& code, const std::string& file) = 0;
 
-	virtual void menuUseRecommendedControls() = 0;
+	virtual void menuUseRecommendedControls(bool keyboard) = 0;
 	virtual void menuApplyControls() = 0;
 	virtual void menuRemoveControls() = 0;
 	virtual void menuSetKey(const std::string& command, const std::string& key) = 0;

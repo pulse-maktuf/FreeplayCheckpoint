@@ -110,7 +110,7 @@ std::vector<std::string> CheckpointPlugin::quickMenuHints() {
 			hints.push_back(keys + ": " + what);
 		}
 	};
-	add(pair("cpt_mirror_state", "cpt_do_checkpoint"), "choose");
+	add(pair("cpt_mirror_state", boundKey("cpt_menu_down").empty() ? "cpt_do_checkpoint" : "cpt_menu_down"), "choose");
 	add(pair("cpt_prev_checkpoint", "cpt_next_checkpoint"), "change");
 	add(pair("cpt_freeze", "cpt_freeze"), "close");
 	hints.push_back("Drive to play");

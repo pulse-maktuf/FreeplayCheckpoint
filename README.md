@@ -26,6 +26,10 @@ The file is `CheckpointTrainer.dll`. It replaces `CheckpointPlugin.dll`: never r
 | C (keyboard) | `cpt_copy` |
 | V (keyboard) | `cpt_paste` |
 
+**Use keyboard and mouse** (Start here or Controls tab) replaces these with: X `cpt_freeze`, R `cpt_do_checkpoint`,
+left/right arrow `cpt_prev_checkpoint` / `cpt_next_checkpoint`, up arrow `cpt_mirror_state`, down arrow `cpt_menu_down`
+(only goes down in the quick menu), C and V as above.
+
 `cpt_freeze_ball` has no button by default.
 
 Alternatively, assign the `cpt_` commands (listed in the Command

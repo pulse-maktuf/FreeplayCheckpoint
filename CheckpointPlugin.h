@@ -205,6 +205,7 @@ private:
 	void removeBindKeys(std::vector<std::string> params);
 	void applyBindKeys(std::vector<std::string> params);
 	void resetDefaultBindKeys(std::vector<std::string> params);
+	void useDefaultKeys(bool keyboard);
 	GameState applyVariance(GameState& s);
 	bool rewind(ServerWrapper sw);
     DodgeHistoryState captureDodgeHistory(CarWrapper car);
@@ -777,7 +778,7 @@ private:
 	void menuListTraining() override;
 	void menuListShots() override;
 	void menuImportTraining(const std::string& code, const std::string& file) override;
-	void menuUseRecommendedControls() override;
+	void menuUseRecommendedControls(bool keyboard) override;
 	void menuApplyControls() override;
 	void menuRemoveControls() override;
 	void menuSetKey(const std::string& command, const std::string& key) override;

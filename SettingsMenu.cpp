@@ -8,6 +8,7 @@
 
 #define _CRT_SECURE_NO_WARNINGS
 #include "SettingsMenu.h"
+#include "DefaultKeys.h"
 #include "PresetBlocks.h"
 #include "TagShots.h"
 #include "ShotOrder.h"
@@ -31,6 +32,10 @@ std::string friendlyKey(const std::string& key) {
 		{"XboxTypeS_Start", "Start / Options"}, {"XboxTypeS_Back", "Back / Share"},
 		{"XboxTypeS_DPad_Up", "D-pad Up"}, {"XboxTypeS_DPad_Down", "D-pad Down"},
 		{"XboxTypeS_DPad_Left", "D-pad Left"}, {"XboxTypeS_DPad_Right", "D-pad Right"},
+		{"Up", "Up arrow"}, {"Down", "Down arrow"}, {"Left", "Left arrow"}, {"Right", "Right arrow"},
+		{"MiddleMouseButton", "Middle mouse button"}, {"ThumbMouseButton", "Mouse side button 1"}, {"ThumbMouseButton2", "Mouse side button 2"},
+		{"Zero", "0 (keyboard)"}, {"One", "1 (keyboard)"}, {"Two", "2 (keyboard)"}, {"Three", "3 (keyboard)"}, {"Four", "4 (keyboard)"},
+		{"Five", "5 (keyboard)"}, {"Six", "6 (keyboard)"}, {"Seven", "7 (keyboard)"}, {"Eight", "8 (keyboard)"}, {"Nine", "9 (keyboard)"},
 	};
 	if (key.empty()) {
 		return "No button";
@@ -74,26 +79,22 @@ namespace {
 	struct Command {
 		const char* command;
 		const char* label;
-		const char* recommended;
 		const char* help;
 	};
 
-	// Keep "recommended" in step with resetDefaultBindKeys() in bindings.cpp.
 	const Command COMMANDS[] = {
-		{"cpt_freeze", "Freeze / rewind", "XboxTypeS_RightThumbStick",
-			"Freezes the game so you can go back in time.\nDrive to carry on from the moment you picked.\nPress it again while frozen for the quick menu."},
-		{"cpt_do_checkpoint", "Save or load shot", "XboxTypeS_DPad_Down",
-			"While frozen: saves this moment as a shot.\nWhile playing: loads your last shot.\nHold it on a saved shot to delete the shot. Press again to undo."},
-		{"cpt_prev_checkpoint", "Previous shot", "XboxTypeS_DPad_Left", "Goes to the previous saved shot in this shot pack."},
-		{"cpt_next_checkpoint", "Next shot", "XboxTypeS_DPad_Right", "Goes to the next saved shot in this shot pack."},
-		{"cpt_mirror_state", "Mirror shot", "XboxTypeS_DPad_Up", "While frozen: flips the shot to the other side of the field, and back. It stays the same shot."},
-		{"cpt_copy", "Copy shot", "C", "Copies the shot so you can paste it to a friend."},
-		{"cpt_paste", "Paste shot", "V", "Loads a shot that you copied or that a friend sent you."},
-		{"cpt_freeze_ball", "Freeze only the ball", "",
-			"Stops the ball while you can still drive.\nNo button is set for this by default."},
+		{"cpt_freeze", "Freeze / rewind", "Freezes the game so you can go back in time.\nDrive to carry on from the moment you picked.\nPress it again while frozen for the quick menu."},
+		{"cpt_do_checkpoint", "Save or load shot", "While frozen: saves this moment as a shot.\nWhile playing: loads your last shot.\nHold it on a saved shot to delete the shot. Press again to undo."},
+		{"cpt_prev_checkpoint", "Previous shot", "Goes to the previous saved shot in this shot pack."},
+		{"cpt_next_checkpoint", "Next shot", "Goes to the next saved shot in this shot pack."},
+		{"cpt_mirror_state", "Mirror shot", "While frozen: flips the shot to the other side of the field, and back. It stays the same shot."},
+		{"cpt_menu_down", "Quick menu: down", "Only goes down in the quick menu. On a controller, \"Save or load shot\" already does that."},
+		{"cpt_copy", "Copy shot", "Copies the shot so you can paste it to a friend."},
+		{"cpt_paste", "Paste shot", "Loads a shot that you copied or that a friend sent you."},
+		{"cpt_freeze_ball", "Freeze only the ball", "Stops the ball while you can still drive.\nNo button is set for this by default."},
 	};
 
-	// Name the game uses for the keyboard key pressed this frame, or "".
+	// Name the game uses for the keyboard key or extra mouse button pressed this frame, or "".
 	std::string pressedKeyboardKey() {
 		static const char* digits[] = {"Zero", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine"};
 		for (int key = 'A'; key <= 'Z'; key++) {
@@ -104,6 +105,18 @@ namespace {
 		for (int i = 0; i < 10; i++) {
 			if (ImGui::IsKeyPressed('0' + i, false)) {
 				return digits[i];
+			}
+		}
+		static const char* arrows[] = {"Left", "Up", "Right", "Down"};
+		for (int i = 0; i < 4; i++) {
+			if (ImGui::IsKeyPressed(0x25 + i, false)) {
+				return arrows[i];
+			}
+		}
+		static const char* mouse[] = {"MiddleMouseButton", "ThumbMouseButton", "ThumbMouseButton2"};
+		for (int i = 0; i < 3; i++) {
+			if (ImGui::IsMouseClicked(2 + i)) {
+				return mouse[i];
 			}
 		}
 		return "";
@@ -1142,39 +1155,49 @@ std::string SettingsMenu::hold(const char* command) {
 }
 
 void SettingsMenu::setupControlsButton(SettingsMenuHost& host) {
-	bool ready = true;
-	bool customized = false;
-	for (const auto& c : COMMANDS) {
-		const auto& binding = state.bindings[c.command];
-		customized |= binding.key != c.recommended;
+	bool ready = true, pad = true, keyboard = true;
+	for (const auto& row : DefaultKeys::ROWS) {
+		const auto& binding = state.bindings[row.command];
+		pad &= binding.key == row.pad;
+		keyboard &= binding.key == row.keyboard;
 		ready &= binding.key.empty() || binding.applied;
 	}
-	if (ready && !customized) {
-		ImGui::TextColored(GOOD, "Your controls are set up.");
-	} else if (ready) {
-		ImGui::TextColored(GOOD, "Your controls are set up with your own buttons.");
+	const bool own = !pad && !keyboard;
+	if (ready) {
+		ImGui::TextColored(GOOD, "%s", pad ? "Your controls are set up." : keyboard ? "Your keyboard and mouse controls are set up." : "Your controls are set up with your own buttons.");
 	} else {
 		ImGui::TextColored(WARN, "Some controls aren't working yet. Click the button below to set them up.");
 	}
-	if (ready && !customized) {
-		return;
-	}
 	const ImVec2 size(ImGui::GetFontSize() * 24.0f, ready ? 0 : ImGui::GetFontSize() * 2.4f);
-	if (ImGui::Button("USE RECOMMENDED CONTROLS", size)) {
-		if (customized) {
-			ImGui::OpenPopup("Replace your buttons?");
-		} else {
-			host.menuUseRecommendedControls();
+	if (!ready || own) {
+		if (ImGui::Button("USE RECOMMENDED CONTROLS", size)) {
+			if (own) {
+				ImGui::OpenPopup("Replace your buttons?");
+			} else {
+				host.menuUseRecommendedControls(keyboard);
+			}
 		}
-	}
-	if (customized && !ready) {
-		if (ImGui::Button("Turn on my own buttons", ImVec2(size.x, 0))) {
+		if (own && !ready && ImGui::Button("Turn on my own buttons", ImVec2(size.x, 0))) {
 			host.menuApplyControls();
 		}
 	}
+	const bool toKeyboard = !keyboard;
+	if (ImGui::Button(toKeyboard ? "Use keyboard and mouse###otherkeys" : "Use a controller###otherkeys")) {
+		if (own) {
+			ImGui::OpenPopup("Replace your buttons?##keyboard");
+		} else {
+			host.menuUseRecommendedControls(toKeyboard);
+		}
+	}
+	tooltip(toKeyboard ? "X: freeze, and again for the quick menu\nR: save a shot, or try it again\nLeft / right arrow: previous and next shot\nUp arrow: mirror the shot\nUp / down arrow: choose in the quick menu\nC / V: copy and paste a shot\n\nThis replaces the controller buttons. You can change each key on the Controls tab." :
+		"Replaces the keyboard keys with the controller buttons.");
 	if (confirmPopup("Replace your buttons?",
-		"This replaces the buttons you chose for this plugin with the recommended ones.", "Replace them")) {
-		host.menuUseRecommendedControls();
+		"This replaces the buttons you chose for this plugin with the recommended ones for a controller.", "Replace them")) {
+		host.menuUseRecommendedControls(false);
+	}
+	if (confirmPopup("Replace your buttons?##keyboard",
+		"This replaces the buttons you chose for this plugin with keys for keyboard and mouse.", "Replace them")) {
+		host.menuUseRecommendedControls(true);
 	}
 }
 
@@ -2650,10 +2673,13 @@ void SettingsMenu::controlsTab(SettingsMenuHost& host) {
 	setupControlsButton(host);
 
 	heading("Change a button");
-	ImGui::TextWrapped("Go into Freeplay, click Change, then press the controller button or keyboard key you want.");
+	ImGui::TextWrapped("Go into Freeplay, click Change, then press the controller button, keyboard key or extra mouse button you want.");
 	ImGui::Spacing();
 	updateCapture(host);
 	for (const auto& c : COMMANDS) {
+		if (c.command == std::string("cpt_menu_down") && state.bindings[c.command].key.empty() && capturing != c.command) {
+			continue; // Only the keyboard needs it.
+		}
 		bindingRow(host, c.command, c.label, c.help);
 	}
 	moreTimeButton(host);
