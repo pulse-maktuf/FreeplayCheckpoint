@@ -150,7 +150,7 @@ Point at the `(?)` next to a setting to see what it does.
     you played, until you make each one twice in a row.
   - **Training packs**: a step can also be a training pack of the game. Pick one of your favorites or paste a
     code. The plan opens it, lets you finish your shot when the time is up, and goes on with the next step.
-    Goals there count for the plan, not for your saved shots. The quick menu shows the time left, skips the
+    Goals there count for the plan, not for your saved shots. The quick menu skips the
     step, or takes you back to Freeplay. If you leave by yourself, the plan waits until you continue it.
   - On a training pack step, **Make it a shot pack** copies its shots, so they get scores and variation. **Use a training pack...** goes the
     other way. **Undo**, at the top right, takes back your last changes to the plans.

@@ -17,6 +17,38 @@ private:
     double at_ = 0;
 };
 
+// When a try ends by itself. A moment can start with the ball on the ground, about to land or
+// in the goal. Ending the try for that would load the same moment again and again, and the
+// player could never drive away.
+class BallWatch {
+public:
+    static constexpr float Touching = 5;  // Between the ball and the ground, in game units.
+    static constexpr float Up = 30;       // More than a rolling ball does.
+    static constexpr float First = 1.0f;  // Seconds in which a landing doesn't count yet.
+
+    void start(float now) {
+        since_ = now;
+        up_ = out_ = false;
+    }
+    bool landed(float gap, float now) {
+        if (now < since_) since_ = now; // The clock of the game started over.
+        if (gap > Up) up_ = true;
+        if (gap >= Touching) return false;
+        const bool was = up_;
+        up_ = false;
+        return was && now - since_ >= First;
+    }
+    bool scored(bool inGoal) { // Only if it wasn't in there all along.
+        out_ = out_ || !inGoal;
+        return inGoal && out_;
+    }
+
+private:
+    float since_ = 0;
+    bool up_ = false;
+    bool out_ = false;
+};
+
 // Follows the rounds of the game, so a goal explosion or another training shot
 // can't leave the plugin holding on to a round that no longer exists.
 // Nothing in here runs per physics tick, except reading over().

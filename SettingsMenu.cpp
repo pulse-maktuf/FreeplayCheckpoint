@@ -4105,7 +4105,7 @@ void SettingsMenu::trainingTab(SettingsMenuHost& host) {
 			ImGui::Unindent();
 		}
 		checkbox(host, "When the ball touches the ground, load next try automatically", "cpt_reset_on_ball_ground",
-			"Loads the next try when the ball lands. Good for air dribbles. Freeplay only.");
+			"Loads the next try when the ball lands. Good for air dribbles. Freeplay only.\nA ball that starts on the ground has to go up first, and the first second doesn't count.");
 		slider(host, "Countdown", "cpt_countdown", 0, 5, "%d seconds",
 			("Counts down before each try and then starts it by itself.\nTo stop it and stay on the shot, " + load + ".").c_str(), true);
 		variationSection(host);

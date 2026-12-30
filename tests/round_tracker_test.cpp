@@ -45,5 +45,16 @@ int main() {
       RoundTracker r; r.ended(false, true, true); t.wait(10, 4);
       const bool waiting = t.waiting() && r.over(); // The game starts over before the 4 seconds are up.
       assert(waiting && r.started(13)); t.wait(13, 0.05); assert(t.due(13.1)); }
+    // A try that starts with the ball on the ground, or about to land, can be played.
+    { BallWatch b; b.start(10);
+      for (float t = 10; t < 20; t += 0.01f) assert(!b.landed(0, t) && !b.landed(4, t)); // Lies still.
+      assert(!b.landed(12, 20) && !b.landed(0, 20.1f)); // Rolls over a bump.
+      assert(!b.landed(200, 21) && b.landed(3, 22) && !b.landed(3, 22.01f)); // Lifted, then it lands. Once.
+      b.start(30); assert(!b.landed(20, 30) && !b.landed(60, 30.1f) && !b.landed(0, 30.3f) && !b.landed(0, 32)); // Lands right away.
+      assert(!b.landed(80, 33) && b.landed(1, 34));
+      b.start(40); assert(!b.landed(900, 40) && !b.landed(900, 41) && b.landed(4.9f, 42)); // A normal try.
+      b.start(50); assert(!b.landed(500, 1) && !b.landed(0, 1.5f) && !b.landed(500, 2) && b.landed(0, 2.5f)); // New clock.
+      b.start(60); assert(!b.scored(true) && !b.scored(true) && !b.scored(false) && b.scored(true)); // Starts in the goal.
+      b.start(70); assert(!b.scored(false) && b.scored(true)); }
     std::cout << "PASS: rounds, goal resets and training shots\n";
 }

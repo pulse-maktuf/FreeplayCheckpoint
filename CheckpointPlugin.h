@@ -413,6 +413,7 @@ private:
 	bool gamePaused = false;
 	bool planClockStopped = false; // Also while the quick menu is open.
 	NextTryTimer nextTry;
+	BallWatch ballWatch;
 	int goalWait = 0; // Seconds.
 	double pausedSince = 0;
 	bool resumePlan();
@@ -468,7 +469,7 @@ private:
 	bool quickMenuEnabled();
 	bool packMenuUsed = false; // In this training pack.
 	enum class QuickMenuItem { Block, Preset, Moment, NextShot, Varied, Tries, Skip, Type, SkipStep, Mirror, Variation, BallLands, Plan,
-		Training, TrainWhat, TrainShots, TrainLevel, TrainMinutes, TrainStart,
+		Training, TrainKind, TrainWhat, TrainShots, TrainLevel, TrainMinutes, TrainStart,
 		AfterGoal, ToFreeplay,
 		Edit, BallRight, BallAway, BallUp, BallSpeed, Boost, Flip, SwapSides, SaveEdit, SaveNew, UndoEdit, Back };
 	struct QuickMenuRow {
@@ -503,6 +504,7 @@ private:
 	std::vector<std::string> quickMenuHints();
 	void quickMenuEdit(QuickMenuItem item, int by);
 	void openTrainingPage();
+	int firstQuick() const;
 	void quickMenuTrain(QuickMenuItem item, int by);
 	std::vector<std::string> favoritePresets();
 	Trainer::Quick quickTraining();

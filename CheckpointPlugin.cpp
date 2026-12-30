@@ -1406,6 +1406,7 @@ bool CheckpointPlugin::rewind(ServerWrapper sw) {
                 applyVariance(latest).apply(gameWrapper, showBoost); // The game just launched its own ball.
             }
             lastRecordTime = currentTime; // Exclude the frozen duration from recorded time.
+            ballWatch.start(currentTime);
             dodgeExpiration = (latest.car.hasDodge && latest.car.lastJumped != -1)
                 ? currentTime + MAX_DODGE_TIME - latest.car.lastJumped : 0.0f;
             if (rewindState.atCheckpoint) {
@@ -1547,9 +1548,10 @@ void CheckpointPlugin::record(ServerWrapper sw, const ControllerInput& appliedIn
 		}
 		auto ballLoc = ball.GetLocation();
 		auto ballRad = ball.GetRadius();
-		const bool inGoal = resetOnGoal && sw.IsInGoal(ballLoc);
+		const bool inGoal = resetOnGoal && ballWatch.scored(sw.IsInGoal(ballLoc));
+		const bool landed = ballWatch.landed(ballLoc.Z - ballRad, currentTime) && resetOnBallGround;
 		const bool saved = resetOnGoal && saveTimer.done(currentTime);
-		if (inGoal || saved || (resetOnBallGround && ballLoc.Z < ballRad + 5)) {
+		if (inGoal || saved || landed) {
 			if (inGoal) {
 				scoreAttempt(ActorState(ball));
 			}

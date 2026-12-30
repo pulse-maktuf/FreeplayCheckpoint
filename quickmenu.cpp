@@ -130,7 +130,8 @@ std::vector<CheckpointPlugin::QuickMenuRow> CheckpointPlugin::quickMenuRows() {
 		const bool several = quickMenu.what < 0; // The ones picked together in the settings.
 		const int shots = quickMenu.what == QuickTraining::New ? counts.fresh : quickMenu.what == QuickTraining::Inconsistent ? counts.inconsistent : counts.all();
 		rows.push_back({QuickMenuItem::Back, "Back", "Quick menu"});
-		rows.push_back({QuickMenuItem::TrainWhat, "Training", plan ? trainer.plans[quickMenu.what - QuickTraining::TYPES].name :
+		rows.push_back({QuickMenuItem::TrainKind, "Training", plan ? "My plans" : "Quick training"});
+		rows.push_back({QuickMenuItem::TrainWhat, plan ? "Plan" : "What", plan ? trainer.plans[quickMenu.what - QuickTraining::TYPES].name :
 			several ? QuickTraining::Make(trainer.quick, counts).name :
 			QuickTraining::Name(quickMenu.what) + std::string(" (") + std::to_string(shots) + ")"});
 		if (!plan) {
@@ -262,26 +263,44 @@ Trainer::Quick CheckpointPlugin::quickTraining() {
 
 void CheckpointPlugin::openTrainingPage() {
 	quickMenu.training = true;
-	quickMenu.row = 1;
+	quickMenu.row = 0; // On Back, like the page for changing the shot.
 	quickMenu.minutes = trainer.quick.minutes;
 	quickMenu.cap = trainer.quick.cap;
 	quickMenu.from = trainer.quick.packs.empty() && trainer.quick.tags.empty() ? 1 : 0;
 	quickMenu.counts = countQuick(quickTraining());
 	const bool plan = !trainer.quick.last && trainer.plan < trainer.plans.size() && !trainer.plans[trainer.plan].steps.empty();
-	quickMenu.what = plan ? QuickTraining::TYPES + static_cast<int>(trainer.plan) :
-		!trainer.quick.then.empty() ? -1 : trainer.quick.type >= 0 ? trainer.quick.type : QuickTraining::Suggested(quickMenu.counts);
+	quickMenu.what = plan ? QuickTraining::TYPES + static_cast<int>(trainer.plan) : firstQuick();
+}
+
+// The quick training that was picked last.
+int CheckpointPlugin::firstQuick() const {
+	return !trainer.quick.then.empty() ? -1 : trainer.quick.type >= 0 ? trainer.quick.type : QuickTraining::Suggested(quickMenu.counts);
 }
 
 void CheckpointPlugin::quickMenuTrain(QuickMenuItem item, int by) {
-	if (item == QuickMenuItem::TrainWhat) {
-		std::vector<int> all;
-		if (!trainer.quick.then.empty()) {
-			all.push_back(-1);
+	std::vector<int> plans; // Empty ones can't be played.
+	for (size_t i = 0; i < trainer.plans.size(); i++) {
+		if (!trainer.plans[i].steps.empty()) {
+			plans.push_back(QuickTraining::TYPES + static_cast<int>(i));
 		}
-		all.insert(all.end(), std::begin(QuickTraining::ORDER), std::end(QuickTraining::ORDER));
-		for (size_t i = 0; i < trainer.plans.size(); i++) {
-			if (!trainer.plans[i].steps.empty()) { // Empty plans can't be played.
-				all.push_back(QuickTraining::TYPES + static_cast<int>(i));
+	}
+	const bool plan = quickMenu.what >= QuickTraining::TYPES;
+	if (item == QuickMenuItem::TrainKind) {
+		if (plan) {
+			quickMenu.what = firstQuick();
+			quickMenu.minutes = trainer.quick.minutes;
+		} else if (plans.empty()) {
+			showNotice("You have no plans yet. Make one in the plugin menu, on the Training tab");
+		} else {
+			const int last = QuickTraining::TYPES + static_cast<int>(trainer.plan);
+			quickMenu.what = std::find(plans.begin(), plans.end(), last) != plans.end() ? last : plans.front();
+		}
+	} else if (item == QuickMenuItem::TrainWhat) {
+		std::vector<int> all = plans;
+		if (!plan) {
+			all.assign(std::begin(QuickTraining::ORDER), std::end(QuickTraining::ORDER));
+			if (!trainer.quick.then.empty()) {
+				all.insert(all.begin(), -1);
 			}
 		}
 		const int count = static_cast<int>(all.size());
