@@ -113,6 +113,9 @@ Point at the `(?)` next to a setting to see what it does.
     **Ctrl** or **Shift** + click selects several shot packs, to combine them into a new one, or to duplicate, share, delete or drag them together.
     Deleting a block keeps its shot packs. Shots, the steps of a plan and your saved plans can be dragged too, also several selected shots or steps together.
     The order of the blocks is in `blocks.txt` and the empty ones are in `emptyblocks.txt`. Opening a block closes the others (`cpt_one_block`, on the Settings tab).
+  - A shot that is in the shot pack twice says **Same as** and the number of the other one. Mirrored shots count as the same. It compares where the
+    ball and car are, how they move and where the car points, not the boost, flip, tags or name. **Select the extra ones** selects them, for example to delete them.
+    When only a speed or direction is different, it says **Almost**. You also get a message when you move, copy or paste a shot that is already there.
   - **+ Add a shot**: paste a copied shot into this shot pack, or pick shots from another one.
     **Wait after a goal** (`cpt_goal_delay`, 0 to 4 seconds in steps of a half, 0.5 by default) leaves time to see the goal explosion. The game starts over
     by itself about 3 seconds after an explosion, so the next try loads then at the latest.

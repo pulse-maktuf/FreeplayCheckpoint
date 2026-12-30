@@ -48,6 +48,9 @@ struct SettingsMenuShot {
 	int vary = 0; // See ShotInfo.
 	bool copy = false; // Varies, and the exact one is in the list too.
 	std::string number; // As shown, like "2" or "2V" for a varied one.
+	int twin = -1; // Another shot that starts like this one, also when it is mirrored.
+	bool twinSame = false; // Exactly, or only almost.
+	bool extra = false; // The same shot comes earlier in the list.
 	float bestSeconds = 0; // 0 for none, like the next one.
 	int bestSpeed = 0;
 	int bestStreak = 0;

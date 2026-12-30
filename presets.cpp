@@ -8,6 +8,7 @@
 
 #include "pch.h"
 #include "CheckpointPlugin.h"
+#include "ShotTwins.h"
 #include <algorithm>
 #include <unordered_set>
 #include <filesystem>
@@ -712,8 +713,10 @@ void CheckpointPlugin::menuTakeShots(const std::string& preset, const std::vecto
 		from.dodge.resize(count);
 		from.locks.resize(count);
 		from.info.resize(count);
+		size_t twice = 0;
 		for (size_t i : shots) {
 			if (i < count) {
+				twice += ShotTwins::FindSame(checkpoints, from.shots[i]) >= 0 ? 1 : 0;
 				picked.shots.push_back(from.shots[i]);
 				picked.dodge.push_back(from.dodge[i]);
 				picked.locks.push_back(from.locks[i]);
@@ -721,7 +724,8 @@ void CheckpointPlugin::menuTakeShots(const std::string& preset, const std::vecto
 			}
 		}
 		if (!picked.shots.empty() && appendShots(picked)) {
-			report("added " + std::to_string(picked.shots.size()) + (picked.shots.size() == 1 ? " shot from " : " shots from ") + getPresetPath(preset).stem().string());
+			report("added " + std::to_string(picked.shots.size()) + (picked.shots.size() == 1 ? " shot from " : " shots from ") + getPresetPath(preset).stem().string() +
+				(twice == 0 ? "" : ". Careful: " + std::to_string(twice) + (twice == 1 ? " was" : " were") + " already in here"));
 		}
 	});
 }

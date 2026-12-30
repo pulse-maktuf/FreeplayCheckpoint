@@ -8,6 +8,7 @@
 
 #include "pch.h"
 #include "CheckpointPlugin.h"
+#include "ShotTwins.h"
 #include <cctype>
 #include <cmath>
 #include <sstream>
@@ -109,6 +110,18 @@ void CheckpointPlugin::refreshMenuState() {
 				i < shotInfo.size() ? shotInfo[i] : ShotInfo{}));
 			shots->back().copy = copyOf(i) != i;
 			shots->back().number = shotNumber(i);
+		}
+		std::vector<ShotTwins::Setup> setups;
+		std::vector<bool> copies; // Varied ones are meant to be the same.
+		for (size_t i = 0; i < checkpoints.size(); i++) {
+			setups.push_back(ShotTwins::Of(checkpoints[i]));
+			copies.push_back((*shots)[i].copy);
+		}
+		const auto twins = ShotTwins::Find(setups, copies);
+		for (size_t i = 0; i < twins.size(); i++) {
+			(*shots)[i].twin = twins[i].other;
+			(*shots)[i].twinSame = twins[i].match == ShotTwins::Same;
+			(*shots)[i].extra = twins[i].extra;
 		}
 		next.shots = shots;
 		menuInfoRevision = infoRevision;
@@ -610,8 +623,10 @@ void CheckpointPlugin::menuPasteShot() {
 		ShotCollection one;
 		one.shots.push_back(shot);
 		one.dodge.push_back(DodgeCheckpointStore::FromText(input));
+		const int same = ShotTwins::FindSame(checkpoints, shot);
 		if (appendShots(one)) {
-			report("added the copied shot as the last one of this shot pack");
+			report("added the copied shot as the last one of this shot pack" + (same < 0 ? std::string() :
+				". Careful: it is the same as shot " + shotNumber(static_cast<size_t>(same))));
 		}
 	});
 }
@@ -625,12 +640,19 @@ void CheckpointPlugin::menuListPackShots(const std::string& preset) {
 			for (size_t i = 0; i < pack.shots.size(); i++) {
 				list->push_back(describeShot(pack.shots[i], i < pack.locks.size() && pack.locks[i], i < pack.info.size() ? pack.info[i] : ShotInfo{}));
 				list->back().number = std::to_string(i + 1);
+				list->back().twin = ShotTwins::FindSame(checkpoints, pack.shots[i]); // In the open shot pack.
 			}
 		}
 		std::lock_guard<std::mutex> lock(menuMutex);
 		sharedMenuState.packShots = list;
 		sharedMenuState.packShotsOf = preset;
 	});
+}
+
+// Added to a message, so you know right away.
+static std::string alreadyThere(size_t twice, size_t count) {
+	return twice == 0 ? "" : count == 1 ? ". Careful: the same shot was already in there" :
+		". Careful: " + std::to_string(twice) + (twice == 1 ? " of them was already in there" : " of them were already in there");
 }
 
 void CheckpointPlugin::menuSendShots(const ShotSelection& selection, const std::string& preset, bool keep) {
@@ -657,8 +679,10 @@ void CheckpointPlugin::menuSendShots(const ShotSelection& selection, const std::
 		}
 		target.locks.resize(target.shots.size());
 		target.info.resize(target.shots.size());
+		size_t twice = 0;
 		for (size_t i = 0; i < selected.size(); i++) {
 			if (selected[i]) {
+				twice += copyOf(i) == i && ShotTwins::FindSame(target.shots, checkpoints[i]) >= 0 ? 1 : 0;
 				target.shots.push_back(checkpoints[i]);
 				target.dodge.push_back(i < checkpointDodge.size() ? checkpointDodge[i] : DodgeHistoryState{});
 				target.locks.push_back(i < locks.size() && locks[i]);
@@ -672,7 +696,7 @@ void CheckpointPlugin::menuSendShots(const ShotSelection& selection, const std::
 			return;
 		}
 		if (keep || applyShotOrder(ShotOrder::Without(selected))) {
-			report((keep ? "copied " : "moved ") + countShots(selection.shots.size()) + " to " + preset);
+			report((keep ? "copied " : "moved ") + countShots(selection.shots.size()) + " to " + path.stem().string() + alreadyThere(twice, selection.shots.size()));
 		}
 	});
 }

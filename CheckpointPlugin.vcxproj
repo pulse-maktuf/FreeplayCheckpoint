@@ -173,6 +173,7 @@
     <ClInclude Include="TrainingFiles.h" />
     <ClInclude Include="SharedKeys.h" />
     <ClInclude Include="ShotTags.h" />
+    <ClInclude Include="ShotTwins.h" />
     <ClInclude Include="ShotPacks.h" />
     <ClInclude Include="BuiltInPacks.h" />
     <ClInclude Include="FlipStatus.h" />

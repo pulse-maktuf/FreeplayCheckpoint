@@ -1692,6 +1692,11 @@ void SettingsMenu::takeShotsPopup(SettingsMenuHost& host) {
 					ImGui::TextUnformatted(shot.name.c_str());
 				}
 				shotPicture(shot, row, 0);
+				if (shot.twin >= 0) {
+					ImGui::SameLine(font * 17.0f);
+					ImGui::TextColored(WARN, "Already here");
+					tooltip("The shot pack you have open has the same shot, or a mirrored one.");
+				}
 				ImGui::PopID();
 			}
 		}
@@ -1821,6 +1826,7 @@ void SettingsMenu::shotsTab(SettingsMenuHost& host) {
 	const char* open = nullptr;
 	const int inPack = state.shots ? static_cast<int>(state.shots->size()) : 0; // None until the game has sent them.
 	const int practiced = inPack == 0 ? 0 : static_cast<int>(std::count_if(state.shots->begin(), state.shots->end(), [](const auto& shot) { return !shot.skipped; }));
+	const int twice = static_cast<int>(std::count_if(view.begin(), view.end(), [this](size_t i) { return (*state.shots)[i].extra && !(*state.shots)[i].locked; }));
 	const auto practiceAll = [&] {
 		if (ImGui::Button("Practice all shots")) {
 			ShotSelection all;
@@ -1836,6 +1842,17 @@ void SettingsMenu::shotsTab(SettingsMenuHost& host) {
 		practiceAll();
 		ImGui::SameLine();
 		ImGui::TextDisabled("You are practicing %d of %d shots.", practiced, inPack);
+	} else if (none && twice > 0) {
+		ImGui::AlignTextToFramePadding();
+		ImGui::TextColored(WARN, twice == 1 ? "1 shot is in here twice." : "%d shots are in here twice.", twice);
+		tooltip("Shots that start exactly the same, also when one of them is mirrored. Boost, flip, tags and names can be different.");
+		ImGui::SameLine();
+		if (ImGui::Button("Select the extra ones")) {
+			for (size_t i : view) {
+				selected[i] = (*state.shots)[i].extra && !(*state.shots)[i].locked;
+			}
+		}
+		tooltip("Selects them, so you can delete or move them. The first one of each stays.");
 	} else if (none) {
 		ImGui::AlignTextToFramePadding();
 		ImGui::TextDisabled("Select shots to change or delete them. Drag shots to move them, or point at a name to see it.");
@@ -2251,8 +2268,12 @@ void SettingsMenu::shotsTab(SettingsMenuHost& host) {
 				host.menuGoToShot({state.shotsRevision, {i}});
 			}
 			cell(9);
+			const auto* twin = shot.twin >= 0 && static_cast<size_t>(shot.twin) < state.shots->size() ? &(*state.shots)[static_cast<size_t>(shot.twin)] : nullptr;
 			if (row == state.shotOnScreen) {
 				ImGui::TextColored(GOOD, "On screen");
+				if (twin != nullptr) {
+					tooltip(((shot.twinSame ? "The same as shot " : "Almost the same as shot ") + twin->number).c_str());
+				}
 				ImGui::SameLine(0, font * 0.4f);
 				beginDisabled(busy || shot.locked);
 				ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.45f, 0.14f, 0.13f, 1.0f));
@@ -2269,10 +2290,16 @@ void SettingsMenu::shotsTab(SettingsMenuHost& host) {
 				ImGui::PopStyleColor(3);
 				endDisabled();
 				tooltip(shot.locked ? "This shot is locked. Unlock it first, with More..." : "Delete this shot. Undo delete brings it back.");
+			} else if (twin != nullptr && shot.twinSame) {
+				ImGui::TextColored(WARN, "Same as %s", twin->number.c_str());
+				tooltip(("Shot " + shot.number + " and shot " + twin->number + " start exactly the same, or mirrored.\nThe boost, flip, tags or name may be different.").c_str());
 			} else if (shot.skipped) {
 				ImGui::TextDisabled("Skipped");
 			} else if (shot.copy && !variedOn) {
 				ImGui::TextDisabled("Left out");
+			} else if (twin != nullptr) {
+				ImGui::TextDisabled("Almost %s", twin->number.c_str());
+				tooltip(("The ball and the car start in the same places as in shot " + twin->number + ", or mirrored.\nOnly a speed or a direction is different.").c_str());
 			} else if (mastery > 0 && shot.recentGoals >= mastery) {
 				ImGui::TextColored(GOOD, "Learned");
 			} else {
