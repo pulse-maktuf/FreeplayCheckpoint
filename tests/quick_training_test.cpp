@@ -80,9 +80,30 @@ int main() {
     step.preset.clear();
     step.packs = {"a.data", "b.data"};
     step.tags = "Hard";
-    assert(StepName(step) == "New shots: 2 shot packs + Hard shots" && !step.finisher());
+    assert(StepName(step) == "New shots: 2 shot packs (Hard shots)" && !step.finisher());
     step.which = EveryShot;
     step.mode = Random;
-    assert(StepName(step) == "Random shots: 2 shot packs + Hard shots");
+    assert(StepName(step) == "Random shots: 2 shot packs (Hard shots)");
+    step = {};
+    step.preset = "a.data";
+    step.cap = 1;
+    assert(step.listed() && StepName(step) == "a, up to medium");
+    Trainer::Data data;
+    data.plans = {{"Plan", {step}}};
+    data.quick = quick;
+    data.quick.type = Full;
+    data.quick.cap = 0;
+    data.quick.vary = 0;
+    data.quick.mirror = 1;
+    const auto text = Trainer::Encode(data);
+    const auto back = Trainer::Decode(text);
+    assert(Trainer::Encode(back) == text && back.plans[0].steps[0].cap == 1 && back.quick.cap == 0 && back.quick.vary == 0 && back.quick.mirror == 1);
+    const auto calm = Make(back.quick, {5, 5, 5});
+    for (const auto& part : calm.steps) assert(part.vary == 0 && part.cap == 0);
+    quick.type = Mix;
+    quick.vary = 1;
+    quick.mirror = -1;
+    assert(Make(quick, {5, 5, 5}).steps[0].vary == 1 && Make(quick, {5, 5, 5}).steps[0].mirror == -1);
+
     std::cout << "quick training tests passed\n";
 }

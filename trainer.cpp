@@ -304,7 +304,7 @@ TagShots::List CheckpointPlugin::findShots(const Trainer::Step& step) {
 	const auto wanted = ShotTags::Split(step.tags);
 	for (const auto& preset : getPresetFiles()) {
 		const bool whole = step.uses(preset);
-		if (!whole && wanted.empty()) {
+		if (!whole && (wanted.empty() || !step.packs.empty() || !step.preset.empty())) {
 			continue;
 		}
 		std::vector<std::pair<std::uint64_t, ShotInfo>> shots;
@@ -331,7 +331,8 @@ TagShots::List CheckpointPlugin::findShots(const Trainer::Step& step) {
 			if ((!variedShots || step.vary == 0) && info.vary > 0 && exact.count(shots[i].first) > 0) {
 				continue; // A varied copy, and those are off.
 			}
-			if (!info.skip && (whole || (!info.tags.empty() && TagShots::Match(ShotTags::Split(info.tags), wanted, step.all)))) {
+			if (!info.skip && (wanted.empty() || (!info.tags.empty() && TagShots::Match(ShotTags::Split(info.tags), wanted, step.all))) &&
+				(step.cap >= 2 || TagShots::Level(info.tags, preset) <= step.cap)) {
 				found.add({preset, shots[i].first, i}, info);
 			}
 		}
@@ -495,7 +496,9 @@ bool CheckpointPlugin::startPlan() {
 			[](const Trainer::Step& s) { return s.finisher(); });
 		const bool onlyTags = !steps.empty() && std::all_of(steps.begin(), steps.end(),
 			[](const Trainer::Step& s) { return s.tagged() && s.packs.empty(); });
-		report(onlyTags ? "no shots have those tags yet. Add tags on the Shots tab first" : onlyMissed ? "you have no missed shots to fix yet. Play some first" : "the plan needs a shot pack with shots in it, or a training pack");
+		const bool narrow = std::any_of(steps.begin(), steps.end(),
+			[](const Trainer::Step& s) { return s.listed() && (s.tagged() || s.cap < 2); });
+		report(onlyTags ? "no shots have those tags yet. Add tags on the Shots tab first" : narrow ? "no shots fit. Pick more shot packs, fewer tags or a higher difficulty" : onlyMissed ? "you have no missed shots to fix yet. Play some first" : "the plan needs a shot pack with shots in it, or a training pack");
 		return false;
 	}
 	afterStep();
@@ -564,6 +567,7 @@ QuickTraining::Counts CheckpointPlugin::countQuick(const Trainer::Quick& quick) 
 	Trainer::Step step;
 	step.packs = quick.packs;
 	step.tags = quick.tags;
+	step.cap = quick.cap;
 	QuickTraining::Counts counts;
 	for (const auto& info : findShots(step).info) {
 		counts.add(Practice::KindOf(info.tries, info.recentGoals()));
@@ -620,7 +624,7 @@ void CheckpointPlugin::renamePlanPreset(const std::string& from, const std::stri
 		for (auto it = steps.begin(); it != steps.end();) {
 			bool gone = false;
 			if (follow(it->packs)) {
-				gone = it->packs.empty() && !it->tagged();
+				gone = it->packs.empty();
 				it->tidy();
 			} else if (it->preset == from) {
 				changed = true;

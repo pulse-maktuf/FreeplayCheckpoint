@@ -128,14 +128,14 @@ Point at the `(?)` next to a setting to see what it does.
   - **Flip** sets whether you start with a flip, like after a flip reset.
   - **Go to** loads a shot, so you can check which one it is.
 - **Training**:
-  - **Quick training**: pick what to train (new shots, inconsistent shots, a mix or a full session), one or more shot
-    packs, your favorites or tags, and the minutes. Nothing is saved as a plan. A shot is new until you try it, and
+  - **Quick training**: four columns. Pick what to train (new shots, inconsistent shots, a mix or a full session), whole
+    blocks or single shot packs, the minutes and how hard the shots may get. Tags are optional and leave only shots with them. Nothing is saved as a plan. A shot is new until you try it, and
     inconsistent while you make less than 60% of its last 10 tries. **Full session** starts with the easiest shots without
     variation and ends with random shots, more variation and mirroring. **Customize** turns it into your own plan.
-  - **Custom training**: your own plans. A plan plays shot packs one after another, each for the minutes you pick. Only time spent
+  - **My plans**: your own plans. A plan plays shot packs one after another, each for the minutes you pick. Only time spent
     practicing counts, so the plan waits while the game is paused. Keep up to 20. New plans are
     only saved with **Save**.
-  - A step can use several shot packs, and only the easiest, new, inconsistent or known shots.
+  - A step can use several shot packs, and only the easiest, new, inconsistent or known shots, up to a difficulty.
   - **Training variance**: the usual setting, or its own amount for that step.
   - **Random mirroring**: turn it on to randomly mirror the shots of that step only.
   - **Finisher**: a step that brings back the shots you missed since you opened the game, from every shot pack
@@ -147,7 +147,7 @@ Point at the `(?)` next to a setting to see what it does.
   - **Program**: several plans to do in order. When a plan was done as often as asked, the next one is picked.
   - **Plan options**: a name, a message for whoever does the plan, and how often to do it.
   - **Plan options** > **Share** saves plans as one `.fpc` file (or as text) with every shot they need, without your scores.
-    Others add it with **Custom training** > **Import plan**. Sending it again updates it: no copies, and progress stays.
+    Others add it with **My plans** > **Import plan**. Sending it again updates it: no copies, and progress stays.
   - **Learn your shots** (`cpt_mastery`, 6 by default): a shot is learned after this many goals or saves in
     the last 10 tries. During a plan you then move on, and learned shots stop coming up until the rest are
     learned too. While this is on, scores show your last 10 tries. Messages about learned shots and new

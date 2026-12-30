@@ -20,12 +20,13 @@ struct Step {
     int mirror = -1; // Randomly mirror the shots: 0 no, 1 yes, -1 for the usual setting.
     int which = 0; // Practice::Which
     int vary = -1; // Training variance: 0 no, 1 small, 2 medium, 3 large, -1 for the usual setting.
-    std::vector<std::string> packs = {}; // Several shot packs, then there is no preset. Shots with the tags join in.
+    std::vector<std::string> packs = {}; // Several shot packs, then there is no preset. With tags, only their shots with those.
+    int cap = 2; // The hardest shots that join in: 0 easy, 1 medium, 2 hard, so every shot.
     bool tagged() const { return !tags.empty(); }
     bool pack() const { return !code.empty(); }
     bool finisher() const { return preset.empty() && !pack() && !tagged() && packs.empty(); }
     // Its shots are picked from a list, instead of one whole preset.
-    bool listed() const { return !pack() && !finisher() && (tagged() || !packs.empty() || which != 0); }
+    bool listed() const { return !pack() && !finisher() && (tagged() || !packs.empty() || which != 0 || cap < 2); }
     bool uses(const std::string& file) const { return preset == file || std::find(packs.begin(), packs.end(), file) != packs.end(); }
     // One shot pack is just a preset.
     void tidy() {
@@ -53,6 +54,9 @@ struct Quick {
     std::vector<std::string> packs;
     std::string tags;
     bool last = false; // Whether it was the last thing played, instead of a plan.
+    int cap = 2;     // Like in a step.
+    int vary = -1;   // 0 for none, 1 for some, -1 for what suits the training.
+    int mirror = -1; // The same.
 };
 
 struct Day {
@@ -263,12 +267,14 @@ inline std::string Encode(const Data& data) {
             if (s.mirror >= 0 && !s.pack()) out << "mirror " << s.mirror << '\n'; // After it, for the same reason.
             if (s.which != 0 && s.listed()) out << "which " << s.which << '\n'; // The newest are last.
             if (s.vary >= 0 && !s.pack()) out << "vary " << s.vary << '\n';
+            if (s.cap < 2 && s.listed()) out << "cap " << s.cap << '\n';
         }
     }
     if (data.quick.type >= 0) {
         out << "quick " << data.quick.type << ' ' << data.quick.minutes << ' ' << data.quick.last << '\n';
         for (const auto& preset : data.quick.packs) out << "quickfrom " << preset << '\n';
         if (!data.quick.tags.empty()) out << "quickwith " << data.quick.tags << '\n';
+        out << "quickhow " << data.quick.cap << ' ' << data.quick.vary << ' ' << data.quick.mirror << '\n';
     }
     out << "use " << data.plan << '\n';
     for (const auto& d : data.days)
@@ -306,6 +312,10 @@ inline Data Decode(const std::string& text) {
             int vary = 0;
             if (afterStep && fields >> vary && vary >= 0 && vary <= 3) data.plans.back().steps.back().vary = vary;
             added = afterStep;
+        } else if (kind == "cap") {
+            int cap = 2;
+            if (afterStep && fields >> cap && cap >= 0 && cap <= 2) data.plans.back().steps.back().cap = cap;
+            added = afterStep;
         } else if (kind == "from" || kind == "with") {
             std::string text;
             fields.get();
@@ -321,6 +331,13 @@ inline Data Decode(const std::string& text) {
             if ((fields >> q.type >> q.minutes >> q.last) && q.type >= 0 && q.type <= 3) {
                 q.minutes = std::min(std::max(q.minutes, 1), MaxMinutes);
                 data.quick = q;
+            }
+        } else if (kind == "quickhow") {
+            int cap = 2, vary = -1, mirror = -1;
+            if (fields >> cap >> vary >> mirror) {
+                data.quick.cap = std::min(std::max(cap, 0), 2);
+                data.quick.vary = std::min(std::max(vary, -1), 1);
+                data.quick.mirror = std::min(std::max(mirror, -1), 1);
             }
         } else if (kind == "quickfrom" || kind == "quickwith") {
             std::string text;

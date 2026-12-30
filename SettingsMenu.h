@@ -16,6 +16,7 @@
 #include <functional>
 #include <map>
 #include <memory>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -254,13 +255,14 @@ private:
 	void planRunning(SettingsMenuHost& host);
 	void refreshShots(SettingsMenuHost& host);
 	void quickSection(SettingsMenuHost& host);
-	bool shotPicker(SettingsMenuHost& host, std::vector<std::string>& packs, std::vector<std::string>& tags, float height);
-	bool tagChips(std::vector<std::string>& picked, float right);
+	void shotPicker(SettingsMenuHost& host, std::vector<std::string>& packs, std::vector<std::string>& tags, float height);
+	void capPicker(int& cap, float width);
+	bool tagChips(std::vector<std::string>& picked, float right, const std::vector<std::string>* within = nullptr);
 	bool packsStepPopup(SettingsMenuHost& host, std::vector<Trainer::Step>& steps);
 	void setDraft(const Trainer::Plan& plan, const std::string& name);
 	void draftSection(SettingsMenuHost& host);
 	void planList(SettingsMenuHost& host);
-	void startButton(const char* label, bool ready, const std::function<void()>& start);
+	void startButton(const char* label, bool ready, const std::function<void()>& start, float width = 0);
 	bool planSteps(SettingsMenuHost& host, std::vector<Trainer::Step>& steps);
 	bool trainingPopup(std::vector<Trainer::Step>& steps);
 	bool tagsPopup(std::vector<Trainer::Step>& steps);
@@ -337,6 +339,9 @@ private:
 	QuickTraining::Counts quickCounts; // For these choices, counted again when they change:
 	const void* countedList = nullptr;
 	std::vector<std::string> countedPacks, countedTags;
+	int countedCap = 2;
+	std::set<std::string> openBlocks; // In the list of shot packs to train.
+	int stepCap = 2; // While choosing the shots of a step.
 	int listFrame = -10; // When the Training tab was last on screen.
 	std::vector<std::string> listPresets;
 	bool listUndo = false;

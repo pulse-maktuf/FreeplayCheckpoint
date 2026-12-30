@@ -134,6 +134,8 @@ std::vector<CheckpointPlugin::QuickMenuRow> CheckpointPlugin::quickMenuRows() {
 		if (!plan) {
 			static const char* from[] = {"Your last choice", "This shot pack", "My favorites", "All shot packs"};
 			rows.push_back({QuickMenuItem::TrainShots, "Shots", from[quickMenu.from]});
+			static const char* caps[] = {"Easy only", "Up to medium", "Up to hard"};
+			rows.push_back({QuickMenuItem::TrainLevel, "Difficulty", caps[quickMenu.cap]});
 			rows.push_back({QuickMenuItem::TrainMinutes, "Minutes", std::to_string(quickMenu.minutes)});
 		}
 		rows.push_back({QuickMenuItem::TrainStart, "Start", plan || QuickTraining::CanStart(quickMenu.what, counts) ? "Go" :
@@ -239,6 +241,9 @@ Trainer::Quick CheckpointPlugin::quickTraining() {
 	Trainer::Quick quick;
 	quick.type = quickMenu.what;
 	quick.minutes = quickMenu.minutes;
+	quick.cap = quickMenu.cap;
+	quick.vary = trainer.quick.vary;
+	quick.mirror = trainer.quick.mirror;
 	if (quickMenu.from == 0) {
 		quick.packs = trainer.quick.packs;
 		quick.tags = trainer.quick.tags;
@@ -253,6 +258,7 @@ void CheckpointPlugin::openTrainingPage() {
 	quickMenu.training = true;
 	quickMenu.row = 1;
 	quickMenu.minutes = trainer.quick.minutes;
+	quickMenu.cap = trainer.quick.cap;
 	quickMenu.from = trainer.quick.packs.empty() && trainer.quick.tags.empty() ? 1 : 0;
 	quickMenu.counts = countQuick(quickTraining());
 	const bool plan = !trainer.quick.last && trainer.plan < trainer.plans.size() && !trainer.plans[trainer.plan].steps.empty();
@@ -271,6 +277,9 @@ void CheckpointPlugin::quickMenuTrain(QuickMenuItem item, int by) {
 			quickMenu.from = (quickMenu.from + by + 4) % 4;
 		} while ((quickMenu.from == 0 && trainer.quick.packs.empty() && trainer.quick.tags.empty()) ||
 			(quickMenu.from == 2 && favoritePresets().empty()));
+		quickMenu.counts = countQuick(quickTraining());
+	} else if (item == QuickMenuItem::TrainLevel) {
+		quickMenu.cap = (quickMenu.cap + by + 3) % 3;
 		quickMenu.counts = countQuick(quickTraining());
 	} else if (item == QuickMenuItem::TrainMinutes) {
 		const auto& all = QuickTraining::MINUTES;

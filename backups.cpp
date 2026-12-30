@@ -208,7 +208,7 @@ void CheckpointPlugin::menuSharePlans(const std::vector<size_t>& plans, const st
 						missing += packPreset(getPresetPath(preset), files, false) ? 0 : 1;
 					}
 				}
-				if (step.tagged()) { // Every preset with a shot for it.
+				if (step.tagged() && step.packs.empty()) { // Every preset with a shot for it.
 					for (const auto& shot : findShots(step).shots) {
 						if (packed.insert(shot.preset).second) {
 							missing += packPreset(getPresetPath(shot.preset), files, false) ? 0 : 1;

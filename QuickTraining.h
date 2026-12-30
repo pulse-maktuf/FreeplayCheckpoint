@@ -62,8 +62,10 @@ inline Trainer::Plan Make(const Trainer::Quick& quick, const Counts& shots) {
         step.mode = part.mode;
         step.minutes = std::max(until - before, 1);
         step.which = part.which;
-        step.vary = part.vary;
-        step.mirror = part.mirror;
+        const bool full = parts.size() > 1;
+        step.vary = quick.vary == 0 ? 0 : full ? part.vary : quick.vary;
+        step.mirror = quick.mirror == 0 ? 0 : full ? part.mirror : quick.mirror;
+        step.cap = quick.cap;
         step.packs = quick.packs;
         step.tags = quick.tags;
         step.tidy();
@@ -78,13 +80,16 @@ inline std::string PackName(const std::string& file) {
     return dot == std::string::npos ? file : file.substr(0, dot);
 }
 
-// Where the shots of a step come from: "Air dribbles", "3 shot packs + Hard".
+inline const char* CapName(int cap) { return cap <= 0 ? "easy only" : cap == 1 ? "up to medium" : "up to hard"; }
+
+// Where the shots of a step come from: "Air dribbles", "3 shot packs (Wall), up to medium".
 inline std::string Source(const Trainer::Step& step) {
     if (step.pack()) return step.title;
     if (step.finisher()) return "Shots you missed";
     std::string text = step.packs.size() == 1 ? PackName(step.packs.front()) : !step.packs.empty() ?
         std::to_string(step.packs.size()) + " shot packs" : PackName(step.preset);
-    if (step.tagged()) text += (text.empty() ? "" : " + ") + TagShots::Text(step.tags, step.all);
+    if (step.tagged()) text += text.empty() ? TagShots::Text(step.tags, step.all) : " (" + TagShots::Text(step.tags, step.all) + ")";
+    if (step.cap < 2) text += std::string(", ") + CapName(step.cap);
     return text;
 }
 

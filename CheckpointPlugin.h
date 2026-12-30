@@ -445,7 +445,7 @@ private:
 	bool quickMenuEnabled();
 	bool packMenuUsed = false; // In this training pack.
 	enum class QuickMenuItem { Block, Preset, Moment, NextShot, Varied, Tries, Skip, Type, SkipStep, Mirror, Variation, BallLands, Plan,
-		Training, TrainWhat, TrainShots, TrainMinutes, TrainStart,
+		Training, TrainWhat, TrainShots, TrainLevel, TrainMinutes, TrainStart,
 		TimeLeft, ToFreeplay,
 		Edit, BallRight, BallAway, BallUp, BallSpeed, Boost, Flip, SwapSides, SaveEdit, SaveNew, UndoEdit, Back };
 	struct QuickMenuRow {
@@ -461,6 +461,7 @@ private:
 		int from = 0; // Where a quick training gets its shots. See quickTraining().
 		int minutes = 15;
 		QuickTraining::Counts counts; // Of those shots.
+		int cap = 2; // The hardest ones to play.
 		bool sure = false; // Pressed once on the practice plan.
 		int row = 0;
 		bool browse = false; // Whether a saved shot was on screen.
