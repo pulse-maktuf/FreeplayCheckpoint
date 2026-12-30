@@ -126,23 +126,23 @@ std::vector<CheckpointPlugin::QuickMenuRow> CheckpointPlugin::quickMenuRows() {
 	std::vector<QuickMenuRow> rows;
 	if (quickMenu.editing) {
 		const bool changed = editingShot();
-		const auto steps = [changed](int value) { return changed ? value : 0; };
+		static const char* things[] = {"Ball", "Car", "Both"};
+		const BallNudge::Steps moved = changed ? shotChange.moved.of[quickMenu.move] : BallNudge::Steps{};
 		rows.push_back({QuickMenuItem::Back, "Back", "Quick menu"});
-		const bool save = changed ? shotChange.save : rewindState.atCheckpoint && curCheckpoint < shotInfo.size() && shotInfo[curCheckpoint].save;
-		rows.push_back({QuickMenuItem::Type, "This one is a", save ? "Save" : "Shot"});
-		const size_t rated = ratedShot();
-		if (rated < checkpoints.size()) {
-			const int level = ShotTags::DifficultyOf(ShotTags::Split(shotInfo[rated].tags));
-			rows.push_back(list(QuickMenuItem::Difficulty, "Difficulty", level < 0 ? "Not set" : ShotTags::Difficulty[level], level >= 0, level < 2));
-		}
-		rows.push_back({QuickMenuItem::BallRight, "Ball left / right", BallNudge::Offset(steps(shotChange.moved.right), "left", "right")});
-		rows.push_back({QuickMenuItem::BallAway, "Ball near / far", BallNudge::Offset(steps(shotChange.moved.away), "nearer", "further")});
-		rows.push_back({QuickMenuItem::BallUp, "Ball height", BallNudge::Offset(steps(shotChange.moved.up), "lower", "higher")});
+		rows.push_back(list(QuickMenuItem::Move, "Move", things[quickMenu.move], quickMenu.move > 0, quickMenu.move < 2));
+		rows.push_back({QuickMenuItem::MoveRight, "Left / right", BallNudge::Offset(static_cast<float>(moved.right), "left", "right")});
+		rows.push_back({QuickMenuItem::MoveAway, "Back / forward", BallNudge::Offset(static_cast<float>(moved.away), "back", "forward")});
+		rows.push_back({QuickMenuItem::MoveUp, "Down / up", BallNudge::Offset(moved.up, "down", "up")});
 		const int speed = BallNudge::Speed(latest.ball.velocity), boost = static_cast<int>(std::lround(latest.car.boostAmount * 100));
 		rows.push_back({QuickMenuItem::BallSpeed, "Ball speed", std::to_string(speed) + " km/h", speed > 0, speed < BallNudge::MaxSpeed});
 		rows.push_back({QuickMenuItem::Boost, "Boost", std::to_string(boost), boost > 0, boost < 100});
 		rows.push_back({QuickMenuItem::Flip, "Flip", latest.car.hasDodge ? "Yes" : "No"});
 		rows.push_back({QuickMenuItem::SwapSides, "Mirror", changed && shotChange.mirrored ? "Yes" : "No"});
+		const size_t rated = ratedShot();
+		if (rated < checkpoints.size()) {
+			const int level = ShotTags::DifficultyOf(ShotTags::Split(shotInfo[rated].tags));
+			rows.push_back(list(QuickMenuItem::Difficulty, "Difficulty", level < 0 ? "Not set" : ShotTags::Difficulty[level], level >= 0, level < 2));
+		}
 		const size_t shot = editedShot();
 		shotNumber(shot); // Also counts them.
 		if (changed && shot < checkpoints.size()) {
@@ -242,11 +242,11 @@ void CheckpointPlugin::quickMenuMove(int by) {
 void CheckpointPlugin::quickMenuEdit(QuickMenuItem item, int by) {
 	QuickMenuItem next = item;
 	switch (item) {
-	case QuickMenuItem::Type: changeShotType(); break;
+	case QuickMenuItem::Move: quickMenu.move = (quickMenu.move + by + 3) % 3; break;
 	case QuickMenuItem::Difficulty: rateShot(by); break;
-	case QuickMenuItem::BallRight: moveBall(by, 0, 0); break;
-	case QuickMenuItem::BallAway: moveBall(0, by, 0); break;
-	case QuickMenuItem::BallUp: moveBall(0, 0, by); break;
+	case QuickMenuItem::MoveRight: moveShot(by, 0, 0); break;
+	case QuickMenuItem::MoveAway: moveShot(0, by, 0); break;
+	case QuickMenuItem::MoveUp: moveShot(0, 0, by); break;
 	case QuickMenuItem::BallSpeed: changeBallSpeed(by); break;
 	case QuickMenuItem::Boost: changeShotCar(by * 10, false); break;
 	case QuickMenuItem::Flip: changeShotCar(0, true); break;

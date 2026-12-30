@@ -80,13 +80,17 @@ void CheckpointPlugin::showShotEdit() {
 	shotChange.shown = DodgeCheckpointStore::Fingerprint(latest);
 }
 
-void CheckpointPlugin::moveBall(int right, int away, int up) {
+void CheckpointPlugin::moveShot(int right, int away, int up) {
 	beginShotEdit();
-	Vector start = shotChange.original.ball.location;
+	Vector ball = shotChange.original.ball.location, car = shotChange.original.car.actorState.location;
 	if (shotChange.mirrored) {
-		start.X *= -1;
+		ball.X *= -1;
+		car.X *= -1;
 	}
-	if (BallNudge::Move(start, latest.ball.location, shotChange.moved, shotChange.forwardX, shotChange.forwardY, { right, away, up })) {
+	const Rotator& turned = latest.car.actorState.rotation;
+	const float ground = BallNudge::CarGround(turned.Pitch * CONST_UnrRotToRad, turned.Roll * CONST_UnrRotToRad);
+	if (BallNudge::Move(ball, car, ground, latest.ball.location, latest.car.actorState.location, shotChange.moved, shotChange.forwardX,
+			shotChange.forwardY, static_cast<BallNudge::What>(quickMenu.move), { right, away, static_cast<float>(up) })) {
 		showShotEdit();
 	}
 }
@@ -120,7 +124,9 @@ void CheckpointPlugin::mirrorShotEdit() {
 	shotChange.mirrored = !shotChange.mirrored;
 	shotChange.forwardX *= -1;
 	shotChange.direction.X *= -1;
-	shotChange.moved.right *= -1;
+	for (auto& steps : shotChange.moved.of) {
+		steps.right *= -1;
+	}
 	showShotEdit();
 }
 
@@ -153,11 +159,6 @@ void CheckpointPlugin::rateShot(int by) {
 	}
 	infoRevision++;
 	infoChanged = true;
-}
-
-void CheckpointPlugin::changeShotType() {
-	beginShotEdit();
-	shotChange.save = !shotChange.save;
 }
 
 // The shot on screen is now this one in the preset.

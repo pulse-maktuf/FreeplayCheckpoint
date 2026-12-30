@@ -25,6 +25,7 @@
 #include "QuickTraining.h"
 #include "Variation.h"
 #include "BallNudge.h"
+#include "HoldStill.h"
 #include "RoundTracker.h"
 #include "HoldButton.h"
 #include "PlanTrip.h"
@@ -222,6 +223,8 @@ private:
 	PresetBlocks::Names blockOrder; // The player's own, from blocks.txt.
 	bool blockOrderRead = false;
 	bool oneBlockOpen = true; // Only for the menu.
+	bool holdStill = true; // Frozen shots are held without their speed, so they don't shake.
+	bool heldStill = false; // The game has the shot without its speed right now.
 	bool menuEnds = true; // Lists in the quick menu stop at their ends.
 	std::filesystem::path blockOrderPath();
 	bool canChangeOther(const std::string& preset);
@@ -499,10 +502,10 @@ private:
 	// Quick menu
 	bool quickMenuEnabled();
 	bool packMenuUsed = false; // In this training pack.
-	enum class QuickMenuItem { Block, Preset, Moment, NextShot, Varied, Tries, Skip, Type, SkipStep, Mirror, Variation, BallLands, Plan,
+	enum class QuickMenuItem { Block, Preset, Moment, NextShot, Varied, Tries, Skip, Move, SkipStep, Mirror, Variation, BallLands, Plan,
 		Training, TrainKind, TrainWhat, TrainShots, TrainLevel, TrainMinutes, TrainStart,
 		AfterGoal, ToFreeplay,
-		Edit, Difficulty, BallRight, BallAway, BallUp, BallSpeed, Boost, Flip, SwapSides, SaveEdit, SaveNew, UndoEdit, Back };
+		Edit, Difficulty, MoveRight, MoveAway, MoveUp, BallSpeed, Boost, Flip, SwapSides, SaveEdit, SaveNew, UndoEdit, Back };
 	struct QuickMenuRow {
 		QuickMenuItem item;
 		std::string label;
@@ -513,6 +516,7 @@ private:
 		bool open = false;
 		bool editing = false; // The page for changing the shot.
 		bool training = false; // The page for starting a training.
+		int move = BallNudge::Ball; // What the page for changing the shot moves.
 		int what = 0; // QuickTraining::Type, and after those the plans. -1 for several types together.
 		int from = 0; // Where a quick training gets its shots. See quickTraining().
 		int minutes = 15;
@@ -558,7 +562,7 @@ private:
 		std::uint64_t shown = 0;
 		float forwardX = 0, forwardY = 1;
 		Vector direction{ 0, 1, 0 };
-		BallNudge::Steps moved; // From where the ball was.
+		BallNudge::Moves moved; // From where they were.
 	} shotChange;
 	bool editingShot();
 	size_t editedShot();
@@ -566,11 +570,10 @@ private:
 	void rateShot(int by);
 	void beginShotEdit();
 	void showShotEdit();
-	void moveBall(int right, int away, int up);
+	void moveShot(int right, int away, int up);
 	void changeBallSpeed(int by);
 	void changeShotCar(int boost, bool flip);
 	void mirrorShotEdit();
-	void changeShotType();
 	void finishShotEdit(size_t index, const DodgeHistoryState& dodge, bool mirroredLoad);
 	void saveShotEdit();
 	void saveShotEditAsNew();
@@ -633,6 +636,7 @@ private:
 	void detachFromCheckpoint();
 	void switchPreset();
 	void releaseShot();
+	void giveSpeedBack();
 	void deleteCurCheckpoint();
 	bool deleteShots(const std::vector<bool>& removed);
 	bool showingDeletedShot();

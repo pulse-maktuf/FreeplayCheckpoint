@@ -4544,6 +4544,8 @@ void SettingsMenu::settingsTab(SettingsMenuHost& host) {
 		"Shows your boost flame at the moments you were boosting.");
 	checkbox(host, "Refill boost pads when loading a shot", "cpt_respawn_boost_on_checkpoint",
 		"Brings back every boost pad on the field each time you load a shot. Freeplay only.");
+	checkbox(host, "Hold frozen shots still", "cpt_hold_still",
+		"The car and the ball don't shake while you are frozen, however fast the shot is.\nThey get their exact speed back the moment you drive.");
 	checkbox(host, "Quick menu: stop at the first and last choice", "cpt_menu_ends",
 		"The arrows show which way you can go. For example, shot packs go from the first to the last one of their block.\nWhen it's off, they go around: after the last one comes the first.");
 	checkbox(host, "Keep only one block of shot packs open", "cpt_one_block",

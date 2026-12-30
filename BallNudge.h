@@ -4,7 +4,7 @@
 #include <cstdio>
 #include <string>
 
-// Moving the ball of a frozen shot in small steps.
+// Moving the ball, the car, or both together in small steps, while frozen on a shot.
 namespace BallNudge {
 constexpr float Step = 50.0f;       // Half a meter.
 constexpr float KmhToUnits = 100.0f / 3.6f;
@@ -12,32 +12,70 @@ constexpr int SpeedStep = 5;        // km/h
 constexpr int MaxSpeed = 216;       // The game's limit in km/h.
 constexpr float Radius = 90.0f;     // A little less than the ball, so one that touches a wall is inside the field.
 constexpr float GroundZ = 93.15f;   // A ball lying on the ground.
+constexpr float CarGroundZ = 17.0f; // A car on its wheels.
+constexpr float CarRadius = 16.0f;  // The same for a car that drives on a wall.
+
+enum What { Ball, Car, Both };
 
 template<class V>
-bool Inside(const V& p) {
+bool Inside(const V& p, float radius) {
     const float x = std::fabs(p.X), y = std::fabs(p.Y);
-    return x <= 4096 - Radius && y <= 5120 - Radius && x + y <= 8064 - Radius * 1.42f && p.Z >= Radius && p.Z <= 2044 - Radius;
+    return x <= 4096 - radius && y <= 5120 - radius && x + y <= 8064 - radius * 1.42f && p.Z >= radius && p.Z <= 2044 - radius;
 }
 
-struct Steps { int right = 0, away = 0, up = 0; };
+struct Steps {
+    int right = 0, away = 0;
+    float up = 0; // In steps. Not a whole number if the ground was in the way.
+};
+struct Moves { Steps of[3]; }; // For each "What". Moving both together is counted on its own, so they stay attached.
 
-// Where the ball goes from where it started. Always counted from the start, so
-// going back ends up in exactly the same place. Returns false if it can't move.
-// Going back is always possible, however close the shot is to the car or a wall.
+inline float Size(const Steps& s) { return std::abs(s.right) + std::abs(s.away) + std::fabs(s.up); }
+
+// How low a car can be, however it is turned. Uses the size of an Octane.
+inline float CarGround(float pitch, float roll) {
+    const float forward = std::sin(pitch), side = std::sin(roll) * std::cos(pitch), up = std::cos(roll) * std::cos(pitch);
+    const float lowest = 13.9f * forward + 20.8f * up - 59.0f * std::fabs(forward) - 42.1f * std::fabs(side) - 18.1f * std::fabs(up);
+    return std::max(CarGroundZ, -lowest);
+}
+
 template<class V>
-bool Move(const V& start, V& ball, Steps& steps, float forwardX, float forwardY, const Steps& by) {
-    const float ground = std::min(start.Z, GroundZ);
-    if (by.up < 0 && ball.Z <= ground + 1.0f) return false;
-    const Steps next{ steps.right + by.right, steps.away + by.away, steps.up + by.up };
-    V to = start;
-    to.X += (next.away * forwardX - next.right * forwardY) * Step;
-    to.Y += (next.away * forwardY + next.right * forwardX) * Step;
-    to.Z = std::max(start.Z + next.up * Step, ground);
-    const auto size = [](const Steps& s) { return std::abs(s.right) + std::abs(s.away) + std::abs(s.up); };
-    // A ball that is already in an odd place, like a goal or a custom map, can always move.
-    if (size(next) >= size(steps) && Inside(ball) && !Inside(to)) return false;
-    ball = to;
-    steps = next;
+V Place(V start, const Moves& moves, What what, float forwardX, float forwardY) {
+    const Steps &own = moves.of[what], &both = moves.of[Both];
+    const int right = own.right + both.right, away = own.away + both.away;
+    start.X += (away * forwardX - right * forwardY) * Step;
+    start.Y += (away * forwardY + right * forwardX) * Step;
+    start.Z += (own.up + both.up) * Step;
+    return start;
+}
+
+// Moves them from where they started. Always counted from the start, so going back ends up in
+// exactly the same place. Returns false if they can't move. Going back is always possible,
+// however close the shot is to the car or a wall.
+template<class V>
+bool Move(const V& startBall, const V& startCar, float carGround, V& ball, V& car, Moves& moves, float forwardX, float forwardY, What what, const Steps& by) {
+    Moves next = moves;
+    Steps& steps = next.of[what];
+    steps.right += by.right;
+    steps.away += by.away;
+    if (by.up > 0) {
+        steps.up = std::floor(steps.up + 0.001f) + 1;
+    } else if (by.up < 0) {
+        float room = 1e6f; // Down to the ground, both by the same.
+        if (what != Car) room = std::min(room, ball.Z - std::min(startBall.Z, GroundZ));
+        if (what != Ball) room = std::min(room, car.Z - std::min(startCar.Z, carGround));
+        if (room <= 1.0f) return false;
+        steps.up = std::max(std::ceil(steps.up - 0.001f) - 1, steps.up - room / Step);
+        if (std::fabs(steps.up - std::round(steps.up)) < 0.001f) steps.up = std::round(steps.up); // Exactly back.
+    }
+    const V toBall = Place(startBall, next, Ball, forwardX, forwardY), toCar = Place(startCar, next, Car, forwardX, forwardY);
+    // Something that is already in an odd place, like a goal or a custom map, can always move.
+    if (Size(steps) >= Size(moves.of[what]) &&
+        ((what != Car && Inside(ball, Radius) && !Inside(toBall, Radius)) || (what != Ball && Inside(car, CarRadius) && !Inside(toCar, CarRadius)))) {
+        return false;
+    }
+    if (what != Car) ball = toBall;
+    if (what != Ball) car = toCar;
+    moves = next;
     return true;
 }
 
@@ -58,10 +96,10 @@ int Speed(const V& velocity) {
     return static_cast<int>(std::lround(std::sqrt(velocity.X * velocity.X + velocity.Y * velocity.Y + velocity.Z * velocity.Z) / KmhToUnits));
 }
 
-inline std::string Offset(int steps, const char* less, const char* more) {
-    if (steps == 0) return "Not moved";
+inline std::string Offset(float steps, const char* less, const char* more) {
+    if (std::fabs(steps) < 0.01f) return "Not moved";
     char text[32];
-    std::snprintf(text, sizeof(text), "%.1f m ", std::abs(steps) * Step / 100.0f);
+    std::snprintf(text, sizeof(text), "%.1f m ", std::max(std::fabs(steps) * Step, 10.0f) / 100.0f);
     return std::string(text) + (steps < 0 ? less : more);
 }
 }

@@ -93,6 +93,14 @@ std::unique_ptr<GameState> CheckpointPlugin::getReplayGameState() {
 	return nullptr;
 }
 
+// A frozen shot is held without its speed. Playing starts from exactly the saved shot.
+void CheckpointPlugin::giveSpeedBack() {
+	if (heldStill) {
+		heldStill = false;
+		applyVariance(latest).apply(gameWrapper, showBoost);
+	}
+}
+
 void CheckpointPlugin::setFrozen(bool car, bool ball) {
 	rewindMode = car;
 	freezeBall = ball;
@@ -116,6 +124,7 @@ void CheckpointPlugin::onLoad()
 	boolvar("cpt_next_instead_of_reset", "If set, load next checkpoint instead of resetting", &nextInsteadOfReset);
 
 	boolvar("cpt_one_block", "If set, opening a block of shot packs in the menu closes the others", &oneBlockOpen, true);
+	boolvar("cpt_hold_still", "If set, frozen shots are held without their speed so they don't shake. They get it back when you play", &holdStill, true);
 	boolvar("cpt_menu_ends", "If set, lists in the quick menu stop at their first and last choice instead of going around", &menuEnds, true);
 	boolvar("cpt_debug", "If set, render debugging info", &debug);
 
@@ -495,6 +504,7 @@ void CheckpointPlugin::freezeBallUnfreezeCar(std::vector<std::string> command) {
 		return;
 	}
 	if (rewindMode) {
+		giveSpeedBack();
 		setFrozen(false, true);
 		return;
 	}
@@ -998,6 +1008,7 @@ void CheckpointPlugin::switchPreset() {
 
 // Back to playing, without keeping the shot that was on screen.
 void CheckpointPlugin::releaseShot() {
+	giveSpeedBack();
 	quickMenu.open = false;
 	quickMenu.away = false;
 	countdownEnd = 0;
@@ -1095,6 +1106,7 @@ void CheckpointPlugin::resetRound() {
 
 // Stop holding the car and the ball: the game put new ones on the field.
 void CheckpointPlugin::letGo() {
+	heldStill = false;
 	finishAttempt();
 	saveTimer.clear();
 	nextTry.cancel();
@@ -1220,7 +1232,9 @@ void CheckpointPlugin::OnPreAsync(std::string funcName)
 	updateDelete();
 	if (rewindMode) {
 		if (rewind(sw)) {
-			applyVariance(latest).apply(gameWrapper, showBoost);
+			const GameState shot = applyVariance(latest);
+			(holdStill ? HoldStill::Held(shot) : shot).apply(gameWrapper, showBoost);
+			heldStill = holdStill;
 		}
     }
 }
@@ -1404,8 +1418,14 @@ bool CheckpointPlugin::rewind(ServerWrapper sw) {
                         std::to_string(actual.Y) + "," + std::to_string(actual.Z) + ")");
                 }
             }
-            if (round.takeWaited() && !enhanced) {
+            const bool waited = round.takeWaited();
+            if (enhanced) {
+                heldStill = false; // It has its speed again.
+            } else if (waited) {
                 applyVariance(latest).apply(gameWrapper, showBoost); // The game just launched its own ball.
+                heldStill = false;
+            } else {
+                giveSpeedBack();
             }
             lastRecordTime = currentTime; // Exclude the frozen duration from recorded time.
             ballWatch.start(currentTime);

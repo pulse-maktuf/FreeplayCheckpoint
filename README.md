@@ -55,10 +55,11 @@ next, random mirroring, training variance, whether a goal, a save or a landing b
 The arrows show which way a list goes on. Shot packs go from the first to the last one of their block (`cpt_menu_ends`, on the Settings tab, to go around instead).
 While you go through your shot packs, you see the first shot of each one. Drive to play it. If you froze a moment of your own,
 **Your frozen moment** takes you back to it, for example to save it in that shot pack.
+Frozen shots are held still (`cpt_hold_still`, on the Settings tab), and get their exact speed back when you drive.
 Drive to close the menu and play. Nothing is saved or deleted while it is open.
 
-**Edit this shot** in the quick menu moves the ball (left and right are as you see them), and changes its speed, your
-boost and flip, mirrors the shot, or switches it between a shot and a save. You can drive to try it before saving. **Save changes** updates the shot,
+**Edit this shot** in the quick menu moves the ball, your car, or both together (left and right are as you see them), and changes the
+speed of the ball, your boost and flip, or mirrors the shot. To switch between a shot and a save, use the **Shots** tab. You can drive to try it before saving. **Save changes** updates the shot,
 and **Save as new shot** adds one new shot and leaves the original alone, for making easier or harder versions.
 
 **Command Reference:**
