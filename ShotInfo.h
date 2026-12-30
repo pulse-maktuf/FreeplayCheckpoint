@@ -25,7 +25,7 @@ struct ShotInfo {
     bool skip = false; // Left out when practicing.
     bool save = false; // A shot to stop, so a goal is a miss.
     int vary = 0; // Starts differently every time: 1 small, 2 medium, 3 large.
-    float bestSeconds = 0; // Fastest goal, 0 for none.
+    float bestSeconds = 0; // Fastest goal. Not used anymore, only kept for the files.
     int bestSpeed = 0;     // Hardest shot in km/h, 0 for none.
     int streak = 0;        // Goals in a row, up to now.
     int bestStreak = 0;

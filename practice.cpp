@@ -259,17 +259,6 @@ void CheckpointPlugin::finishAttempt() {
 				const int needed = learnGoals();
 				const bool learned = Practice::Learned(info, needed);
 				info.add(success);
-				if (goal && (info.bestSeconds <= 0 || seconds < info.bestSeconds)) {
-					if (info.bestSeconds > 0) {
-						if (planRun.running()) {
-							char text[48];
-							std::snprintf(text, sizeof(text), "New best: %.1f seconds", seconds);
-							shotMessage = text;
-						}
-						session.bests++;
-					}
-					info.bestSeconds = static_cast<float>(seconds);
-				}
 				if (goal && goalSpeed > info.bestSpeed) {
 					info.bestSpeed = goalSpeed;
 				}

@@ -51,8 +51,7 @@ struct SettingsMenuShot {
 	int twin = -1; // Another shot that starts like this one, also when it is mirrored.
 	bool twinSame = false; // Exactly, or only almost.
 	bool extra = false; // The same shot comes earlier in the list.
-	float bestSeconds = 0; // 0 for none, like the next one.
-	int bestSpeed = 0;
+	int bestSpeed = 0; // 0 for none.
 	int bestStreak = 0;
 	float ballAt[3] = {0, 0, 0};
 	float ballMoves[3] = {0, 0, 0};
@@ -112,7 +111,6 @@ std::shared_ptr<SettingsMenuFolder> readImportFolder(const std::string& place);
 struct SettingsMenuSession {
 	int tries = 0;
 	int goals = 0;
-	int bests = 0;
 	int learned = 0;
 };
 

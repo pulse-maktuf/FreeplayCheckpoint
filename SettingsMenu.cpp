@@ -1568,8 +1568,10 @@ static void shotPicture(const SettingsMenuShot& shot, int index, int mastery) {
 	}
 	if (shot.save && shot.bestStreak > 0) {
 		ImGui::Text("Best: %d saves in a row", shot.bestStreak);
-	} else if (shot.bestSeconds > 0) {
-		ImGui::Text("Best: %.1f seconds, %d km/h, %d in a row", shot.bestSeconds, shot.bestSpeed, shot.bestStreak);
+	} else if (shot.bestSpeed > 0) {
+		ImGui::Text("Best: %d km/h, %d in a row", shot.bestSpeed, shot.bestStreak);
+	} else if (shot.bestStreak > 0) {
+		ImGui::Text("Best: %d in a row", shot.bestStreak);
 	}
 	ImGui::EndTooltip();
 }
@@ -4980,8 +4982,8 @@ void SettingsMenu::progressSection(SettingsMenuHost& host) {
 	heading("Your last days");
 	const auto& now = state.session;
 	if (now.tries > 0) {
-		ImGui::Text("Since you opened the game: %d goals and saves in %d tries, %d%%. New bests: %d. Shots learned: %d.",
-			now.goals, now.tries, now.goals * 100 / now.tries, now.bests, now.learned);
+		ImGui::Text("Since you opened the game: %d goals and saves in %d tries, %d%%. Shots learned: %d.",
+			now.goals, now.tries, now.goals * 100 / now.tries, now.learned);
 	}
 	if (state.days.empty()) {
 		ImGui::TextDisabled("Nothing here yet. Play a saved shot in Freeplay and your goals show up here.");
@@ -5014,13 +5016,10 @@ void SettingsMenu::progressSection(SettingsMenuHost& host) {
 	}
 
 	heading("Personal bests in this shot pack");
-	int fastest = -1, hardest = -1, longest = -1;
+	int hardest = -1, longest = -1;
 	const auto shots = state.shots;
 	for (int i = 0; shots && i < static_cast<int>(shots->size()); i++) {
 		const auto& s = (*shots)[i];
-		if (!s.save && s.bestSeconds > 0 && (fastest < 0 || s.bestSeconds < (*shots)[fastest].bestSeconds)) {
-			fastest = i;
-		}
 		if (!s.save && s.bestSpeed > 0 && (hardest < 0 || s.bestSpeed > (*shots)[hardest].bestSpeed)) {
 			hardest = i;
 		}
@@ -5028,7 +5027,7 @@ void SettingsMenu::progressSection(SettingsMenuHost& host) {
 			longest = i;
 		}
 	}
-	if (fastest < 0 && hardest < 0 && longest < 0) {
+	if (hardest < 0 && longest < 0) {
 		ImGui::TextDisabled("Score on a saved shot to set your first one.");
 	} else {
 		auto row = [&](const char* label, int index, const std::string& value) {
@@ -5042,11 +5041,6 @@ void SettingsMenu::progressSection(SettingsMenuHost& host) {
 			ImGui::SameLine(font * 20.0f);
 			ImGui::TextDisabled("%s", (s.name.empty() ? "Shot " + s.number : s.name).c_str());
 		};
-		char seconds[32] = "";
-		if (fastest >= 0) {
-			std::snprintf(seconds, sizeof(seconds), "%.1f seconds", (*shots)[fastest].bestSeconds);
-		}
-		row("Fastest goal", fastest, seconds);
 		row("Hardest shot", hardest, hardest < 0 ? "" : std::to_string((*shots)[hardest].bestSpeed) + " km/h");
 		row("Most in a row", longest, longest < 0 ? "" : std::to_string((*shots)[longest].bestStreak));
 		ImGui::TextDisabled("Point at a shot's name on the Shots tab to see its own bests.");

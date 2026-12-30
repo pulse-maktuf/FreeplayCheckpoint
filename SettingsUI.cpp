@@ -72,7 +72,6 @@ static SettingsMenuShot describeShot(const GameState& state, bool locked, const 
 	shot.skipped = info.skip;
 	shot.save = info.save;
 	shot.vary = info.vary;
-	shot.bestSeconds = info.bestSeconds;
 	shot.bestSpeed = info.bestSpeed;
 	shot.bestStreak = info.bestStreak;
 	const Vector& car = state.car.actorState.location;
