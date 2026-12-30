@@ -55,7 +55,8 @@ void CheckpointPlugin::registerPracticeCVars() {
 	boolvar("cpt_path_ball", "Show where the ball goes from the frozen shot", &showBallPath);
 	boolvar("cpt_path_car", "Show where the car goes from the frozen shot", &showCarPath);
 	intvar("cpt_path_width", "How thick the paths of the frozen shot are", &pathWidth, 5, 2, 12);
-	boolvar("cpt_path_depth", "Show a faint surface at the paths of the frozen shot, so you see their curve", &pathDepth, true);
+	intvar("cpt_path_style", "Look of the paths of the frozen shot: 0 = glow, 1 = light trail, 2 = dots", &pathStyle, 0, 0, 2);
+	intvar("cpt_path_opacity", "How visible the paths of the frozen shot are, in percent", &pathOpacity, 80, 10, 100);
 	boolvar("cpt_show_ghost", "Show the path of your fastest goal for each checkpoint", &showGhost);
 	intvar("cpt_mastery", "Goals in the last 10 tries to count a checkpoint as learned, 0 = off", &masteryGoals, 6, 0, 10);
 	{
@@ -385,6 +386,23 @@ void CheckpointPlugin::renderFuture(CanvasWrapper canvas) {
 		const float cp = std::cos(pitch), sp = std::sin(pitch), cy = std::cos(yaw), sy = std::sin(yaw), cr = std::cos(roll), sr = std::sin(roll);
 		const FuturePath::Point forward{cp * cy, cp * sy, sp};
 		const FuturePath::Point up{-(cr * sp * cy + sr * sy), cy * sr - cr * sp * sy, cr * cp};
+		Vector offset{13.9f, 0, 20.8f}, half{59.0f, 42.1f, 18.1f}; // An Octane, if the game doesn't tell.
+		ServerWrapper server = gameWrapper->GetGameEventAsServer();
+		CarWrapper body = server ? server.GetGameCar() : CarWrapper(0);
+		if (!body.IsNull()) {
+			const Vector size = body.GetLocalCollisionExtent();
+			if (size.X > 20 && size.X < 200 && size.Y > 10 && size.Y < 200 && size.Z > 5 && size.Z < 100) {
+				half = size;
+				offset = body.GetLocalCollisionOffset();
+			}
+		}
+		// A low, long body down to the wheels, and a smaller cabin on top of it.
+		const float top = offset.Z + half.Z, middle = offset.Z + half.Z * 0.1f, bottom = -12.0f;
+		future.solid.forward = forward;
+		future.solid.up = up;
+		future.solid.side = FuturePath::Cross(up, forward);
+		future.solid.boxes[0] = {{offset.X, offset.Y, (middle + bottom) * 0.5f}, {half.X * 0.95f, half.Y * 0.9f, (middle - bottom) * 0.5f}};
+		future.solid.boxes[1] = {{offset.X - half.X * 0.2f, offset.Y, (top + middle) * 0.5f - 1.0f}, {half.X * 0.5f, half.Y * 0.65f, (top - middle) * 0.5f}};
 		future.nosePath.clear();
 		if (car.location.Z > 25.0f || up.z < 0.9f) { // On its wheels it doesn't spin freely.
 			future.nosePath = FuturePath::Nose(point(car.angVelocity), forward, up, 80.0f, 10.0f, 0.6f);
@@ -409,118 +427,166 @@ void CheckpointPlugin::renderFuture(CanvasWrapper canvas) {
 		return;
 	}
 	const auto moved = shift(sw.GetGameCar(), car.location);
+	auto solid = future.solid;
+	solid.car = {car.location.X + moved.x, car.location.Y + moved.y, car.location.Z + moved.z};
+	solid.ball = {ball.location.X + moved.x, ball.location.Y + moved.y, ball.location.Z + moved.z};
 	if (showCarPath) {
-		drawFuture(canvas, future.carPath, {0, moved, nullptr, 11.0f, 90, 170, 255});
+		drawFuture(canvas, future.carPath, 0, solid, {moved, 80, 165, 255});
 	}
 	if (showNosePath) {
-		const FuturePath::Point center{car.location.X, car.location.Y, car.location.Z};
-		drawFuture(canvas, future.nosePath, {0, moved, &center, 0.28f, 255, 180, 70});
+		drawFuture(canvas, future.nosePath, 0, solid, {moved, 255, 170, 60});
 	}
 	if (showBallPath) {
-		drawFuture(canvas, future.ballPath, {FuturePath::BallRadius, moved, nullptr, 24.0f, 240, 245, 255});
+		drawFuture(canvas, future.ballPath, FuturePath::BallRadius, solid, {moved, 225, 235, 255});
 	}
 }
 
-void CheckpointPlugin::drawFuture(CanvasWrapper& canvas, const FuturePath::Path& path, const FutureLook& look) {
+// inside: this much of the start is left out, because it is inside the ball.
+void CheckpointPlugin::drawFuture(CanvasWrapper& canvas, const FuturePath::Path& path, float inside, const FuturePath::Solid& solid, const FutureLook& look) {
 	using FuturePath::Point;
 	CameraWrapper camera = gameWrapper->GetCamera();
 	size_t first = 0;
-	while (first < path.size() && FuturePath::Length({path[first].x - path[0].x, path[first].y - path[0].y, path[first].z - path[0].z}) < look.hidden) {
+	while (first < path.size() && FuturePath::Length({path[first].x - path[0].x, path[first].y - path[0].y, path[first].z - path[0].z}) < inside) {
 		first++;
 	}
-	if (!camera || path.size() < first + 2 || path.size() > 64) {
+	if (!camera || path.size() < first + 2) {
 		return;
 	}
-	const Vector eye = camera.GetLocation();
+	const Vector location = camera.GetLocation();
+	const Point eye{location.X, location.Y, location.Z};
 	const Rotator rotation = camera.GetRotation();
 	const float pitch = rotation.Pitch * CONST_UnrRotToRad;
 	const float yaw = rotation.Yaw * CONST_UnrRotToRad;
-	const Vector ahead{std::cos(pitch) * std::cos(yaw), std::cos(pitch) * std::sin(yaw), std::sin(pitch)};
-	const float scale = std::max(0.7f, canvas.GetSize().Y / 1080.0f);
-	const auto color = [&](float light, float alpha) {
-		const auto part = [light](unsigned char c) { return static_cast<char>(static_cast<unsigned char>(std::min(c * light, 255.0f))); };
-		canvas.SetColor(part(look.r), part(look.g), part(look.b), static_cast<char>(static_cast<unsigned char>(alpha)));
-	};
-	const auto moved = [&](const Point& p) { return Point{p.x + look.shift.x, p.y + look.shift.y, p.z + look.shift.z}; };
-	const auto depth = [&](const Point& p) { return (p.x - eye.X) * ahead.X + (p.y - eye.Y) * ahead.Y + (p.z - eye.Z) * ahead.Z; };
-	const auto project = [&](const Point& p) { return canvas.ProjectF(Vector{p.x, p.y, p.z}); };
+	const Point ahead{std::cos(pitch) * std::cos(yaw), std::cos(pitch) * std::sin(yaw), std::sin(pitch)};
+	const auto depth = [&](const Point& p) { return FuturePath::Dot({p.x - eye.x, p.y - eye.y, p.z - eye.z}, ahead); };
 	constexpr float NEAREST = 50.0f; // Closer or behind the camera would be drawn in the wrong place.
-
-	struct Seen {
-		Vector2F at{0, 0};
-		float depth = 0, width = 0;
-	};
-	std::array<Seen, 64> seen;
-	const size_t last = path.size() - 1;
-	const float start = std::max(depth(moved(path[first])), NEAREST);
-	float length = 0;
-	for (size_t i = first; i <= last; i++) {
-		const Point p = moved(path[i]);
-		seen[i].depth = depth(p);
-		if (seen[i].depth <= NEAREST) {
-			continue;
-		}
-		seen[i].at = project(p);
-		// Thicker towards you and thinner away from you, like something solid.
-		seen[i].width = pathWidth * scale * std::min(std::max(start / seen[i].depth, 0.5f), 2.2f);
-		if (i > first && seen[i - 1].depth > NEAREST) {
-			length += std::hypot(seen[i].at.X - seen[i - 1].at.X, seen[i].at.Y - seen[i - 1].at.Y);
-		}
-	}
-	const float all = static_cast<float>(last - first);
-	if (pathDepth && FuturePath::Length({path[last].x - path[first].x, path[last].y - path[first].y, path[last].z - path[first].z}) > 5.0f) {
-		Vector2F lowBefore{0, 0};
-		size_t before = first;
-		bool ready = false;
-		for (size_t i = first; i <= last; i = i < last ? std::min(i + 2, last) : last + 1) {
-			const Point& p = path[i];
-			// Full at the start, and nothing is left of it at the arrowhead.
-			const float left = 1.0f - (i - first) / all, height = look.surface * left;
-			const Point low = moved(look.center == nullptr ? Point{p.x, p.y, p.z - height} :
-				Point{p.x + (look.center->x - p.x) * height, p.y + (look.center->y - p.y) * height, p.z + (look.center->z - p.z) * height});
-			const bool visible = seen[i].depth > NEAREST && depth(low) > NEAREST;
-			const Vector2F lowAt = visible ? project(low) : Vector2F{0, 0};
-			if (visible && ready) {
-				color(1.0f, 55.0f * left);
-				canvas.FillTriangle(seen[before].at, seen[i].at, lowAt);
-				canvas.FillTriangle(seen[before].at, lowAt, lowBefore);
-			}
-			ready = visible;
-			before = i;
-			lowBefore = lowAt;
-		}
-	}
-	for (int layer = 0; layer < 2; layer++) { // A thin dark edge first, so it is clear on any background.
-		for (size_t i = first + 1; i <= last; i++) {
-			if (seen[i].depth <= NEAREST || seen[i - 1].depth <= NEAREST) {
-				continue;
-			}
-			if (layer == 0) {
-				canvas.SetColor(8, 12, 20, 100);
-			} else {
-				color(std::min(std::max(0.6f + 0.4f * start / seen[i].depth, 0.65f), 1.1f), 235.0f - 70.0f * (i - first) / all);
-			}
-			canvas.DrawLine(seen[i - 1].at, seen[i].at, seen[i].width + (layer == 0 ? 2.4f * scale : 0));
-		}
-	}
-	if (seen[last].depth <= NEAREST || length < 16.0f * scale) {
-		return; // Too short for an arrow, or it ends behind the camera.
-	}
-	// How many pixels one unit is there, to give the arrowhead its size.
-	const Point end = moved(path[last]);
-	const Vector2F beside = project({end.x - std::sin(yaw) * 10.0f, end.y + std::cos(yaw) * 10.0f, end.z});
-	const float pixels = std::hypot(beside.X - seen[last].at.X, beside.Y - seen[last].at.Y) / 10.0f;
-	const float size = std::max(18.0f * scale, seen[last].width * 5.0f) / std::max(pixels, 0.01f);
-	const Point& a = path[last - 1];
-	if (seen[last].depth - size <= NEAREST) {
+	const auto line = FuturePath::Visible(path, first, look.shift, [&](const Point& p) {
+		return depth(p) <= NEAREST || FuturePath::Hides(solid, eye, p);
+	});
+	if (line.count < 2) {
 		return;
 	}
-	const auto head = FuturePath::Cone(end, {path[last].x - a.x, path[last].y - a.y, path[last].z - a.z}, size, {eye.X, eye.Y, eye.Z});
-	for (int i = 0; i < head.count; i++) {
-		const auto& side = head.sides[i];
-		color(side.light, 245.0f);
-		canvas.FillTriangle(project(side.a), project(side.b), project(side.c));
+
+	const float scale = std::max(0.7f, canvas.GetSize().Y / 1080.0f);
+	const float start = std::max(depth({path[first].x + look.shift.x, path[first].y + look.shift.y, path[first].z + look.shift.z}), NEAREST);
+	struct Spot {
+		Vector2F at{0, 0}, side{0, 0};
+		float size = 1;
+	};
+	std::array<Spot, std::tuple_size<decltype(line.points)>::value> spots;
+	float length = 0;
+	for (int i = 0; i < line.count; i++) {
+		const Point& p = line.points[i].at;
+		spots[i].at = canvas.ProjectF(Vector{p.x, p.y, p.z});
+		// Thicker towards you and thinner away from you, like something in the arena.
+		spots[i].size = std::min(std::max(start / std::max(depth(p), NEAREST), 0.45f), 2.0f);
+		if (line.points[i].joined) {
+			length += std::hypot(spots[i].at.X - spots[i - 1].at.X, spots[i].at.Y - spots[i - 1].at.Y);
+		}
 	}
+	if (length < 6.0f * scale) {
+		return; // It hardly moves.
+	}
+	for (int i = 0; i < line.count; i++) { // Pieces share their corners, so there are no cuts between them.
+		const Vector2F from = line.points[i].joined ? spots[i - 1].at : spots[i].at;
+		const Vector2F to = i + 1 < line.count && line.points[i + 1].joined ? spots[i + 1].at : spots[i].at;
+		const float x = to.X - from.X, y = to.Y - from.Y, size = std::hypot(x, y);
+		if (size > 0.01f) {
+			spots[i].side = Vector2F{-y / size, x / size};
+		} else if (line.points[i].joined) {
+			spots[i].side = spots[i - 1].side;
+		}
+	}
+
+	const float opacity = pathOpacity / 100.0f;
+	const auto color = [&](bool light, float alpha) {
+		const auto part = [light](unsigned char value) {
+			return static_cast<char>(static_cast<unsigned char>(light ? value + (255 - value) * 0.55f : value));
+		};
+		canvas.SetColor(part(look.r), part(look.g), part(look.b),
+			static_cast<char>(static_cast<unsigned char>(std::min(std::max(alpha * opacity, 0.0f), 1.0f) * 255.0f)));
+	};
+	const auto faint = [](float done) { return std::min(1.0f, done / 0.08f + 0.15f); }; // It comes softly out of the car.
+	const float base = pathWidth * scale;
+	// One smooth layer. The soft ones skip every other point, which nobody can see.
+	const auto strip = [&](bool light, bool soft, float width, float narrowing, float alpha, float fading) {
+		const auto half = [&](int i) {
+			const float left = 1.0f - line.points[i].done;
+			return base * width * spots[i].size * 0.5f * (narrowing > 0 ? std::max(std::pow(left, narrowing), 0.04f) : 1.0f);
+		};
+		int before = 0;
+		for (int i = 1; i < line.count; i++) {
+			if (!line.points[i].joined) {
+				before = i;
+				continue;
+			}
+			if (soft && i - before == 1 && line.points[i].done > 0.1f && i + 1 < line.count && line.points[i + 1].joined) {
+				continue;
+			}
+			const auto& a = spots[before];
+			const auto& b = spots[i];
+			const float wa = half(before), wb = half(i), done = line.points[i].done;
+			color(light, alpha * faint(done) * (1.0f - fading * done));
+			const Vector2F a1{a.at.X + a.side.X * wa, a.at.Y + a.side.Y * wa}, a2{a.at.X - a.side.X * wa, a.at.Y - a.side.Y * wa};
+			const Vector2F b1{b.at.X + b.side.X * wb, b.at.Y + b.side.Y * wb}, b2{b.at.X - b.side.X * wb, b.at.Y - b.side.Y * wb};
+			canvas.FillTriangle(a1, b1, b2);
+			canvas.FillTriangle(a1, b2, a2);
+			before = i;
+		}
+	};
+	if (pathStyle == Trail) {
+		strip(false, true, 3.6f, 0.8f, 0.16f, 0);
+		strip(true, false, 1.5f, 0.8f, 0.85f, 0);
+		return;
+	}
+	if (pathStyle == Dots) {
+		strip(false, false, 0.45f, 0, 0.45f, 0);
+		for (int i = 0; i < line.count; i++) {
+			if (!line.points[i].dot) {
+				continue;
+			}
+			const auto round = [&](float radius, int corners) {
+				const auto corner = [&](int k) {
+					const float turn = 6.2831853f * k / corners;
+					return Vector2F{spots[i].at.X + std::cos(turn) * radius, spots[i].at.Y + std::sin(turn) * radius};
+				};
+				const Vector2F zero = corner(0);
+				Vector2F last = corner(1);
+				for (int k = 2; k < corners; k++) {
+					const Vector2F next = corner(k);
+					canvas.FillTriangle(zero, last, next);
+					last = next;
+				}
+			};
+			const float radius = base * 0.62f * spots[i].size, alpha = 1.0f - 0.35f * line.points[i].done;
+			color(false, 0.22f * alpha);
+			round(radius * 2.1f, 8);
+			color(true, 0.95f * alpha);
+			round(radius, 8);
+		}
+	} else {
+		strip(false, true, 4.4f, 0, 0.12f, 0.4f);
+		strip(false, true, 2.3f, 0, 0.22f, 0.4f);
+		strip(true, false, 0.75f, 0, 0.9f, 0.3f);
+	}
+
+	if (!line.whole || length < 16.0f * scale) {
+		return; // The end is behind something, or there is no room for an arrow.
+	}
+	const int last = line.count - 1;
+	int from = last - 1; // Far enough back to know the direction on the screen.
+	while (from > 0 && line.points[from].joined && std::hypot(spots[last].at.X - spots[from].at.X, spots[last].at.Y - spots[from].at.Y) < 4.0f * scale) {
+		from--;
+	}
+	const float x = spots[last].at.X - spots[from].at.X, y = spots[last].at.Y - spots[from].at.Y, size = std::hypot(x, y);
+	if (size < 0.5f) {
+		return;
+	}
+	const float ux = x / size, uy = y / size, tip = (6.0f * scale + base * 1.8f) * std::max(0.8f, spots[last].size), side = tip * 0.36f;
+	const Vector2F end = spots[last].at, front{end.X + ux * tip, end.Y + uy * tip}, notch{end.X + ux * tip * 0.18f, end.Y + uy * tip * 0.18f};
+	color(true, 0.9f);
+	canvas.FillTriangle(front, Vector2F{end.X - uy * side, end.Y + ux * side}, notch);
+	canvas.FillTriangle(front, notch, Vector2F{end.X + uy * side, end.Y - ux * side});
 }
 
 void CheckpointPlugin::renderGhost(CanvasWrapper canvas) {

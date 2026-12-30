@@ -4527,9 +4527,13 @@ void SettingsMenu::trainingTab(SettingsMenuHost& host) {
 		checkbox(host, "Ball", "cpt_path_ball", "White. Where the ball goes in the next second.");
 		ImGui::SameLine(0, font * 1.5f);
 		checkbox(host, "Car", "cpt_path_car", "Blue. Where the middle of your car goes in the next second.");
+		const int style = combo("Style##paths", {"Glow", "Light trail", "Dots"}, std::min(std::max(toInt(host.menuGet("cpt_path_style")), 0), 2),
+			"Glow: a soft line with a small arrow.\nLight trail: gets thinner towards its end.\nDots: one every tenth of a second, so a bigger gap means faster.");
+		if (style >= 0) {
+			host.menuSet("cpt_path_style", std::to_string(style));
+		}
 		slider(host, "Thickness##paths", "cpt_path_width", 2, 12, "%d", "For all three paths. A line gets thicker towards you and thinner away from you.");
-		ImGui::SameLine(0, font * 1.5f);
-		checkbox(host, "Show their curve", "cpt_path_depth", "A faint surface along each path, so you see how it curves without moving the camera.");
+		slider(host, "Opacity##paths", "cpt_path_opacity", 10, 100, "%d%%", "Lower blends in more with the game.");
 	}
 }
 

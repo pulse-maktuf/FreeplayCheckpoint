@@ -14,7 +14,8 @@ struct Point {
 using Path = std::vector<Point>;
 
 constexpr float Step = 1.0f / 120.0f;
-constexpr int Every = 5;              // Steps between two points.
+constexpr int Every = 4;              // Steps between two points.
+constexpr int DotEvery = 3;           // Points between two dots: a tenth of a second.
 constexpr float Gravity = 650.0f;
 constexpr float BallRadius = 92.75f, BallDrag = 0.03f, BallSpeed = 6000.0f;
 constexpr float CarRadius = 17.0f, CarSpeed = 2300.0f;
@@ -87,42 +88,89 @@ inline Path Nose(Point spin, Point forward, Point up, float ahead, float above, 
     return path;
 }
 
-// The arrowhead is a small cone, so it shows whether it points at you or away from you.
-struct Side {
-    Point a, b, c;
-    float light = 1;
+// The game's picture is finished when a plugin draws on it, so the parts of a line that are
+// behind the ball or the car are left out here.
+struct Box {
+    Point center, half; // From the middle of the car: forward, side and up.
 };
-struct Head {
-    std::array<Side, 18> sides; // Only the ones you can see, so they never cover each other.
+struct Solid {
+    Point ball, car, forward, side, up;
+    std::array<Box, 2> boxes; // The body and the cabin.
+};
+inline bool Hides(const Solid& solid, const Point& eye, const Point& at) {
+    Point d{at.x - eye.x, at.y - eye.y, at.z - eye.z};
+    const float distance = Length(d);
+    if (distance < 1) return false;
+    d = {d.x / distance, d.y / distance, d.z / distance};
+    const Point b{eye.x - solid.ball.x, eye.y - solid.ball.y, eye.z - solid.ball.z};
+    const float along = Dot(b, d), inside = along * along - Dot(b, b) + BallRadius * BallRadius;
+    if (inside > 0 && -along - std::sqrt(inside) < distance - 1 && -along + std::sqrt(inside) > 0) return true;
+    const Point e{eye.x - solid.car.x, eye.y - solid.car.y, eye.z - solid.car.z};
+    const float from[3] = {Dot(e, solid.forward), Dot(e, solid.side), Dot(e, solid.up)};
+    const float to[3] = {Dot(d, solid.forward), Dot(d, solid.side), Dot(d, solid.up)};
+    for (const Box& box : solid.boxes) {
+        const float center[3] = {box.center.x, box.center.y, box.center.z}, half[3] = {box.half.x, box.half.y, box.half.z};
+        float in = 0, out = distance;
+        for (int i = 0; i < 3; ++i) {
+            const float start = from[i] - center[i];
+            if (std::fabs(to[i]) < 0.00001f) {
+                if (std::fabs(start) > half[i]) out = -1;
+                continue;
+            }
+            const float one = (-half[i] - start) / to[i], two = (half[i] - start) / to[i];
+            in = std::max(in, std::min(one, two));
+            out = std::min(out, std::max(one, two));
+        }
+        if (in < out) return true;
+    }
+    return false;
+}
+
+// A point of the line that is drawn. "joined" to the one before it, unless something is in between.
+struct Seen {
+    Point at;
+    float done = 0; // 0 at the start of the path, 1 at the end.
+    bool joined = false, dot = false;
+};
+struct Line {
+    std::array<Seen, 96> points;
     int count = 0;
+    bool whole = false; // The end can be seen, so it gets its arrowhead.
 };
-inline Head Cone(const Point& at, const Point& direction, float length, const Point& eye) {
-    constexpr int Corners = 10;
-    Head head;
-    const float size = Length(direction);
-    if (size < 0.0001f) return head;
-    const Point d{direction.x / size, direction.y / size, direction.z / size};
-    Point u = Cross(d, std::fabs(d.z) < 0.9f ? Point{0, 0, 1} : Point{1, 0, 0});
-    const float wide = Length(u);
-    u = {u.x / wide, u.y / wide, u.z / wide};
-    const Point v = Cross(d, u);
-    std::array<Point, Corners> ring;
-    for (int i = 0; i < Corners; ++i) {
-        const float turn = 6.2831853f * i / Corners;
-        const float c = std::cos(turn) * length * 0.42f, s = std::sin(turn) * length * 0.42f;
-        ring[i] = {at.x + u.x * c + v.x * s, at.y + u.y * c + v.y * s, at.z + u.z * c + v.z * s};
-    }
-    const Point tip{at.x + d.x * length, at.y + d.y * length, at.z + d.z * length};
-    const auto facing = [&](const Point& normal, const Point& on) {
-        return Dot(normal, {eye.x - on.x, eye.y - on.y, eye.z - on.z}) > 0;
+// Starts at "first" and cuts the line exactly where something hides it.
+template<class Hidden>
+Line Visible(const Path& path, std::size_t first, const Point& shift, const Hidden& hidden) {
+    Line line;
+    const auto add = [&](const Point& p, float done, bool joined, bool dot) {
+        if (line.count < static_cast<int>(line.points.size())) line.points[line.count++] = {p, done, joined, dot};
     };
-    if (facing({-d.x, -d.y, -d.z}, at))
-        for (int i = 1; i + 1 < Corners; ++i) head.sides[head.count++] = {ring[0], ring[i], ring[i + 1], 0.6f};
-    for (int i = 0; i < Corners; ++i) {
-        const Point &p = ring[i], &q = ring[(i + 1) % Corners];
-        const Point n = Cross({q.x - p.x, q.y - p.y, q.z - p.z}, {tip.x - p.x, tip.y - p.y, tip.z - p.z});
-        if (facing(n, p)) head.sides[head.count++] = {p, q, tip, 0.72f + 0.28f * n.z / std::max(Length(n), 0.0001f)};
+    if (path.size() < first + 2) return line;
+    const float all = static_cast<float>(path.size() - 1 - first);
+    Point before;
+    bool shown = false;
+    for (std::size_t i = first; i < path.size(); ++i) {
+        const Point p{path[i].x + shift.x, path[i].y + shift.y, path[i].z + shift.z};
+        const bool show = !hidden(p);
+        const float done = (i - first) / all;
+        bool joined = shown;
+        if (i > first && show != shown) {
+            float a = 0, b = 1; // Shown at a and hidden at b, or the other way around.
+            const auto between = [&](float t) {
+                return Point{before.x + (p.x - before.x) * t, before.y + (p.y - before.y) * t, before.z + (p.z - before.z) * t};
+            };
+            for (int step = 0; step < 6; ++step) {
+                const float middle = (a + b) * 0.5f;
+                (hidden(between(middle)) != shown ? a : b) = middle;
+            }
+            const float t = shown ? a : b;
+            add(between(t), done - (1 - t) / all, shown, false);
+            joined = true;
+        }
+        if (show) add(p, done, joined, i > first && i % DotEvery == 0 && i + 1 < path.size());
+        shown = show;
+        before = p;
     }
-    return head;
+    line.whole = shown;
+    return line;
 }
 } // namespace FuturePath

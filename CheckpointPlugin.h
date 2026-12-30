@@ -280,18 +280,18 @@ private:
 		bool ready = false;
 		ActorState car, ball; // What the paths were worked out for.
 		FuturePath::Path nosePath, ballPath, carPath;
+		FuturePath::Solid solid;
 	} future;
 	void renderFuture(CanvasWrapper canvas);
 	struct FutureLook {
-		float hidden; // Inside the ball.
 		FuturePath::Point shift; // From the shot to where the game shows it now.
-		const FuturePath::Point* center; // The faint surface goes towards this, or down if there is none.
-		float surface; // Its height at the start, or its part of the way to the center.
 		unsigned char r, g, b;
 	};
+	enum PathStyle { Glow, Trail, Dots };
+	int pathStyle = Glow;
 	int pathWidth = 5;
-	bool pathDepth = true;
-	void drawFuture(CanvasWrapper& canvas, const FuturePath::Path& path, const FutureLook& look);
+	int pathOpacity = 80;
+	void drawFuture(CanvasWrapper& canvas, const FuturePath::Path& path, float inside, const FuturePath::Solid& solid, const FutureLook& look);
 	std::uint64_t ghostKey = 0; // Content of the loaded checkpoint.
 	std::unordered_map<std::uint64_t, Ghost> ghosts; // Until the game closes.
 	std::vector<Vector> ghostPath;
