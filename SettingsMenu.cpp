@@ -1040,6 +1040,11 @@ std::string SettingsMenu::press(const char* command) {
 	return "";
 }
 
+std::string SettingsMenu::hold(const char* command) {
+	const auto& key = state.bindings[command].inUse;
+	return key.empty() ? press(command) + " and keep holding it" : "hold " + friendlyKey(key);
+}
+
 void SettingsMenu::setupControlsButton(SettingsMenuHost& host) {
 	bool ready = true;
 	bool customized = false;
@@ -1077,30 +1082,58 @@ void SettingsMenu::setupControlsButton(SettingsMenuHost& host) {
 	}
 }
 
-// Four short steps in place of the Start here tab. Only drawn while the player has it open.
+// A few short steps in place of the Start here tab. Only drawn while the player has it open.
 constexpr int TOUR_STEPS = 5;
+
+// Where you are, and what this step is about.
+void SettingsMenu::tourTop(const char* title) {
+	ImGui::Spacing();
+	const float font = ImGui::GetFontSize(), wide = font * 3.0f, high = font * 0.3f;
+	const ImVec2 at = ImGui::GetCursorScreenPos();
+	auto* draw = ImGui::GetWindowDrawList();
+	for (int i = 0; i < TOUR_STEPS; i++) {
+		const float x = at.x + i * (wide + high);
+		draw->AddRectFilled(ImVec2(x, at.y), ImVec2(x + wide, at.y + high), ImGui::GetColorU32(i <= tourStep ? HEADING : ImGui::GetStyleColorVec4(ImGuiCol_FrameBg)), high * 0.5f);
+	}
+	ImGui::Dummy(ImVec2(TOUR_STEPS * (wide + high), high));
+	ImGui::TextDisabled("Quick tour, step %d of %d", tourStep + 1, TOUR_STEPS);
+	heading(title);
+}
+
+// Something to try. It gets a check mark by itself.
+void SettingsMenu::tourTask(const std::string& text, bool done) {
+	const float font = ImGui::GetFontSize(), size = font * 0.38f;
+	const ImVec2 at = ImGui::GetCursorScreenPos();
+	const ImVec2 middle(at.x + font * 0.6f, at.y + font * 0.5f);
+	auto* draw = ImGui::GetWindowDrawList();
+	if (done) {
+		const ImVec2 mark[] = {ImVec2(middle.x - size, middle.y), ImVec2(middle.x - size * 0.25f, middle.y + size * 0.75f), ImVec2(middle.x + size, middle.y - size * 0.75f)};
+		draw->AddPolyline(mark, 3, ImGui::GetColorU32(GOOD), false, font * 0.14f);
+	} else {
+		draw->AddCircle(middle, size, ImGui::GetColorU32(ImGuiCol_TextDisabled), 16, 1.5f);
+	}
+	ImGui::Dummy(ImVec2(font * 1.2f, font));
+	ImGui::SameLine();
+	if (done) {
+		ImGui::PushStyleColor(ImGuiCol_Text, GOOD);
+	}
+	ImGui::TextWrapped("%s", text.c_str());
+	if (done) {
+		ImGui::PopStyleColor();
+	}
+}
 
 // The second step of the tour is on the Shots tab itself, so you try it with your own shots.
 void SettingsMenu::tourShots(SettingsMenuHost& host) {
 	const float font = ImGui::GetFontSize();
-	ImGui::Spacing();
-	ImGui::TextDisabled("Quick tour, step 2 of %d", TOUR_STEPS);
-	heading("Put them in your order");
-	const auto task = [](const char* text, bool done) {
-		ImGui::Bullet();
-		ImGui::TextUnformatted(text);
-		if (done) {
-			ImGui::SameLine();
-			ImGui::TextColored(GOOD, "Done!");
-		}
-	};
+	tourTop("Put them in your order");
 	if (!state.presetBlocks.empty()) {
-		task("Open the list of shot packs below, and drag one to another place.", tourPack);
+		tourTask("Open the list of shot packs below, and drag one to another place.", tourPack);
 	}
 	if (state.shotCount > 1) {
-		task("Drag a shot by its name to another place. Select a few first to move them together.", tourShot);
+		tourTask("Drag a shot by its name to another place. Select a few first to move them together.", tourShot);
 	} else {
-		task("Pick a shot pack with shots in the list below. Then you can drag its shots too.", false);
+		tourTask("Pick a shot pack with shots in the list below. Then you can drag its shots too.", false);
 	}
 	ImGui::TextDisabled("Just to try it. You can always drag them back, or go on without it.");
 	ImGui::Spacing();
@@ -1125,7 +1158,7 @@ void SettingsMenu::tourShots(SettingsMenuHost& host) {
 }
 
 void SettingsMenu::tour(SettingsMenuHost& host) {
-	const char* titles[] = {"Get shots to practice", "Put them in your order", "Play them", "Use the quick menu", "Make them yours"};
+	const char* titles[] = {"Get shots to practice", "Put them in your order", "Play them", "Use the quick menu", "Save and delete your own shots"};
 	constexpr int STEPS = TOUR_STEPS;
 	const float font = ImGui::GetFontSize();
 	const ImVec2 big(font * 24.0f, font * 2.4f);
@@ -1133,9 +1166,12 @@ void SettingsMenu::tour(SettingsMenuHost& host) {
 		ImGui::Bullet();
 		ImGui::TextWrapped("%s", text.c_str());
 	};
-	ImGui::Spacing();
-	ImGui::TextDisabled("Quick tour, step %d of %d", tourStep + 1, STEPS);
-	heading(titles[tourStep]);
+	const auto& seen = state.seen;
+	const auto tryIt = [] {
+		ImGui::Spacing();
+		ImGui::TextDisabled("Try it now in Freeplay. You get a check mark for what you did, or just go on without it.");
+	};
+	tourTop(titles[tourStep]);
 	if (tourStep == 0) {
 		point("Click the button and press Add next to a shot pack.");
 		if constexpr (ShotPacks::Online) {
@@ -1160,18 +1196,30 @@ void SettingsMenu::tour(SettingsMenuHost& host) {
 		presetPicker(host);
 		ImGui::Spacing();
 		point("Do this in Freeplay, and you see its first shot right away.");
-		point("Drive to play it. To try it again, " + press("cpt_do_checkpoint") + ".");
-		point("For the next shot, " + press("cpt_next_checkpoint") + " while the game is frozen.");
+		tourTask("Drive to play it. To try it again, " + press("cpt_do_checkpoint") + ".", seen.played > tourFrom.played);
+		tourTask("For the next shot, " + press("cpt_next_checkpoint") + " while the game is frozen.", seen.next > tourFrom.next);
+		tryIt();
 		if (std::any_of(state.bindings.begin(), state.bindings.end(), [](const auto& b) { return !b.second.key.empty() && !b.second.applied; })) {
 			ImGui::Spacing();
 			setupControlsButton(host);
 		}
 	} else if (tourStep == 3) {
-		point("To freeze the game, " + press("cpt_freeze") + ". Do it once more for the quick menu.");
+		tourTask("To freeze the game, " + press("cpt_freeze") + ".", seen.frozen > tourFrom.frozen);
+		tourTask("Do it once more for the quick menu.", seen.menu > tourFrom.menu);
+		tryIt();
+		ImGui::Spacing();
 		point("There you change the shot pack and which shot comes next, without opening this window.");
-		point("\"Edit this shot\" moves the ball or changes its speed and your boost.");
+		point("\"Edit this shot\" moves the ball or your car, and changes the speed of the ball and your boost.");
 	} else {
-		point("To save your own shot, freeze, steer left to go back in time and " + press("cpt_do_checkpoint") + ".");
+		tourTask("To save a shot, freeze, steer left to go back in time and " + press("cpt_do_checkpoint") + ".", seen.saved > tourFrom.saved);
+		if (toInt(host.menuGet("cpt_disable_delete_on_dpad_down")) != 0) {
+			point("To delete a shot, select it on the Shots tab and click Delete.");
+		} else {
+			tourTask("To delete it, " + hold("cpt_do_checkpoint") + " for half a second while you are frozen on it.", seen.deleted > tourFrom.deleted);
+			point("Deleted the wrong one? Before you do anything else, " + press("cpt_do_checkpoint") + " again and it's back.");
+		}
+		tryIt();
+		ImGui::Spacing();
 		point("On the Shots tab, select shots and click Edit... to change several at once.");
 		point("There, Variation makes a shot start a bit differently on every try.");
 		ImGui::Spacing();
@@ -1222,6 +1270,7 @@ void SettingsMenu::startTab(SettingsMenuHost& host) {
 	if (ImGui::Button("QUICK TOUR", ImVec2(ImGui::GetFontSize() * 24.0f, ImGui::GetFontSize() * 2.0f))) {
 		tourStep = 0;
 		tourPack = tourShot = false;
+		tourFrom = state.seen;
 	}
 	ImGui::SameLine();
 	ImGui::AlignTextToFramePadding();

@@ -92,6 +92,7 @@ void CheckpointPlugin::refreshMenuState() {
 	next.shotCount = static_cast<int>(checkpoints.size());
 	next.shotsRevision = shotsRevision;
 	next.shotOnScreen = rewindMode && rewindState.atCheckpoint ? static_cast<int>(curCheckpoint) : -1;
+	next.seen = seen;
 	next.canUndoDelete = deletedShots.revision == shotsRevision;
 	if (sharedMenuState.shots && sharedMenuState.shotsRevision == shotsRevision && menuInfoRevision == infoRevision) { // Only written on this thread.
 		next.shots = sharedMenuState.shots;

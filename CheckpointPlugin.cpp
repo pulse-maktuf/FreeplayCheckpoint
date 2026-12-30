@@ -334,6 +334,7 @@ void CheckpointPlugin::onLoad()
 		latest = history.back().state;
 		loadGameState(latest);
         selectHistoryFrame();
+		seen.frozen++;
 	}, "Activates rewind mode", PERMISSION_ALL);
 
 	// If in play mode, load the latest checkpoint / quick checkpoint.
@@ -631,6 +632,7 @@ void CheckpointPlugin::nextCheckpoint(std::vector<std::string> command) {
 	stepShot(true);
 	followStep();
 	loadCurCheckpoint();
+	seen.next++;
 }
 
 void CheckpointPlugin::lockCheckpoint(std::vector<std::string> command) {
@@ -692,6 +694,7 @@ void CheckpointPlugin::deleteCurCheckpoint() {
 	std::vector<bool> removed(checkpoints.size(), false);
 	removed[curCheckpoint] = true;
 	deleteShots(removed);
+	seen.deleted++;
 }
 
 // Deletes the flagged shots and remembers the list for undoDelete(). A deleted
@@ -900,6 +903,7 @@ void CheckpointPlugin::doCheckpoint(std::vector<std::string> command) {
         saveCheckpointFile();
         loadGameState(saved, savedDodge.valid ? &savedDodge : nullptr);
         rewindState.atCheckpoint = true;
+		seen.saved++;
 	}
 }
 

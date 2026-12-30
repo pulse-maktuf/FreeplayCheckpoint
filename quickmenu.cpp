@@ -23,6 +23,7 @@ Variation::Settings CheckpointPlugin::variationSettings() {
 
 void CheckpointPlugin::openQuickMenu() {
 	quickMenu.open = true;
+	seen.menu++;
 	packMenuUsed = packMenuUsed || gameWrapper->IsInCustomTraining(); // Its buttons may also change the shot of the pack.
 	quickMenu.editing = false;
 	quickMenu.training = false;

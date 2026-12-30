@@ -97,8 +97,8 @@ and **Save as new shot** adds one new shot and leaves the original alone, for ma
 Point at the `(?)` next to a setting to see what it does.
 
 - **Start here**: how it works, your controls and the shot pack to practice.
-  - **Quick tour**: five short steps to get shot packs, drag them into your order, play them, use the quick menu and
-    change shots.
+  - **Quick tour**: five short steps to get shot packs, drag them into your order, play them, use the quick menu, and
+    save and delete your own shots. What you try in the game gets a check mark by itself.
   - **Use recommended controls**: sets and turns on the default bindings listed above.
 - **Shots**: your shot packs and the shots in them.
   - Open the shot pack list to pick, search, or click a `*` to keep a shot pack at the top.

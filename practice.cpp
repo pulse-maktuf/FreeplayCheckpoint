@@ -198,6 +198,7 @@ void CheckpointPlugin::loadForPlay() {
 // Called when a saved checkpoint starts playing.
 void CheckpointPlugin::startAttempt() {
 	triesAtShot++;
+	seen.played++;
 	if (!gameWrapper->IsInFreeplay() || curCheckpoint >= shotInfo.size() || !(countsGoals() || showGhost)) {
 		return;
 	}

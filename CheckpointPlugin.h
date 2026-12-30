@@ -539,6 +539,7 @@ private:
 	void openQuickMenu();
 	void keepMoment();
 	void backToMoment();
+	SettingsMenuSeen seen; // For the quick tour.
 	std::vector<std::string> quickMenuHints();
 	size_t placeInBlock();
 	std::vector<int> trainingKinds();

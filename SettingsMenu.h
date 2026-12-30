@@ -147,7 +147,13 @@ struct SettingsMenuListed {
 };
 
 // Copied from the game thread, so the menu never touches game state directly.
+// How often the player did something since the game was opened. The quick tour checks it off.
+struct SettingsMenuSeen {
+	int frozen = 0, menu = 0, played = 0, next = 0, saved = 0, deleted = 0;
+};
+
 struct SettingsMenuState {
+	SettingsMenuSeen seen;
 	std::vector<std::string> presets; // File names, including ".data".
 	std::vector<int> presetShots; // Number of shots, in the same order.
 	std::vector<std::string> presetBlocks; // The block of each, "" for none. Empty if there are no blocks.
@@ -322,6 +328,8 @@ private:
 	bool dropLine(const char* kind, bool& after, int side = 0, float top = 0, float bottom = 0);
 	void scrollWhileDragging();
 	void tourShots(SettingsMenuHost& host);
+	void tourTop(const char* title);
+	void tourTask(const std::string& text, bool done);
 	void dropBlock(SettingsMenuHost& host, const std::string& name);
 	void presetBar(SettingsMenuHost& host);
 	void backupsPopup(SettingsMenuHost& host);
@@ -329,6 +337,7 @@ private:
 	int combo(const char* label, const std::vector<const char*>& options, int current, const char* help);
 	void updateSelection();
 	std::string press(const char* command);
+	std::string hold(const char* command);
 	void setupControlsButton(SettingsMenuHost& host);
 	void bindingRow(SettingsMenuHost& host, const char* command, const char* label, const char* help);
 	void updateCapture(SettingsMenuHost& host);
@@ -342,6 +351,7 @@ private:
 	int tourStep = -1; // Of the quick tour, -1 while it is closed.
 	bool goToShots = false; // Switch to the Shots tab.
 	bool goToStart = false;
+	SettingsMenuSeen tourFrom; // What was done before the tour started.
 	bool tourPack = false, tourShot = false; // Dragged one during the tour.
 	ShotSelection draggedShots;
 	std::vector<bool> draggedSteps;
