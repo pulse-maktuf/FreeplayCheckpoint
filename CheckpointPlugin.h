@@ -286,7 +286,7 @@ private:
 		float hidden; // Inside the ball.
 		FuturePath::Point shift; // From the shot to where the game shows it now.
 		const FuturePath::Point* center; // The faint surface goes towards this, or down if there is none.
-		float surface; // Its height, or its part of the way to the center.
+		float surface; // Its height at the start, or its part of the way to the center.
 		unsigned char r, g, b;
 	};
 	int pathWidth = 5;

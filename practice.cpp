@@ -394,7 +394,8 @@ void CheckpointPlugin::renderFuture(CanvasWrapper canvas) {
 		}
 	}
 	// Every tick the shot is put back and the game moves it a bit before drawing it, together with the camera.
-	// Lines that stay in place would shake, so they go where the game shows the car and the ball.
+	// Lines that stay in place would shake, so all of them move with the car, like the camera. The ball moves
+	// at its own speed, so a line that follows the ball would shake too.
 	const auto shift = [](ActorWrapper actor, const Vector& at) {
 		if (actor.IsNull()) {
 			return FuturePath::Point{};
@@ -407,18 +408,16 @@ void CheckpointPlugin::renderFuture(CanvasWrapper canvas) {
 	if (!sw) {
 		return;
 	}
-	if (showCarPath || showNosePath) {
-		const auto moved = shift(sw.GetGameCar(), car.location);
-		if (showCarPath) {
-			drawFuture(canvas, future.carPath, {0, moved, nullptr, 20.0f, 90, 170, 255});
-		}
-		if (showNosePath) {
-			const FuturePath::Point center{car.location.X, car.location.Y, car.location.Z};
-			drawFuture(canvas, future.nosePath, {0, moved, &center, 0.5f, 255, 180, 70});
-		}
+	const auto moved = shift(sw.GetGameCar(), car.location);
+	if (showCarPath) {
+		drawFuture(canvas, future.carPath, {0, moved, nullptr, 11.0f, 90, 170, 255});
+	}
+	if (showNosePath) {
+		const FuturePath::Point center{car.location.X, car.location.Y, car.location.Z};
+		drawFuture(canvas, future.nosePath, {0, moved, &center, 0.28f, 255, 180, 70});
 	}
 	if (showBallPath) {
-		drawFuture(canvas, future.ballPath, {FuturePath::BallRadius, shift(sw.GetBall(), ball.location), nullptr, 45.0f, 240, 245, 255});
+		drawFuture(canvas, future.ballPath, {FuturePath::BallRadius, moved, nullptr, 24.0f, 240, 245, 255});
 	}
 }
 
@@ -475,12 +474,14 @@ void CheckpointPlugin::drawFuture(CanvasWrapper& canvas, const FuturePath::Path&
 		bool ready = false;
 		for (size_t i = first; i <= last; i = i < last ? std::min(i + 2, last) : last + 1) {
 			const Point& p = path[i];
-			const Point low = moved(look.center == nullptr ? Point{p.x, p.y, p.z - look.surface} :
-				Point{p.x + (look.center->x - p.x) * look.surface, p.y + (look.center->y - p.y) * look.surface, p.z + (look.center->z - p.z) * look.surface});
+			// Full at the start, and nothing is left of it at the arrowhead.
+			const float left = 1.0f - (i - first) / all, height = look.surface * left;
+			const Point low = moved(look.center == nullptr ? Point{p.x, p.y, p.z - height} :
+				Point{p.x + (look.center->x - p.x) * height, p.y + (look.center->y - p.y) * height, p.z + (look.center->z - p.z) * height});
 			const bool visible = seen[i].depth > NEAREST && depth(low) > NEAREST;
 			const Vector2F lowAt = visible ? project(low) : Vector2F{0, 0};
 			if (visible && ready) {
-				color(1.0f, 60.0f - 35.0f * (i - first) / all);
+				color(1.0f, 55.0f * left);
 				canvas.FillTriangle(seen[before].at, seen[i].at, lowAt);
 				canvas.FillTriangle(seen[before].at, lowAt, lowBefore);
 			}
