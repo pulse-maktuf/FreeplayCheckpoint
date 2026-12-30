@@ -1739,6 +1739,7 @@ void CheckpointPlugin::Render(CanvasWrapper canvas) {
 		show(canvas, &loc, "current: " + std::to_string(current));
 	}
 	renderGhost(canvas);
+	renderFuture(canvas);
 	if (panelShow != 2 && planRun.running()) {
 		renderPanel(canvas);
 	}

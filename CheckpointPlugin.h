@@ -49,6 +49,7 @@
 #include "bakkesmod/plugin/PluginSettingsWindow.h"
 
 #include "version.h"
+#include "FuturePath.h"
 
 #include <filesystem>
 #include <functional>
@@ -271,6 +272,17 @@ private:
 	int numbersInfo = -1;
 	bool shotVaried = false; // Not exactly as it was saved. See ShotInfo::vary.
 	std::set<std::uint64_t> mirroredShots; // Which ones the player mirrored, by id. Until the preset or the game is closed.
+	// Where things go from the frozen shot, if nobody touches anything.
+	bool showNosePath = false;
+	bool showBallPath = false;
+	bool showCarPath = false;
+	struct {
+		bool ready = false;
+		ActorState car, ball; // What the paths were worked out for.
+		FuturePath::Path nosePath, ballPath, carPath;
+	} future;
+	void renderFuture(CanvasWrapper canvas);
+	void drawFuture(CanvasWrapper& canvas, const FuturePath::Path& path, float hidden, unsigned char r, unsigned char g, unsigned char b);
 	std::uint64_t ghostKey = 0; // Content of the loaded checkpoint.
 	std::unordered_map<std::uint64_t, Ghost> ghosts; // Until the game closes.
 	std::vector<Vector> ghostPath;

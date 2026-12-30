@@ -65,8 +65,8 @@ inline void Sort(std::vector<Entry>& entries, const Names& order = {}) {
         if (a.block.name.empty() || b.block.name.empty()) return !a.block.name.empty() && b.block.name.empty();
         const std::size_t rankA = Rank(order, a.block.name), rankB = Rank(order, b.block.name);
         if (rankA != rankB) return rankA < rankB;
-        const int order = Compare(a.block.name, b.block.name);
-        if (order != 0) return order < 0;
+        const int byName = Compare(a.block.name, b.block.name);
+        if (byName != 0) return byName < 0;
         return a.block.place < b.block.place;
     });
 }

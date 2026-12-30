@@ -50,6 +50,9 @@ void CheckpointPlugin::registerPracticeCVars() {
 	}
 	intvar("cpt_countdown", "Seconds to count down before a shot starts, 0 = off", &countdownSeconds, 0, 0, 5);
 	boolvar("cpt_track_goals", "Count tries and goals for each saved checkpoint in Freeplay", &trackGoals, true);
+	boolvar("cpt_path_nose", "Show where the nose of the car turns to from the frozen shot", &showNosePath);
+	boolvar("cpt_path_ball", "Show where the ball goes from the frozen shot", &showBallPath);
+	boolvar("cpt_path_car", "Show where the car goes from the frozen shot", &showCarPath);
 	boolvar("cpt_show_ghost", "Show the path of your fastest goal for each checkpoint", &showGhost);
 	intvar("cpt_mastery", "Goals in the last 10 tries to count a checkpoint as learned, 0 = off", &masteryGoals, 6, 0, 10);
 	{
@@ -354,6 +357,102 @@ void CheckpointPlugin::flushShotInfo() {
 	if (!ShotInfoStore::Save(loadedPreset, checkpoints, shotInfo)) {
 		cvarManager->log("Freeplay Checkpoint Trainer: could not save shot names and scores");
 	}
+}
+
+// Only while a saved shot is frozen. The paths are worked out again when the shot changes.
+void CheckpointPlugin::renderFuture(CanvasWrapper canvas) {
+	if (!(showNosePath || showBallPath || showCarPath) || !rewindMode || !(rewindState.atCheckpoint || editingShot())) {
+		return;
+	}
+	const ActorState& car = latest.car.actorState;
+	const ActorState& ball = latest.ball;
+	const auto same = [](const Vector& a, const Vector& b) { return a.X == b.X && a.Y == b.Y && a.Z == b.Z; };
+	if (!future.ready || !same(car.location, future.car.location) || !same(car.velocity, future.car.velocity) ||
+		!same(car.angVelocity, future.car.angVelocity) || car.rotation.Pitch != future.car.rotation.Pitch ||
+		car.rotation.Yaw != future.car.rotation.Yaw || car.rotation.Roll != future.car.rotation.Roll ||
+		!same(ball.location, future.ball.location) || !same(ball.velocity, future.ball.velocity)) {
+		future.ready = true;
+		future.car = car;
+		future.ball = ball;
+		const auto point = [](const Vector& v) { return FuturePath::Point{v.X, v.Y, v.Z}; };
+		future.ballPath = FuturePath::Flight(point(ball.location), point(ball.velocity), FuturePath::BallRadius,
+			FuturePath::BallDrag, FuturePath::BallSpeed, 1.0f);
+		future.carPath = FuturePath::Flight(point(car.location), point(car.velocity), FuturePath::CarRadius, 0, FuturePath::CarSpeed, 1.0f);
+		const float pitch = car.rotation.Pitch * CONST_UnrRotToRad, yaw = car.rotation.Yaw * CONST_UnrRotToRad, roll = car.rotation.Roll * CONST_UnrRotToRad;
+		const float cp = std::cos(pitch), sp = std::sin(pitch), cy = std::cos(yaw), sy = std::sin(yaw), cr = std::cos(roll), sr = std::sin(roll);
+		const FuturePath::Point forward{cp * cy, cp * sy, sp};
+		const FuturePath::Point up{-(cr * sp * cy + sr * sy), cy * sr - cr * sp * sy, cr * cp};
+		future.nosePath.clear();
+		if (car.location.Z > 25.0f || up.z < 0.9f) { // On its wheels it doesn't spin freely.
+			future.nosePath = FuturePath::Nose(point(car.angVelocity), forward, up, 80.0f, 10.0f, 0.6f);
+			for (auto& p : future.nosePath) {
+				p = {p.x + car.location.X, p.y + car.location.Y, p.z + car.location.Z};
+			}
+		}
+	}
+	if (showCarPath) {
+		drawFuture(canvas, future.carPath, 0, 90, 170, 255);
+	}
+	if (showBallPath) {
+		drawFuture(canvas, future.ballPath, FuturePath::BallRadius, 240, 245, 255);
+	}
+	if (showNosePath) {
+		drawFuture(canvas, future.nosePath, 0, 255, 180, 70);
+	}
+}
+
+// A thin line that fades and gets thinner, with a small arrow at the end. "hidden" is how
+// much of the start is inside the ball.
+void CheckpointPlugin::drawFuture(CanvasWrapper& canvas, const FuturePath::Path& path, float hidden, unsigned char r, unsigned char g, unsigned char b) {
+	CameraWrapper camera = gameWrapper->GetCamera();
+	if (path.size() < 2 || !camera) {
+		return;
+	}
+	const Vector eye = camera.GetLocation();
+	const Rotator rotation = camera.GetRotation();
+	const float pitch = rotation.Pitch * CONST_UnrRotToRad;
+	const float yaw = rotation.Yaw * CONST_UnrRotToRad;
+	const Vector ahead{std::cos(pitch) * std::cos(yaw), std::cos(pitch) * std::sin(yaw), std::sin(pitch)};
+	const float scale = std::max(0.7f, canvas.GetSize().Y / 1080.0f);
+	const auto color = [&](float alpha) {
+		canvas.SetColor(static_cast<char>(r), static_cast<char>(g), static_cast<char>(b), static_cast<char>(static_cast<unsigned char>(alpha)));
+	};
+	bool started = hidden <= 0, visible = false;
+	float length = 0;
+	Vector2F last{0, 0}, before{0, 0};
+	for (size_t i = 0; i < path.size(); i++) {
+		const auto& p = path[i];
+		if (!started) {
+			started = FuturePath::Length({p.x - path[0].x, p.y - path[0].y, p.z - path[0].z}) >= hidden;
+			if (!started) {
+				continue;
+			}
+		}
+		const Vector d{p.x - eye.X, p.y - eye.Y, p.z - eye.Z};
+		// Points behind the camera would be drawn in the wrong place.
+		const bool inFront = d.X * ahead.X + d.Y * ahead.Y + d.Z * ahead.Z > 50.0f;
+		if (inFront) {
+			const Vector2F screen = canvas.ProjectF(Vector{p.x, p.y, p.z});
+			if (visible) {
+				const float done = static_cast<float>(i) / static_cast<float>(path.size() - 1);
+				color(215.0f - 125.0f * done);
+				canvas.DrawLine(last, screen, (3.2f - 1.4f * done) * scale);
+				length += std::hypot(screen.X - last.X, screen.Y - last.Y);
+				before = last;
+			}
+			last = screen;
+		}
+		visible = inFront;
+	}
+	const float x = last.X - before.X, y = last.Y - before.Y;
+	const float size = std::hypot(x, y);
+	if (!visible || length < 16.0f * scale || size < 0.5f) {
+		return; // Too short for an arrow, or it ends behind the camera.
+	}
+	const float ux = x / size, uy = y / size, tip = 9.0f * scale, side = 4.5f * scale;
+	color(170.0f);
+	canvas.FillTriangle(Vector2F{last.X + ux * tip, last.Y + uy * tip}, Vector2F{last.X - uy * side, last.Y + ux * side},
+		Vector2F{last.X + uy * side, last.Y - ux * side});
 }
 
 void CheckpointPlugin::renderGhost(CanvasWrapper canvas) {

@@ -4318,6 +4318,14 @@ void SettingsMenu::trainingTab(SettingsMenuHost& host) {
 			("Counts down before each try and then starts it by itself.\nTo stop it and stay on the shot, " + load + ".").c_str(), true);
 		variationSection(host);
 		checkbox(host, "Random mirroring", "cpt_mirror_loads", "Sometimes flips the shot to the other side, so you practice both.\nIn a plan, each step can have its own choice.");
+
+		heading("Paths while frozen on a shot");
+		ImGui::TextDisabled("Short lines that show where things go when you resume, if you don't touch anything.");
+		checkbox(host, "Nose of the car", "cpt_path_nose", "Orange. Which way your nose is turning, and how fast. Only the rotation, not how fast you fly.");
+		ImGui::SameLine(0, font * 1.5f);
+		checkbox(host, "Ball", "cpt_path_ball", "White. Where the ball goes in the next second.");
+		ImGui::SameLine(0, font * 1.5f);
+		checkbox(host, "Car", "cpt_path_car", "Blue. Where the middle of your car goes in the next second.");
 	}
 }
 

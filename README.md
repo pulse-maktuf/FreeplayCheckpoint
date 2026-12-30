@@ -177,6 +177,8 @@ Point at the `(?)` next to a setting to see what it does.
   - **Training settings** has the options below, and how many goals it takes to learn a shot.
   - **Next shot** (`cpt_practice_mode`), without a plan: play the same shot, the next one, a random one, or
     the ones you miss more often. **Tries per shot** sets how often you play a shot before it changes.
+  - **Paths while frozen on a shot** (`cpt_path_nose`, `cpt_path_ball`, `cpt_path_car`, all off by default) show where the nose
+    turns to and where the ball and the car go when you resume, with gravity but without inputs or touches.
   - **Every try**: load the next try after a goal or a save, or when the ball lands (both off by default), with an optional
     **countdown**. A save ends 2 seconds after your first touch, or right away if the ball goes in.
     **Wait after a goal** (`cpt_goal_delay`, 0 to 4 seconds in steps of a half, 0.5 by default) leaves time to see the goal explosion. The game starts over

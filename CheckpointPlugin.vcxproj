@@ -175,6 +175,7 @@
     <ClInclude Include="ShotPacks.h" />
     <ClInclude Include="BuiltInPacks.h" />
     <ClInclude Include="FlipStatus.h" />
+    <ClInclude Include="FuturePath.h" />
     <ClInclude Include="PhysicsInputPairing.h" />
     <ClInclude Include="HistoryTimeline.h" />
     <ClInclude Include="DodgeHistory.h" />
