@@ -705,7 +705,7 @@ void SettingsMenu::presetRows(SettingsMenuHost& host, bool opened, const std::st
 			ImGui::PushID(title.c_str());
 			const bool above = block && title == onlyOpen && ImGui::GetCursorPosY() < ImGui::GetScrollY();
 			const bool shown = ImGui::CollapsingHeader((title + " (" + std::to_string(presets.size()) + ")###block").c_str());
-			if (fresh && shown) { // Not yet in the first moment that the list opens.
+			if (fresh && shown && !opened) { // The list appears twice, and starts over the second time.
 				showBlock.clear();
 				nextOnly = one ? title : "";
 				ImGui::SetScrollHereY(0.5f);
