@@ -41,7 +41,13 @@ void CheckpointPlugin::registerPracticeCVars() {
 			}
 		});
 	}
-	intvar("cpt_goal_wait", "Seconds between a goal and the next try, if that loads by itself. Freeplay only", &goalWait, 0, 0, 4);
+	{
+		auto cv = cvarManager->registerCvar("cpt_goal_delay", "0.5", "Seconds between a goal and the next try, if that loads by itself. Freeplay only", true, true, 0, true, 4);
+		cv.addOnValueChanged([this](std::string, CVarWrapper now) {
+			goalWait = std::min(std::max(now.getFloatValue(), 0.0f), 4.0f);
+		});
+		cv.notify();
+	}
 	intvar("cpt_countdown", "Seconds to count down before a shot starts, 0 = off", &countdownSeconds, 0, 0, 5);
 	boolvar("cpt_track_goals", "Count tries and goals for each saved checkpoint in Freeplay", &trackGoals, true);
 	boolvar("cpt_show_ghost", "Show the path of your fastest goal for each checkpoint", &showGhost);
@@ -56,7 +62,7 @@ void CheckpointPlugin::registerPracticeCVars() {
 		});
 	}
 	intvar("cpt_corner", "Text in the corner while frozen: 0 = everything, 1 = only the shot number, 2 = nothing", &cornerShow, 0, 0, 2);
-	intvar("cpt_corner_pack", "Name of the shot pack above the shot number: 0 = during a training, 1 = always, 2 = never", &cornerPack, 0, 0, 2);
+	intvar("cpt_corner_pack", "Name of the shot pack above the shot number: 0 = always, 1 = during a training, 2 = never", &cornerPack, 0, 0, 2);
 	intvar("cpt_corner_size", "Size of the corner text in percent", &cornerSize, 100, 50, 150);
 	intvar("cpt_corner_x", "Position of the corner text from the left, in percent of the screen", &cornerX, 80, 0, 95);
 	intvar("cpt_corner_y", "Position of the corner text from the top, in percent of the screen", &cornerY, 1, 0, 90);

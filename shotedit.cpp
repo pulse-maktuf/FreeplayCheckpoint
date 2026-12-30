@@ -124,6 +124,37 @@ void CheckpointPlugin::mirrorShotEdit() {
 	showShotEdit();
 }
 
+// The saved shot that is on screen or being changed. As many as there are shots if it isn't one.
+size_t CheckpointPlugin::ratedShot() {
+	const size_t i = editingShot() ? editedShot() : rewindMode && rewindState.atCheckpoint ? curCheckpoint : checkpoints.size();
+	return i < checkpoints.size() && i < shotInfo.size() ? copyOf(i) : checkpoints.size();
+}
+
+// Easy, medium, hard or nothing. It says something about the shot and doesn't change it, so
+// there is nothing to save or undo. Varied copies stay the same as their exact shot.
+void CheckpointPlugin::rateShot(int by) {
+	const size_t shot = ratedShot();
+	if (shot >= checkpoints.size()) {
+		return;
+	}
+	const int level = (ShotTags::DifficultyOf(ShotTags::Split(shotInfo[shot].tags)) + 1 + (by < 0 ? 3 : 1)) % 4 - 1;
+	for (size_t i = 0; i < checkpoints.size() && i < shotInfo.size(); i++) {
+		if (copyOf(i) != shot) {
+			continue;
+		}
+		auto tags = ShotTags::Split(shotInfo[i].tags);
+		for (const char* d : ShotTags::Difficulty) {
+			ShotTags::Remove(tags, d);
+		}
+		if (level >= 0) {
+			ShotTags::Add(tags, ShotTags::Difficulty[level]);
+		}
+		shotInfo[i].tags = ShotInfoStore::CleanName(ShotTags::Join(tags), ShotInfoStore::MaxNote);
+	}
+	infoRevision++;
+	infoChanged = true;
+}
+
 void CheckpointPlugin::changeShotType() {
 	beginShotEdit();
 	shotChange.save = !shotChange.save;

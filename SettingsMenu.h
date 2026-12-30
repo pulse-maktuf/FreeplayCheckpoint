@@ -326,6 +326,7 @@ private:
 
 	void checkbox(SettingsMenuHost& host, const char* label, const char* cvar, const char* help);
 	void slider(SettingsMenuHost& host, const char* label, const char* cvar, int min, int max, const char* format, const char* help, bool offWhenZero = false);
+	void halfSlider(SettingsMenuHost& host, const char* label, const char* cvar, int max, const char* help);
 	void rangeSlider(SettingsMenuHost& host, const char* label, const char* cvar, float max, const char* help);
 
 	SettingsMenuState state;

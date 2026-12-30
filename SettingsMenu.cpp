@@ -238,6 +238,23 @@ void SettingsMenu::slider(SettingsMenuHost& host, const char* label, const char*
 	helpMarker(help);
 }
 
+// Seconds in steps of a half.
+void SettingsMenu::halfSlider(SettingsMenuHost& host, const char* label, const char* cvar, int max, const char* help) {
+	float value = activeSlider == cvar ? sliderValue[0] : std::strtof(host.menuGet(cvar).c_str(), nullptr);
+	ImGui::SetNextItemWidth(ImGui::GetFontSize() * 15.0f);
+	if (ImGui::SliderFloat(label, &value, 0.0f, static_cast<float>(max), "%.1f seconds")) {
+		activeSlider = cvar;
+		sliderValue[0] = std::floor(std::min(std::max(value, 0.0f), static_cast<float>(max)) * 2 + 0.5f) / 2;
+	}
+	if (activeSlider == cvar && !ImGui::IsItemActive()) {
+		char text[16];
+		std::snprintf(text, sizeof(text), "%.1f", sliderValue[0]);
+		host.menuSet(cvar, text);
+		activeSlider.clear();
+	}
+	helpMarker(help);
+}
+
 // The value is a single number or "(from, to)", which picks a random number
 // in between each time.
 void SettingsMenu::rangeSlider(SettingsMenuHost& host, const char* label, const char* cvar, float max, const char* help) {
@@ -1587,7 +1604,7 @@ void SettingsMenu::shotsTab(SettingsMenuHost& host) {
 		tooltip(added ? "Deletes only the varied copies and keeps your exact shots.\nYou can bring them back with Undo delete." : "Turns the variation off for good. The shots stay.");
 	}
 	ImGui::BeginChild("shots", ImVec2(0, font * 22.0f), true);
-	const float widths[] = {font * 6.5f, font * 13.0f, font * 4.0f, font * 6.0f, font * 8.0f, font * 6.0f, font * 6.0f, font * 4.0f};
+	const float widths[] = {font * 6.5f, font * 10.6f, font * 5.7f, font * 3.6f, font * 5.7f, font * 7.0f, font * 5.3f, font * 6.1f, font * 3.6f};
 	const bool scores = toInt(host.menuGet("cpt_track_goals")) != 0 || toInt(host.menuGet("cpt_practice_mode")) == 3 || mastery > 0;
 	auto cell = [&widths](int column) {
 		float x = 0;
@@ -1598,19 +1615,21 @@ void SettingsMenu::shotsTab(SettingsMenuHost& host) {
 	};
 	ImGui::TextDisabled("Shot");
 	cell(1); ImGui::TextDisabled("Name or ball");
-	cell(2); ImGui::TextDisabled("Type");
+	cell(2); ImGui::TextDisabled("Difficulty");
+	tooltip("Easy, medium or hard. Trainings use it to pick your shots.\nClick it again to take it off. On a selected shot, it changes all the selected ones.");
+	cell(3); ImGui::TextDisabled("Type");
 	tooltip("Click it to switch. With Save, touch the ball and keep it out for 2 seconds. A goal counts as a miss.");
-	cell(3); ImGui::TextDisabled("Ball speed");
-	cell(4); ImGui::TextDisabled("Boost");
+	cell(4); ImGui::TextDisabled("Ball speed");
+	cell(5); ImGui::TextDisabled("Boost");
 	helpMarker("How much boost you start the shot with. Drag, or hold Ctrl and click to type a number.\n"
 		"Only matters if boost is limited in Freeplay. With unlimited boost you never run out.");
-	cell(5); ImGui::TextDisabled("Flip");
+	cell(6); ImGui::TextDisabled("Flip");
 	helpMarker("On: you start the shot with a flip, like after a flip reset, with no time limit.\n"
 		"Off: you start without one. You still get it back by touching the ground or the ball with all four wheels.\n"
 		"A time next to it means you had already jumped when you saved the shot, so the flip runs out after that long.\n"
 		"Turn it off and on again to remove the time limit.");
 	if (scores) {
-		cell(6);
+		cell(7);
 		ImGui::TextDisabled("Score");
 		tooltip(mastery > 0 ? "Your last 10 tries. Point at a score to see all of them." : "Goals out of tries, or saves out of tries.");
 	}
@@ -1634,33 +1653,51 @@ void SettingsMenu::shotsTab(SettingsMenuHost& host) {
 			}
 			cell(1);
 			const int difficulty = shot.tags.empty() ? -1 : ShotTags::DifficultyOf(ShotTags::Split(shot.tags));
-			if (difficulty >= 0) { // A green, yellow or red dot.
-				const ImVec2 at = ImGui::GetCursorScreenPos();
-				ImGui::GetWindowDrawList()->AddCircleFilled(ImVec2(at.x + font * 0.3f, at.y + ImGui::GetFrameHeight() * 0.5f), font * 0.28f,
-					ImGui::GetColorU32(DIFFICULTY[difficulty]), 12);
-				ImGui::SetCursorPosX(ImGui::GetCursorPosX() + font * 0.9f);
-			}
 			if (shot.name.empty()) {
 				ImGui::TextDisabled("%s", shot.ball.c_str());
 			} else {
 				const ImVec2 at = ImGui::GetCursorScreenPos(); // Long names must not run into the next column.
-				ImGui::PushClipRect(at, ImVec2(at.x + widths[1] - font * (difficulty >= 0 ? 1.4f : 0.5f), at.y + ImGui::GetFrameHeight()), true);
+				ImGui::PushClipRect(at, ImVec2(at.x + widths[1] - font * 0.5f, at.y + ImGui::GetFrameHeight()), true);
 				ImGui::TextUnformatted(shot.name.c_str());
 				ImGui::PopClipRect();
 			}
 			shotPicture(shot, row, mastery);
 			cell(2);
+			for (int level = 0; level < 3; level++) {
+				const ImVec4& lit = DIFFICULTY[level];
+				const float dim = level == difficulty ? 1.0f : 0.3f;
+				if (level > 0) {
+					ImGui::SameLine(0, font * 0.15f);
+				}
+				ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(lit.x * dim, lit.y * dim, lit.z * dim, 1.0f));
+				ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(lit.x * 0.8f, lit.y * 0.8f, lit.z * 0.8f, 1.0f));
+				ImGui::PushStyleColor(ImGuiCol_ButtonActive, lit);
+				ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(0, ImGui::GetStyle().FramePadding.y));
+				static const char* letters[] = {"E##level", "M##level", "H##level"};
+				if (ImGui::Button(letters[level], ImVec2(font * 1.6f, 0))) {
+					const ShotSelection these = selected[i] ? selection : ShotSelection{state.shotsRevision, {i}};
+					if (level == difficulty) {
+						host.menuTagShots(these, {ShotTags::Difficulty[level]}, {});
+					} else {
+						host.menuTagShots(these, {}, {ShotTags::Difficulty[level]});
+					}
+				}
+				ImGui::PopStyleVar();
+				ImGui::PopStyleColor(3);
+				tooltip(ShotTags::Difficulty[level]);
+			}
+			cell(3);
 			ImGui::PushStyleColor(ImGuiCol_Button, shot.save ? ImVec4(0.65f, 0.40f, 0.10f, 1.0f) : ImGui::GetStyleColorVec4(ImGuiCol_Button));
 			if (ImGui::Button(shot.save ? "Save" : "Shot")) {
 				host.menuSetShotType({state.shotsRevision, {i}}, !shot.save);
 			}
 			ImGui::PopStyleColor();
 			tooltip(shot.save ? "A goal counts as a miss. Click to make it a shot." : "A goal counts as a success. Click to make it a save.");
-			cell(3); ImGui::Text("%d km/h", shot.ballSpeed);
-			cell(4);
+			cell(4); ImGui::Text("%d km/h", shot.ballSpeed);
+			cell(5);
 			ImGui::PushItemFlag(ImGuiItemFlags_Disabled, busy);
 			int boost = boostRow == row ? boostValue : shot.boost;
-			ImGui::SetNextItemWidth(widths[4] - font);
+			ImGui::SetNextItemWidth(widths[5] - font);
 			if (ImGui::SliderInt("##boost", &boost, 0, 100)) {
 				boostRow = row;
 				boostValue = std::min(std::max(boost, 0), 100);
@@ -1677,7 +1714,7 @@ void SettingsMenu::shotsTab(SettingsMenuHost& host) {
 					}
 				}
 			}
-			cell(5);
+			cell(6);
 			bool flip = shot.flip;
 			if (ImGui::Checkbox("##flip", &flip)) {
 				host.menuSetShotFlip({state.shotsRevision, {i}}, flip);
@@ -1689,16 +1726,16 @@ void SettingsMenu::shotsTab(SettingsMenuHost& host) {
 				ImGui::TextDisabled("%.1f s", shot.flipSeconds);
 			}
 			if (scores && shot.tries > 0) {
-				cell(6);
+				cell(7);
 				const char* word = shot.save ? "saves" : "goals";
 				ImGui::Text("%d/%d %s", mastery > 0 ? shot.recentGoals : shot.goals, mastery > 0 ? std::min(shot.tries, 10) : shot.tries, word);
 				tooltip(("In total: " + std::to_string(shot.goals) + " " + word + " in " + std::to_string(shot.tries) + " tries").c_str());
 			}
-			cell(7);
+			cell(8);
 			if (ImGui::Button("Go to")) {
 				host.menuGoToShot({state.shotsRevision, {i}});
 			}
-			cell(8);
+			cell(9);
 			if (row == state.shotOnScreen) {
 				ImGui::TextColored(GOOD, "On screen");
 			} else if (shot.skipped) {
@@ -4100,7 +4137,7 @@ void SettingsMenu::trainingTab(SettingsMenuHost& host) {
 			"Loads the next try when you score. For shots marked as Save, 2 seconds after your first touch,\nor right away if the ball goes in. Without a touch it doesn't count. Freeplay only.");
 		if (toInt(host.menuGet("cpt_reset_on_goal")) != 0) {
 			ImGui::Indent();
-			slider(host, "Wait after a goal", "cpt_goal_wait", 0, 4, "%d seconds",
+			halfSlider(host, "Wait after a goal", "cpt_goal_delay", 4,
 				"0 loads the next try right away, before the goal explosion.\nWith more, you see the explosion first. The game itself starts over about 3 seconds after\nan explosion, so then your next try loads at that moment at the latest.");
 			ImGui::Unindent();
 		}
@@ -4131,7 +4168,7 @@ void SettingsMenu::settingsTab(SettingsMenuHost& host) {
 			host.menuSet("cpt_corner", std::to_string(picked));
 		}
 		if (show == 0) {
-			const int pack = combo("Name of the shot pack", {"Only during a training", "Always", "Never"},
+			const int pack = combo("Name of the shot pack", {"Always", "Only during a training", "Never"},
 				std::min(std::max(toInt(host.menuGet("cpt_corner_pack")), 0), 2), "Above the shot number, so you know which shot pack this shot is from.");
 			if (pack >= 0) {
 				host.menuSet("cpt_corner_pack", std::to_string(pack));

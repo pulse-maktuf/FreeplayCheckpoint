@@ -115,8 +115,8 @@ Point at the `(?)` next to a setting to see what it does.
   - Select shots to edit, reorder, lock, copy, move or delete them together. Point at a shot's name to see
     where it starts. **Move to** takes them out of this shot pack, **Copy to** leaves them here too.
   - **Edit**: name, a note that shows on screen while the shot is frozen, type, boost and flip, or mirror left
-    to right. Click tags to add them, or type your own. Easy, medium and hard also show as a colored dot in the
-    list. With several shots, only the tags you add or remove change.
+    to right. Click tags to add them, or type your own. Easy, medium and hard also have their own
+    buttons (E, M, H) in the list, and a line in **Edit this shot**. With several shots, only the tags you add or remove change.
   - **Practice**: play only the selected shots, or skip them. Previous and next then only go through the shots you
     practice, and **Practice all shots** brings back the others.
   - **Varied shots** shows up in shot packs that have shots with a different start. Turn it off to play only the exact
@@ -175,9 +175,9 @@ Point at the `(?)` next to a setting to see what it does.
   - **Training settings** has the options below, and how many goals it takes to learn a shot.
   - **Next shot** (`cpt_practice_mode`), without a plan: play the same shot, the next one, a random one, or
     the ones you miss more often. **Tries per shot** sets how often you play a shot before it changes.
-  - **Every try**: load the next try after a goal or a save, or when the ball lands, with an optional
+  - **Every try**: load the next try after a goal or a save, or when the ball lands (both off by default), with an optional
     **countdown**. A save ends 2 seconds after your first touch, or right away if the ball goes in.
-    **Wait after a goal** (`cpt_goal_wait`, 0 to 4 seconds) leaves time to see the goal explosion. The game starts over
+    **Wait after a goal** (`cpt_goal_delay`, 0 to 4 seconds in steps of a half, 0.5 by default) leaves time to see the goal explosion. The game starts over
     by itself about 3 seconds after an explosion, so the next try loads then at the latest.
   - To vary only some shots, select them on the **Shots** tab and use **Edit... > Variation**. The car is then turned
     on every try, and stands a bit to the side and back. The ball stays the same. You can change the
@@ -202,7 +202,7 @@ Point at the `(?)` next to a setting to see what it does.
   - **Refill boost pads when loading a shot**: respawns field boost pads in Freeplay.
     The car's recorded boost amount is still restored (`cpt_respawn_boost_on_checkpoint`).
   - **Text on screen**: what the corner text, the messages and the plan panel show, their size and their place.
-    During a training, the corner text also has the name of the shot pack that the shot is from (`cpt_corner_pack`).
+    The corner text also has the name of the shot pack that the shot is from: always, only during a training, or never (`cpt_corner_pack`).
   - **Messages on screen** (`cpt_message_x`, `cpt_message_y`): moves the messages, for example when a controller overlay is in the way.
   - Rewind length.
   - **Advanced**: recording detail, active-dodge restore and debugging tools.

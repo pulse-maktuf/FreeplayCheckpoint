@@ -288,7 +288,7 @@ private:
 	void renderFlipStatus(CanvasWrapper canvas, Vector2 at, float scale);
 	void renderCorner(CanvasWrapper canvas);
 	int cornerShow = 0;
-	int cornerPack = 0; // Name of the shot pack: 0 = during a training, 1 = always, 2 = never.
+	int cornerPack = 0; // Name of the shot pack: 0 = always, 1 = during a training, 2 = never.
 	int cornerSize = 100;
 	int cornerX = 80;
 	int cornerY = 1;
@@ -414,7 +414,7 @@ private:
 	bool planClockStopped = false; // Also while the quick menu is open.
 	NextTryTimer nextTry;
 	BallWatch ballWatch;
-	int goalWait = 0; // Seconds.
+	float goalWait = 0.5f; // Seconds.
 	double pausedSince = 0;
 	bool resumePlan();
 	void packRound();
@@ -471,7 +471,7 @@ private:
 	enum class QuickMenuItem { Block, Preset, Moment, NextShot, Varied, Tries, Skip, Type, SkipStep, Mirror, Variation, BallLands, Plan,
 		Training, TrainKind, TrainWhat, TrainShots, TrainLevel, TrainMinutes, TrainStart,
 		AfterGoal, ToFreeplay,
-		Edit, BallRight, BallAway, BallUp, BallSpeed, Boost, Flip, SwapSides, SaveEdit, SaveNew, UndoEdit, Back };
+		Edit, Difficulty, BallRight, BallAway, BallUp, BallSpeed, Boost, Flip, SwapSides, SaveEdit, SaveNew, UndoEdit, Back };
 	struct QuickMenuRow {
 		QuickMenuItem item;
 		std::string label;
@@ -504,7 +504,6 @@ private:
 	std::vector<std::string> quickMenuHints();
 	void quickMenuEdit(QuickMenuItem item, int by);
 	void openTrainingPage();
-	int firstQuick() const;
 	void quickMenuTrain(QuickMenuItem item, int by);
 	std::vector<std::string> favoritePresets();
 	Trainer::Quick quickTraining();
@@ -525,6 +524,8 @@ private:
 	} shotChange;
 	bool editingShot();
 	size_t editedShot();
+	size_t ratedShot();
+	void rateShot(int by);
 	void beginShotEdit();
 	void showShotEdit();
 	void moveBall(int right, int away, int up);

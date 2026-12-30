@@ -106,6 +106,11 @@ std::vector<CheckpointPlugin::QuickMenuRow> CheckpointPlugin::quickMenuRows() {
 		rows.push_back({QuickMenuItem::Back, "Back", "Quick menu"});
 		const bool save = changed ? shotChange.save : rewindState.atCheckpoint && curCheckpoint < shotInfo.size() && shotInfo[curCheckpoint].save;
 		rows.push_back({QuickMenuItem::Type, "This one is a", save ? "Save" : "Shot"});
+		const size_t rated = ratedShot();
+		if (rated < checkpoints.size()) {
+			const int level = ShotTags::DifficultyOf(ShotTags::Split(shotInfo[rated].tags));
+			rows.push_back({QuickMenuItem::Difficulty, "Difficulty", level < 0 ? "Not set" : ShotTags::Difficulty[level]});
+		}
 		rows.push_back({QuickMenuItem::BallRight, "Ball left / right", BallNudge::Offset(steps(shotChange.moved.right), "left", "right")});
 		rows.push_back({QuickMenuItem::BallAway, "Ball near / far", BallNudge::Offset(steps(shotChange.moved.away), "nearer", "further")});
 		rows.push_back({QuickMenuItem::BallUp, "Ball height", BallNudge::Offset(steps(shotChange.moved.up), "lower", "higher")});
@@ -130,7 +135,7 @@ std::vector<CheckpointPlugin::QuickMenuRow> CheckpointPlugin::quickMenuRows() {
 		const bool several = quickMenu.what < 0; // The ones picked together in the settings.
 		const int shots = quickMenu.what == QuickTraining::New ? counts.fresh : quickMenu.what == QuickTraining::Inconsistent ? counts.inconsistent : counts.all();
 		rows.push_back({QuickMenuItem::Back, "Back", "Quick menu"});
-		rows.push_back({QuickMenuItem::TrainKind, "Training", plan ? "My plans" : "Quick training"});
+		rows.push_back({QuickMenuItem::TrainKind, "Training plan", plan ? "My plans" : "Quick training"});
 		rows.push_back({QuickMenuItem::TrainWhat, plan ? "Plan" : "What", plan ? trainer.plans[quickMenu.what - QuickTraining::TYPES].name :
 			several ? QuickTraining::Make(trainer.quick, counts).name :
 			QuickTraining::Name(quickMenu.what) + std::string(" (") + std::to_string(shots) + ")"});
@@ -205,6 +210,7 @@ void CheckpointPlugin::quickMenuEdit(QuickMenuItem item, int by) {
 	QuickMenuItem next = item;
 	switch (item) {
 	case QuickMenuItem::Type: changeShotType(); break;
+	case QuickMenuItem::Difficulty: rateShot(by); break;
 	case QuickMenuItem::BallRight: moveBall(by, 0, 0); break;
 	case QuickMenuItem::BallAway: moveBall(0, by, 0); break;
 	case QuickMenuItem::BallUp: moveBall(0, 0, by); break;
@@ -261,20 +267,15 @@ Trainer::Quick CheckpointPlugin::quickTraining() {
 	return quick;
 }
 
+// Always starts with the same choices, so you know what you get without reading them.
 void CheckpointPlugin::openTrainingPage() {
 	quickMenu.training = true;
 	quickMenu.row = 0; // On Back, like the page for changing the shot.
-	quickMenu.minutes = trainer.quick.minutes;
-	quickMenu.cap = trainer.quick.cap;
-	quickMenu.from = trainer.quick.packs.empty() && trainer.quick.tags.empty() ? 1 : 0;
+	quickMenu.what = QuickTraining::Full;
+	quickMenu.minutes = 15;
+	quickMenu.cap = 2;
+	quickMenu.from = 3; // All shot packs.
 	quickMenu.counts = countQuick(quickTraining());
-	const bool plan = !trainer.quick.last && trainer.plan < trainer.plans.size() && !trainer.plans[trainer.plan].steps.empty();
-	quickMenu.what = plan ? QuickTraining::TYPES + static_cast<int>(trainer.plan) : firstQuick();
-}
-
-// The quick training that was picked last.
-int CheckpointPlugin::firstQuick() const {
-	return !trainer.quick.then.empty() ? -1 : trainer.quick.type >= 0 ? trainer.quick.type : QuickTraining::Suggested(quickMenu.counts);
 }
 
 void CheckpointPlugin::quickMenuTrain(QuickMenuItem item, int by) {
@@ -287,8 +288,7 @@ void CheckpointPlugin::quickMenuTrain(QuickMenuItem item, int by) {
 	const bool plan = quickMenu.what >= QuickTraining::TYPES;
 	if (item == QuickMenuItem::TrainKind) {
 		if (plan) {
-			quickMenu.what = firstQuick();
-			quickMenu.minutes = trainer.quick.minutes;
+			quickMenu.what = QuickTraining::Full;
 		} else if (plans.empty()) {
 			showNotice("You have no plans yet. Make one in the plugin menu, on the Training tab");
 		} else {

@@ -111,7 +111,7 @@ void CheckpointPlugin::onLoad()
 {
 	boolvar("cpt_clean_history", "If set, deletes history after the current point when exiting rewind mode", &deleteFutureHistory);
 
-	boolvar("cpt_reset_on_goal", "If set, restore last resumed checkpoint when scoring a goal", &resetOnGoal, true);
+	boolvar("cpt_reset_on_goal", "If set, restore last resumed checkpoint when scoring a goal", &resetOnGoal);
 	boolvar("cpt_reset_on_ball_ground", "If set, restore last resumed checkpoint when ball touches ground", &resetOnBallGround);
 	boolvar("cpt_next_instead_of_reset", "If set, load next checkpoint instead of resetting", &nextInsteadOfReset);
 
@@ -1794,9 +1794,9 @@ void CheckpointPlugin::renderCorner(CanvasWrapper canvas) {
 		loc.Y = below < screen.Y / 2 ? below : std::max(0, panel.y - static_cast<int>(95 * size + 100 * smallText));
 	}
 	const int line = static_cast<int>(20 * smallText);
-	const bool packName = cornerShow == 0 && rewindState.atCheckpoint && (cornerPack == 1 || (cornerPack == 0 && planRun.running()));
-	const int nameLine = static_cast<int>(25 * smallText);
-	const int nameY = std::max(0, loc.Y - nameLine);
+	const bool packName = cornerShow == 0 && rewindState.atCheckpoint && (cornerPack == 0 || (cornerPack == 1 && planRun.running()));
+	const int nameLine = static_cast<int>(17 * smallText);
+	const int nameY = std::max(static_cast<int>(screen.Y * 0.015f), loc.Y - nameLine); // Not at the very edge.
 	if (packName) {
 		loc.Y = nameY + nameLine; // Only moves down if there is no room above it.
 	}
