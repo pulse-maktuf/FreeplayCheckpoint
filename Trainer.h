@@ -10,6 +10,10 @@
 #include <vector>
 
 namespace Trainer {
+// What a step can say about sides. BothForSome: aerials and finishes on both sides, the rest as
+// saved. BothOrUsual: the rest follows the usual setting.
+enum Side { OneSide = 0, RandomSide = 1, BothForSome = 2, BothOrUsual = 3 };
+
 struct Step {
     std::string preset; // File name, "" for the shots missed this session.
     int mode = 1;       // Practice::Mode
@@ -19,7 +23,7 @@ struct Step {
     int learn = -1;    // Goals in the last 10 tries to learn a shot. 0 for never, -1 for the usual setting.
     std::string tags = {}; // Shots with these tags from every preset, then there is no preset.
     bool all = false; // They need all of the tags.
-    int mirror = -1; // Randomly mirror the shots: 0 no, 1 yes, -1 for the usual setting.
+    int mirror = -1; // See Side. -1 for the usual setting.
     int which = 0; // Practice::Which
     int vary = -1; // Training variance: 0 no, 1 small, 2 medium, 3 large, -1 for the usual setting.
     std::vector<std::string> packs = {}; // Several shot packs, then there is no preset. With tags, only their shots with those.
@@ -63,7 +67,6 @@ struct Quick {
     int cap = 2;     // Like in a step.
     int vary = -1;   // 0 for none, 1 for some, -1 for what suits the training.
     int mirror = -1; // The same.
-    int skill = 0;   // To focus on, 0 for the first one that has shots.
     bool every = false; // All shot packs were picked, so new ones join in.
 };
 
@@ -83,7 +86,7 @@ struct Data {
 
 inline constexpr std::size_t MaxSteps = 20;
 inline constexpr std::size_t MaxPlans = 20;
-inline constexpr int MaxQuick = 5; // The last kind of quick training.
+inline constexpr int MaxQuick = 4; // The last kind of quick training.
 inline constexpr std::size_t MaxPlanName = 40;
 inline constexpr std::size_t MaxAbout = 200;
 inline constexpr int MaxTimes = 20;
@@ -342,7 +345,6 @@ inline std::string Encode(const Data& data) {
         for (const auto& preset : data.quick.packs) out << "quickfrom " << preset << '\n';
         if (!data.quick.tags.empty()) out << "quickwith " << data.quick.tags << '\n';
         out << "quickhow " << data.quick.cap << ' ' << data.quick.vary << ' ' << data.quick.mirror << '\n';
-        if (data.quick.skill > 0) out << "quickskill " << data.quick.skill << '\n';
         if (data.quick.every) out << "quickall 1\n";
     }
     out << "use " << data.plan << '\n';
@@ -371,7 +373,7 @@ inline Data Decode(const std::string& text) {
             added = afterStep;
         } else if (kind == "mirror") {
             int mirror = 0;
-            if (afterStep && fields >> mirror) data.plans.back().steps.back().mirror = mirror != 0 ? 1 : 0;
+            if (afterStep && fields >> mirror) data.plans.back().steps.back().mirror = std::min(std::max(mirror, 0), int(BothOrUsual));
             added = afterStep;
         } else if (kind == "which") {
             int which = 0;
@@ -393,9 +395,6 @@ inline Data Decode(const std::string& text) {
             int tries = 0;
             if (afterStep && fields >> tries) data.plans.back().steps.back().tries = std::min(std::max(tries, 0), 20);
             added = afterStep;
-        } else if (kind == "quickskill") {
-            int skill = 0;
-            if (fields >> skill && skill > 0 && skill < Skills::Count) data.quick.skill = skill;
         } else if (kind == "quickall") {
             data.quick.every = true;
         } else if (kind == "from" || kind == "with") {

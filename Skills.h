@@ -23,6 +23,8 @@ inline int Single(int skills) {
     return None;
 }
 
+constexpr int NeedBothSides = (1 << Aerials) | (1 << Finishes);
+
 // Whether a word of the text starts like this one. Expects lower case, with single spaces instead of dashes.
 inline bool Has(const std::string& text, const char* word) {
     for (std::size_t at = text.find(word); at != std::string::npos; at = text.find(word, at + 1))

@@ -56,6 +56,7 @@ struct Shot {
     std::string preset;
     std::uint64_t key = 0;  // Fingerprint.
     std::size_t index = 0;  // Where it was in the preset. Checked before it is used.
+    bool both = false;      // For a skill that needs both sides.
 };
 
 struct List {
@@ -76,8 +77,9 @@ struct List {
     }
     static constexpr std::size_t WarmUp = 10; // Few enough to get the hang of them.
 
-    // The easiest third, and of those some that belong together: next to each other in their
-    // packs. Which ones depends on random, so it isn't the same warm-up every day.
+    // The easy ones, or the easiest third if there are hardly any. Of those
+    // some that belong together: next to each other in their packs. Which ones depends on
+    // random, so it isn't the same warm-up every day.
     void keepEasy(double random, std::size_t most = WarmUp) {
         std::vector<std::size_t> order(shots.size());
         std::vector<std::pair<int, double>> hard;
@@ -86,7 +88,8 @@ struct List {
             hard.push_back({Level(info[i].tags, shots[i].preset), Practice::Weight(info[i])});
         }
         std::stable_sort(order.begin(), order.end(), [&hard](std::size_t a, std::size_t b) { return hard[a] < hard[b]; });
-        order.resize(std::min(order.size(), std::max<std::size_t>(5, order.size() / 3)));
+        const auto easy = static_cast<std::size_t>(std::count_if(hard.begin(), hard.end(), [](const std::pair<int, double>& h) { return h.first == 0; }));
+        order.resize(easy > 2 ? easy : std::min(order.size(), std::max<std::size_t>(5, order.size() / 3)));
         std::sort(order.begin(), order.end());
         const std::size_t count = std::min(order.size(), most);
         const std::size_t first = static_cast<std::size_t>(random * static_cast<double>(order.size() - count + 1));

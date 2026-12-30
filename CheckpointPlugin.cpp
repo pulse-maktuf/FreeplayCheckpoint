@@ -1013,8 +1013,7 @@ void CheckpointPlugin::releaseShot() {
 }
 
 void CheckpointPlugin::loadCurCheckpoint() {
-	loadShot(mirrorsLoads() ? rand() % 2 == 0 :
-		curCheckpoint < shotInfo.size() && mirroredShots.count(shotInfo[curCheckpoint].id) > 0);
+	loadShot(otherSide());
 }
 
 // Loads the current shot, on its own side or on the other one.

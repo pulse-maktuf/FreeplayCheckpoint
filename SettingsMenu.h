@@ -301,7 +301,7 @@ private:
 	void planRunning(SettingsMenuHost& host);
 	void refreshShots(SettingsMenuHost& host);
 	void quickSection(SettingsMenuHost& host);
-	void shotPicker(SettingsMenuHost& host, std::vector<std::string>& packs, std::vector<std::string>& tags, float height, bool* all = nullptr, int* cap = nullptr);
+	bool shotPicker(SettingsMenuHost& host, std::vector<std::string>& packs, std::vector<std::string>& tags, float height, bool* all = nullptr, int* cap = nullptr);
 	void capPicker(int& cap, float width);
 	bool tagChips(std::vector<std::string>& picked, float right, const std::vector<std::string>* within = nullptr);
 	void setDraft(const Trainer::Plan& plan, const std::string& name);
@@ -444,6 +444,7 @@ private:
 	int listFrame = -10; // When the Training tab was last on screen.
 	std::vector<std::string> listPresets;
 	bool listUndo = false;
+	bool quickList = false; // Choosing shot packs, although all of them are selected.
 	bool quickNone = false; // Everything was unselected.
 	struct PlanUndo {
 		std::vector<Trainer::Plan> plans;

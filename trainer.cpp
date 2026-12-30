@@ -169,10 +169,30 @@ bool CheckpointPlugin::playingPack() const {
 	return planRun.step() < planSteps().size() && planSteps()[planRun.step()].pack();
 }
 
+// Whether the shot of this step is for a skill that needs both sides.
+bool CheckpointPlugin::needsBothSides() const {
+	return playingList() && !besideList && tagShots.at < tagShots.shots.size() && tagShots.shots[tagShots.at].both;
+}
+
+// How many tries this step wants for each side of its shot, or 0 for random sides.
+int CheckpointPlugin::triesEachSide() const {
+	const auto& step = planSteps()[planRun.step()];
+	return needsBothSides() && step.mirror >= Trainer::BothForSome ? step.tries : 0;
+}
+
+// The side for the next load.
+bool CheckpointPlugin::otherSide() const {
+	if (const int tries = playingList() ? triesEachSide() : 0) {
+		return triesAtShot >= tries;
+	}
+	return mirrorsLoads() ? rand() % 2 == 0 : curCheckpoint < shotInfo.size() && mirroredShots.count(shotInfo[curCheckpoint].id) > 0;
+}
+
 // A step of a plan can have its own choice.
 bool CheckpointPlugin::mirrorsLoads() const {
 	if (planRun.running() && planRun.step() < planSteps().size() && !playingPack() && planSteps()[planRun.step()].mirror >= 0) {
-		return planSteps()[planRun.step()].mirror == 1;
+		const int side = planSteps()[planRun.step()].mirror;
+		return side == Trainer::RandomSide || (side >= Trainer::BothForSome && needsBothSides()) || (side == Trainer::BothOrUsual && mirrorLoads);
 	}
 	return mirrorLoads;
 }
@@ -201,7 +221,7 @@ bool CheckpointPlugin::beginStep(size_t from) {
 		} else if (step.listed()) {
 			tagShots = i < stepShots.size() ? stepShots[i] : findShots(step);
 			tagShots.keep(static_cast<Practice::Which>(step.which), rand() / (RAND_MAX + 1.0),
-				step.skills != 0 || step.tries > 1 ? 6 : TagShots::List::WarmUp); // Few, to play each of them often.
+				step.tries > 1 ? 6 : TagShots::List::WarmUp); // Few, to play each of them often.
 			if (tagShots.empty()) {
 				continue;
 			}
@@ -356,15 +376,17 @@ TagShots::List CheckpointPlugin::findShots(const Trainer::Step& step) {
 				exact.insert(shot.first);
 			}
 		}
+		const std::string packName = QuickTraining::PackName(preset), block = presetBlock(preset);
 		for (size_t i = 0; i < shots.size(); i++) {
 			const auto& info = shots[i].second;
 			if ((!variedShots || step.vary == 0) && info.vary > 0 && exact.count(shots[i].first) > 0) {
 				continue; // A varied copy, and those are off.
 			}
+			const int skills = info.skip ? 0 : Skills::Of(ShotTags::Split(info.tags), packName, block);
 			if (!info.skip && (wanted.empty() || (!info.tags.empty() && TagShots::Match(ShotTags::Split(info.tags), wanted, step.all))) &&
 				(step.cap >= 2 || TagShots::Level(info.tags, preset) <= step.cap) &&
-				(step.skills == 0 || (Skills::Of(ShotTags::Split(info.tags), QuickTraining::PackName(preset), presetBlock(preset)) & step.skills) != 0)) {
-				found.add({preset, shots[i].first, i}, info);
+				(step.skills == 0 || (skills & step.skills) != 0)) {
+				found.add({preset, shots[i].first, i, (skills & Skills::NeedBothSides) != 0}, info);
 			}
 		}
 	}
@@ -490,7 +512,7 @@ bool CheckpointPlugin::goToTagShot() {
 // For a step with tags: the next shot, picked the way the step says.
 bool CheckpointPlugin::pickTagShot() {
 	const auto& step = planSteps()[planRun.step()];
-	const bool next = tagShots.fresh || triesAtShot >= std::max(step.tries, triesPerShot) || learnedShot;
+	const bool next = tagShots.fresh || triesAtShot >= std::max(std::max(step.tries, triesEachSide() * 2), triesPerShot) || learnedShot;
 	if (next && (step.mode != Practice::SameShot || tagShots.fresh || learnedShot)) {
 		const auto mode = step.mode == Practice::SameShot ? Practice::InOrder : static_cast<Practice::Mode>(step.mode);
 		tagShots.next(mode, rand() / (RAND_MAX + 1.0), planMastery());

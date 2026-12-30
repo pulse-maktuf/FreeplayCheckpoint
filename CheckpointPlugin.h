@@ -415,6 +415,9 @@ private:
 	bool playingFinisher() const;
 	bool playingPack() const;
 	bool mirrorsLoads() const;
+	bool needsBothSides() const;
+	int triesEachSide() const;
+	bool otherSide() const;
 	std::string stepMessage() const;
 	std::string planTimeLeft() const;
 	void afterStep();
@@ -519,7 +522,7 @@ private:
 	bool quickMenuEnabled();
 	bool packMenuUsed = false; // In this training pack.
 	enum class QuickMenuItem { Block, Preset, Moment, NextShot, Varied, Tries, Skip, Move, SkipStep, Mirror, Variation, BallLands, Plan,
-		Training, TrainKind, TrainWhat, TrainShots, TrainSkill, TrainLevel, TrainMinutes, TrainStart,
+		Training, TrainKind, TrainWhat, TrainShots, TrainLevel, TrainMinutes, TrainStart,
 		AfterGoal, ToFreeplay,
 		Edit, Difficulty, MoveRight, MoveAway, MoveUp, Turn, BallSpeed, Boost, Flip, SwapSides, SaveEdit, SaveNew, UndoEdit, Back };
 	struct QuickMenuRow {
@@ -536,7 +539,6 @@ private:
 		int what = 0; // QuickTraining::Type, and after those the plans. -1 for several types together.
 		int from = 0; // Where a quick training gets its shots. See quickTraining().
 		int minutes = 15;
-		int skill = 0; // To focus on. See Skills.h.
 		QuickTraining::Counts counts; // Of those shots.
 		int cap = 2; // The hardest ones to play.
 		bool sure = false; // Pressed once on the practice plan.
@@ -562,7 +564,6 @@ private:
 	std::vector<int> trainingKinds();
 	int nextSource(int by);
 	int nextMinutes(int by);
-	int nextSkill(int by);
 	void quickMenuEdit(QuickMenuItem item, int by);
 	void openTrainingPage();
 	void quickMenuTrain(QuickMenuItem item, int by);

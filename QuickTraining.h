@@ -8,11 +8,11 @@
 #include <string>
 
 namespace QuickTraining {
-enum Type { New = 0, Inconsistent = 1, Mix = 2, Full = 3, WarmUp = 4, Focus = 5 };
-constexpr int TYPES = 6;
+enum Type { New = 0, Inconsistent = 1, Mix = 2, Full = 3, WarmUp = 4 };
+constexpr int TYPES = 5;
 constexpr int MINUTES[] = {10, 15, 25, 40};
-constexpr int ORDER[TYPES] = {WarmUp, Full, Focus, Inconsistent, Mix, New}; // As they are listed. The numbers above are saved.
-constexpr int NEEDS[TYPES] = {3, 2, 1, 10, 10, 5}; // Minutes, for all of its steps.
+constexpr int ORDER[TYPES] = {WarmUp, Full, New, Mix, Inconsistent}; // As they are listed. The numbers above are saved.
+constexpr int NEEDS[TYPES] = {3, 2, 1, 10, 10}; // Minutes, for all of its steps.
 constexpr const char* PackCode = "5C28-1573-38E6-C10C"; // A training pack of the game, with all kinds of hard shots.
 constexpr const char* PackTitle = "Maktuf's warmup";
 
@@ -61,12 +61,12 @@ inline std::vector<int> Share(const std::vector<int>& types, int minutes) {
 }
 
 inline const char* Name(int type) {
-    constexpr const char* names[TYPES] = {"New shots", "Inconsistent shots", "Mix", "Full session", "Warm-up", "Focus"};
+    constexpr const char* names[TYPES] = {"New shots", "Inconsistent shots", "Mix", "Full session", "Warm-up"};
     return names[type < 0 || type >= TYPES ? Full : type];
 }
 inline const char* About(int type) {
     constexpr const char* texts[TYPES] = {"Shots you have never trained", "Shots you often miss",
-        "Random shots from everything you pick", "From easy to hard, with more variation at the end", "Easy shots first, then harder ones", "One skill only"};
+        "Random shots from everything you pick", "From easy to hard, with more variation at the end", "Easy shots first, then harder ones"};
     return texts[type < 0 || type >= TYPES ? Full : type];
 }
 inline const char* WhichName(int which) {
@@ -93,36 +93,23 @@ struct Counts {
     void add(Practice::Which kind) {
         ++(kind == Practice::NewShots ? fresh : kind == Practice::KnownShots ? known : inconsistent);
     }
-    int skill[Skills::Count] = {};  // Shots for each skill. One shot can be for several.
-    int basic[Skills::Count] = {};  // Those that are easy or medium,
-    int harder[Skills::Count] = {}; // and those that are medium or hard.
-    int turn = 0; // Changes every day, for the skills of the warm-up.
+    int skill[Skills::Count] = {}; // Shots for each skill that aren't hard. One shot can be for several.
+    int soft = 0; // All that aren't hard.
+    int turn = 0; // Changes every day, for the skills of the basics.
     void add(Practice::Which kind, int skills, int level) {
         add(kind);
-        for (int i = 1; i < Skills::Count; ++i) {
-            if (!(skills & Skills::Bit(i))) continue;
-            ++skill[i];
-            if (level < 2) ++basic[i];
-            if (level > 0) ++harder[i];
-        }
+        if (level > 1) return;
+        ++soft;
+        for (int i = 1; i < Skills::Count; ++i) if (skills & Skills::Bit(i)) ++skill[i];
     }
 };
 
 // What to start with if the player never chose. It fits everybody.
 inline int Suggested() { return Full; }
 
-// The skill to focus on: the chosen one, or the first one that has shots.
-inline int FocusOn(const Trainer::Quick& quick, const Counts& shots) {
-    if (quick.skill > 0 && quick.skill < Skills::Count && shots.skill[quick.skill] > 0) return quick.skill;
-    for (int i = 1; i < Skills::Count; ++i) if (shots.skill[i] > 0) return i;
-    return Skills::None;
-}
-
 // Inconsistent shots can also come from what is trained before them.
 inline bool CanStart(const Trainer::Quick& quick, const Counts& shots) {
-    const auto types = Types(quick);
-    return shots.all() > 0 && (quick.type != Inconsistent || shots.inconsistent > 0) &&
-        (!Has(types, Focus) || FocusOn(quick, shots) != Skills::None) && Fits(types, quick.minutes);
+    return shots.all() > 0 && (quick.type != Inconsistent || shots.inconsistent > 0) && Fits(Types(quick), quick.minutes);
 }
 
 // The minutes for each part. They add up, and every part gets at least one.
@@ -139,33 +126,31 @@ inline std::vector<int> Split(int minutes, const std::vector<int>& shares) {
     return split;
 }
 
-// Which skills to begin with: aerials first, then resets to neutral or finishes, not the same
-// every day. Others only if there are none of those.
+// Which skills to begin with, if there are shots for them: aerials first, then resets to
+// neutral or finishes, not the same every day.
 inline std::vector<int> BasicSkills(const Counts& shots, std::size_t most) {
     std::vector<int> found;
     const bool swap = shots.turn % 2 != 0;
     for (const int skill : {int(Skills::Aerials), int(swap ? Skills::Finishes : Skills::ToNeutral), int(swap ? Skills::ToNeutral : Skills::Finishes)})
-        if (shots.basic[skill] > 1 && found.size() < most) found.push_back(skill);
-    for (int skill = Skills::Ceiling; found.empty() && skill < Skills::Count; ++skill)
-        if (shots.basic[skill] > 1) found.push_back(skill);
+        if (shots.skill[skill] > 1 && found.size() < most) found.push_back(skill);
     return found;
 }
 
 // How a coach warms up: a few easy shots, each more than once and always the same, to fix small
-// mistakes. Then harder ones in random order, then everything, and variation only at the end.
+// mistakes. Then easy and medium ones in random order, then everything, and variation only at the end.
 inline Trainer::Plan MakeOne(const Trainer::Quick& quick, const Counts& shots) {
     Trainer::Plan plan;
     plan.name = Name(quick.type);
     const int minutes = quick.minutes;
-    // vary and mirror: -1 for the choice of the player.
-    const auto add = [&](int time, Practice::Which which, Practice::Mode mode, int vary, int mirror, int skills = 0, int tries = 0) {
+    // vary and mirror: -1 for the choice of the player. Aerials and finishes always need both sides.
+    const auto add = [&](int time, Practice::Which which, Practice::Mode mode, int vary, int mirror, int skills = 0, int tries = 0, int cap = 2) {
         Trainer::Step step;
         step.mode = mode;
         step.minutes = time;
         step.which = which;
         step.vary = quick.vary == 0 ? 0 : vary < 0 ? quick.vary : vary;
-        step.mirror = quick.mirror == 0 ? 0 : mirror < 0 ? quick.mirror : mirror;
-        step.cap = quick.cap;
+        step.mirror = quick.mirror == 0 ? Trainer::OneSide : mirror >= 0 ? mirror : quick.mirror > 0 ? Trainer::RandomSide : Trainer::BothOrUsual;
+        step.cap = std::min(quick.cap, cap);
         step.packs = quick.packs;
         step.tags = quick.tags;
         step.skills = skills;
@@ -173,44 +158,29 @@ inline Trainer::Plan MakeOne(const Trainer::Quick& quick, const Counts& shots) {
         step.tidy();
         plan.steps.push_back(step);
     };
-    int warm = 0; // The skills of the basics.
     const auto basics = [&](int time) { // At least 2 minutes for each skill.
-        const auto skills = BasicSkills(shots, static_cast<std::size_t>(std::min(std::max(time / 2, 1), 3)));
-        if (skills.empty()) add(time, Practice::EasyShots, Practice::InOrder, 0, 0, 0, 2);
+        const auto most = static_cast<std::size_t>(std::min(std::max(time / 2, 1), 3));
+        auto skills = BasicSkills(shots, most);
+        if (skills.empty() || (skills.size() == 1 && most > 1)) skills.push_back(Skills::None); // Easy shots for anything.
         const int count = static_cast<int>(skills.size());
-        for (int i = 0; i < count; ++i) {
-            add(time / count + (i < time % count ? 1 : 0), Practice::EasyShots, Practice::InOrder, 0, 0, Skills::Bit(skills[i]), 2);
-            warm |= Skills::Bit(skills[i]);
-        }
+        for (int i = 0; i < count; ++i)
+            add(time / count + (i < time % count ? 1 : 0), Practice::EasyShots, Practice::InOrder, 0, Trainer::BothForSome, Skills::Bit(skills[i]), 2);
     };
-    const auto build = [&](int time) {
-        int skills = 0, harder = 0;
-        for (const int skill : {int(Skills::Aerials), int(Skills::ToNeutral), int(Skills::Finishes), int(Skills::Ceiling), Skills::Single(warm)}) {
-            if (shots.skill[skill] == 0 || (skills & Skills::Bit(skill))) continue;
-            skills |= Skills::Bit(skill);
-            harder += shots.harder[skill];
-        }
-        add(time, quick.cap > 0 ? Practice::MediumShots : Practice::EveryShot, Practice::Random, 0, 0, harder < 3 || quick.cap == 0 ? 0 : skills);
+    const auto build = [&](int time) { // No hard ones yet, unless there is nothing else.
+        add(time, Practice::EveryShot, Practice::Random, 0, Trainer::BothForSome, 0, 0, shots.soft > 2 ? 1 : 2);
     };
-    const auto everything = [&](int time) { add(time, Practice::EveryShot, Practice::WeakShots, 0, 0); };
+    const auto everything = [&](int time) { add(time, Practice::EveryShot, Practice::WeakShots, 0, Trainer::BothForSome); };
     constexpr int Longest = 5; // Minutes for the basics. After that they get boring.
     if (quick.type == New) {
         const auto part = Split(minutes, {65, 35});
-        add(part[0], Practice::NewShots, Practice::InOrder, 0, 0, 0, 2);
+        add(part[0], Practice::NewShots, Practice::InOrder, 0, Trainer::BothForSome, 0, 2);
         add(part[1], Practice::JustTrained, Practice::Random, -1, -1);
     } else if (quick.type == Inconsistent) {
         const auto part = Split(minutes, {1, 1});
-        add(part[0], Practice::InconsistentShots, Practice::InOrder, 0, 0, 0, 2);
+        add(part[0], Practice::InconsistentShots, Practice::InOrder, 0, Trainer::BothForSome, 0, 2);
         add(part[1], Practice::InconsistentShots, Practice::WeakShots, 1, -1);
     } else if (quick.type == Mix) {
         add(minutes, Practice::EveryShot, Practice::Random, -1, -1);
-    } else if (quick.type == Focus) {
-        const int skill = Skills::Bit(FocusOn(quick, shots));
-        const auto part = Split(minutes, {25, 40, 35});
-        plan.name += std::string(": ") + Skills::Name(FocusOn(quick, shots));
-        add(part[0], Practice::EasyShots, Practice::InOrder, 0, 0, skill, 2);
-        add(part[1], Practice::EveryShot, Practice::WeakShots, 0, 0, skill);
-        add(part[2], Practice::EveryShot, Practice::Random, 2, 1, skill);
     } else if (quick.type == WarmUp) {
         const int last = std::max(5, (minutes * 3 + 5) / 10);
         const int first = std::max(minutes - last, 2);

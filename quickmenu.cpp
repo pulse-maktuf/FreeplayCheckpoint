@@ -160,8 +160,7 @@ std::vector<CheckpointPlugin::QuickMenuRow> CheckpointPlugin::quickMenuRows() {
 		const bool plan = quickMenu.what >= QuickTraining::TYPES;
 		const auto& counts = quickMenu.counts;
 		const bool several = quickMenu.what < 0; // The ones picked together in the settings.
-		const int shots = quickMenu.what == QuickTraining::New ? counts.fresh : quickMenu.what == QuickTraining::Inconsistent ? counts.inconsistent :
-			quickMenu.what == QuickTraining::Focus ? counts.skill[QuickTraining::FocusOn(quickTraining(), counts)] : counts.all();
+		const int shots = quickMenu.what == QuickTraining::New ? counts.fresh : quickMenu.what == QuickTraining::Inconsistent ? counts.inconsistent : counts.all();
 		rows.push_back({QuickMenuItem::Back, "Back", "Quick menu"});
 		rows.push_back({QuickMenuItem::TrainKind, "Training plan", plan ? "My plans" : "Quick training"});
 		const auto kinds = trainingKinds();
@@ -170,10 +169,6 @@ std::vector<CheckpointPlugin::QuickMenuRow> CheckpointPlugin::quickMenuRows() {
 			several ? QuickTraining::Make(trainer.quick, counts).name :
 			QuickTraining::Name(quickMenu.what) + std::string(" (") + std::to_string(shots) + ")",
 			!known || quickMenu.what != kinds.front(), !known || quickMenu.what != kinds.back()));
-		if (!plan && QuickTraining::Has(QuickTraining::Types(quickTraining()), QuickTraining::Focus)) {
-			const int skill = QuickTraining::FocusOn(quickTraining(), counts);
-			rows.push_back(list(QuickMenuItem::TrainSkill, "Skill", skill == Skills::None ? "No shots for this" : Skills::Name(skill), nextSkill(-1) > 0, nextSkill(1) > 0));
-		}
 		if (!plan) {
 			static const char* from[] = {"Your last choice", "This shot pack", "My favorites", "All shot packs"};
 			rows.push_back(list(QuickMenuItem::TrainShots, "Shots", from[quickMenu.from], nextSource(-1) >= 0, nextSource(1) >= 0));
@@ -182,7 +177,7 @@ std::vector<CheckpointPlugin::QuickMenuRow> CheckpointPlugin::quickMenuRows() {
 			rows.push_back(list(QuickMenuItem::TrainMinutes, "Minutes", std::to_string(quickMenu.minutes), nextMinutes(-1) > 0, nextMinutes(1) > 0));
 		}
 		rows.push_back({QuickMenuItem::TrainStart, "Start", plan || QuickTraining::CanStart(quickTraining(), counts) ? "Go" :
-			counts.all() == 0 ? "No shots here" : quickMenu.what == QuickTraining::Focus ? "Give your shots tags first" : "None yet, train new shots first"});
+			counts.all() == 0 ? "No shots here" : "None yet, train new shots first"});
 		return rows;
 	}
 	const bool training = gameWrapper->IsInCustomTraining();
@@ -295,7 +290,6 @@ Trainer::Quick CheckpointPlugin::quickTraining() {
 		quick.then = trainer.quick.then;
 	}
 	quick.minutes = quickMenu.minutes;
-	quick.skill = quickMenu.skill;
 	quick.cap = quickMenu.cap;
 	quick.vary = trainer.quick.vary;
 	quick.mirror = trainer.quick.mirror;
@@ -318,7 +312,6 @@ void CheckpointPlugin::openTrainingPage() {
 	quickMenu.minutes = 15;
 	quickMenu.cap = 2;
 	quickMenu.from = 3; // All shot packs.
-	quickMenu.skill = trainer.quick.skill;
 	quickMenu.counts = countQuick(quickTraining());
 }
 
@@ -356,24 +349,6 @@ int CheckpointPlugin::nextSource(int by) {
 		}
 	}
 	return -1;
-}
-
-// The next skill that has shots, or 0 if there is none on that side.
-int CheckpointPlugin::nextSkill(int by) {
-	const int now = QuickTraining::FocusOn(quickTraining(), quickMenu.counts);
-	for (int skill = now + by; now > 0 && skill != now; skill += by) {
-		if (skill < 1 || skill >= Skills::Count) {
-			if (menuEnds) {
-				return 0;
-			}
-			skill = skill < 1 ? Skills::Count : 0; // From the other end.
-			continue;
-		}
-		if (quickMenu.counts.skill[skill] > 0) {
-			return skill;
-		}
-	}
-	return 0;
 }
 
 // The next minutes that are enough for this training, or 0 if there are none on that side.
@@ -418,9 +393,6 @@ void CheckpointPlugin::quickMenuTrain(QuickMenuItem item, int by) {
 		if (!QuickTraining::Fits(QuickTraining::Types(quickTraining()), quickMenu.minutes)) {
 			quickMenu.minutes = QuickTraining::AtLeast(QuickTraining::Types(quickTraining()), quickMenu.minutes);
 		}
-	} else if (item == QuickMenuItem::TrainSkill) {
-		const int skill = nextSkill(by);
-		quickMenu.skill = skill > 0 ? skill : quickMenu.skill;
 	} else if (item == QuickMenuItem::TrainShots) {
 		quickMenu.from = std::max(nextSource(by), 0);
 		quickMenu.counts = countQuick(quickTraining());
